@@ -1,0 +1,7 @@
+2026-05-20T16:10:00Z | pnpm as package manager | alt: npm/yarn | because: spec mandates pnpm
+2026-05-20T16:10:00Z | drizzle/0001_init.sql applied via db.exec on startup | alt: drizzle-kit push | because: self-contained startup; no dev tooling needed at runtime
+2026-05-20T16:10:00Z | uuid v4 via crypto.randomUUID() | alt: uuid npm package | because: Node 18+ ships it natively; removes a dep
+2026-05-20T16:10:00Z | GET /api/v1/tasks/inbox and /ready defined before /:id | alt: rely on NestJS ordering | because: NestJS resolves static segments before param segments in controller order
+2026-05-20T16:10:00Z | review wizard step state in localStorage | alt: server-side session | because: spec says localStorage only (FR-011 decision)
+2026-05-20T16:10:00Z | aging thresholds stored in contexts table as app_settings row | alt: separate settings table | because: smaller schema; settings are a single owner_id=local row
+2026-05-20T16:10:00Z | settings stored as JSON blob in a kv table | alt: separate settings table | because: simpler migration for a small set of config values
