@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Weekly review — Task Manager</title>
+  <link rel="stylesheet" href="/assets/index.css" />
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <div class="page">
+    <main>
+      <div class="eyebrow">Reflect</div>
+      <h1>Weekly review</h1>
+      <p class="muted">Two passes: Get Clear (process inbox), then Get Current (review what's open).</p>
+
+      <div class="toolbar">
+        <button class="btn ghost" data-step="1">1 · Get Clear</button>
+        <button class="btn ghost" data-step="2">2 · Get Current</button>
+        <div class="spacer"></div>
+        <button class="btn ghost" id="reset-step">Reset wizard</button>
+      </div>
+
+      <section id="step-1" class="section">
+        <header><h2>Get Clear</h2></header>
+        <div class="callout info">Process every inbox item — clarify or defer until the inbox is empty.</div>
+        <div id="inbox-block"></div>
+      </section>
+
+      <section id="step-2" class="section hidden">
+        <header><h2>Get Current</h2></header>
+
+        <div class="card">
+          <header><span class="title">Stuck projects</span><span id="stuck-count" class="caption"></span></header>
+          <div class="body" id="stuck"></div>
+        </div>
+
+        <div class="card">
+          <header><span class="title">Projects past review cadence</span><span id="overdue-count" class="caption"></span></header>
+          <div class="body" id="overdue-projects"></div>
+        </div>
+
+        <div class="card">
+          <header><span class="title">Aging inbox</span><span class="caption" id="aging-inbox-thresh"></span></header>
+          <div class="body" id="aging-inbox"></div>
+        </div>
+
+        <div class="card">
+          <header><span class="title">Aging waiting</span><span class="caption" id="aging-waiting-thresh"></span></header>
+          <div class="body" id="aging-waiting"></div>
+        </div>
+
+        <div class="card">
+          <header><span class="title">Aging someday</span><span class="caption" id="aging-someday-thresh"></span></header>
+          <div class="body" id="aging-someday"></div>
+        </div>
+      </section>
+    </main>
+    <aside></aside>
+  </div>
+  <script type="module" src="/views/review.js"></script>
+</body>
+</html>

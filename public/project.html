@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Project — Task Manager</title>
+  <link rel="stylesheet" href="/assets/index.css" />
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <div class="page">
+    <main>
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <a href="/projects.html" class="muted" style="font-size: 13px;">← Back to projects</a>
+        <select class="input" id="status" style="width:auto;">
+          <option value="active">active</option>
+          <option value="on_hold">on hold</option>
+          <option value="completed">completed</option>
+          <option value="dropped">dropped</option>
+        </select>
+      </div>
+
+      <h1 id="name" style="margin-top: var(--sp-5);"></h1>
+
+      <div class="card">
+        <header><span class="title">Outcome</span></header>
+        <div class="body">
+          <textarea class="input" id="outcome" placeholder="What does success look like?"></textarea>
+          <div style="margin-top: var(--sp-3); display: flex; justify-content: flex-end;">
+            <button class="btn" id="save-outcome">Save outcome</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="section" style="margin-top: var(--sp-7);">
+        <header><h2>Tasks</h2></header>
+        <div id="tasks"></div>
+      </div>
+    </main>
+    <aside></aside>
+  </div>
+
+  <template id="t-task">
+    <div class="task-row">
+      <div class="grow">
+        <div class="t-title"></div>
+        <div class="t-meta"></div>
+      </div>
+      <div class="t-actions">
+        <span class="pill" data-slot="status"></span>
+      </div>
+    </div>
+  </template>
+
+  <script type="module" src="/views/project-detail.js"></script>
+</body>
+</html>

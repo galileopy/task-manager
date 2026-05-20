@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Settings — Task Manager</title>
+  <link rel="stylesheet" href="/assets/index.css" />
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <div class="page">
+    <main>
+      <div class="eyebrow">Setup</div>
+      <h1>Settings</h1>
+
+      <section class="section">
+        <header><h2>Contexts</h2></header>
+        <p class="muted">Your context list. Archived contexts stay on existing tasks but disappear from the clarify form.</p>
+
+        <div class="card">
+          <header><span class="title">Add a context</span></header>
+          <div class="body">
+            <div class="row" style="align-items: flex-end;">
+              <label class="field" style="margin: 0;"><span class="lbl">Label</span>
+                <input class="input" id="ctx-new" placeholder="@laptop" />
+              </label>
+              <button class="btn" id="ctx-add">Add</button>
+            </div>
+          </div>
+        </div>
+
+        <table>
+          <thead><tr><th>Label</th><th>Order</th><th>State</th><th></th></tr></thead>
+          <tbody id="ctx-list"></tbody>
+        </table>
+      </section>
+
+      <section class="section">
+        <header><h2>Aging thresholds</h2></header>
+        <p class="muted">When tasks should surface in the weekly review.</p>
+        <div class="card"><div class="body">
+          <div class="row">
+            <label class="field"><span class="lbl">Inbox (days)</span>
+              <input class="input" type="number" min="1" id="th-inbox" />
+            </label>
+            <label class="field"><span class="lbl">Waiting (days)</span>
+              <input class="input" type="number" min="1" id="th-waiting" />
+            </label>
+            <label class="field"><span class="lbl">Someday (days)</span>
+              <input class="input" type="number" min="1" id="th-someday" />
+            </label>
+          </div>
+        </div>
+        <div class="actions"><button class="btn" id="save-thresholds">Save thresholds</button></div>
+        </div>
+      </section>
+
+      <section class="section">
+        <header><h2>Default context</h2></header>
+        <p class="muted">Used by Today's "Ready" list.</p>
+        <div class="card"><div class="body">
+          <label class="field"><span class="lbl">Default context</span>
+            <select class="input" id="default-ctx">
+              <option value="">— none —</option>
+            </select>
+          </label>
+        </div>
+        <div class="actions"><button class="btn" id="save-default">Save default</button></div>
+        </div>
+      </section>
+    </main>
+    <aside></aside>
+  </div>
+  <script type="module" src="/views/settings.js"></script>
+</body>
+</html>

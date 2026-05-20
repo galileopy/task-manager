@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Capture — Task Manager</title>
+  <link rel="stylesheet" href="/assets/index.css" />
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <div class="page">
+    <main>
+      <div class="capture-wrap">
+        <div class="eyebrow" style="margin-bottom: var(--sp-3);">Capture</div>
+        <h1>Get it out of your head</h1>
+        <p class="muted" style="margin-bottom: var(--sp-7);">
+          Type anything and press <code>Enter</code>. It lands in your inbox to clarify later.
+        </p>
+        <input id="capture-input" class="input capture-input" type="text"
+               placeholder="What's on your mind?" autocomplete="off" autofocus />
+        <div id="capture-confirm" class="capture-confirm">✓ captured</div>
+        <div id="inbox-indicator" class="muted" style="margin-top: var(--sp-7); font-size: 13px;"></div>
+      </div>
+    </main>
+    <aside></aside>
+  </div>
+  <script type="module" src="/views/capture.js"></script>
+</body>
+</html>

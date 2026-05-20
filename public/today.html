@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Today — Task Manager</title>
+  <link rel="stylesheet" href="/assets/index.css" />
+  <link rel="stylesheet" href="/app.css" />
+</head>
+<body>
+  <div class="page">
+    <main>
+      <div class="eyebrow">Daily check-in</div>
+      <h1>Today</h1>
+
+      <div class="section">
+        <header><h2>At a glance</h2></header>
+        <div id="summary"></div>
+      </div>
+
+      <div class="section">
+        <header><h2>Overdue</h2></header>
+        <div id="overdue"></div>
+      </div>
+
+      <div class="section">
+        <header><h2>Ready</h2><span class="caption" id="default-ctx"></span></header>
+        <div id="ready"></div>
+      </div>
+    </main>
+    <aside></aside>
+  </div>
+
+  <template id="t-row">
+    <div class="task-row" data-id="">
+      <div class="grow">
+        <div class="t-title"></div>
+        <div class="t-meta"></div>
+      </div>
+      <div class="t-actions">
+        <button class="btn success sm" data-action="complete">Done</button>
+      </div>
+    </div>
+  </template>
+
+  <script type="module" src="/views/today.js"></script>
+</body>
+</html>
