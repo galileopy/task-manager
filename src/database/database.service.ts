@@ -1,7 +1,6 @@
 import { Injectable, OnModuleInit, Logger } from '@nestjs/common';
 import { readFileSync, mkdirSync } from 'fs';
 import { join } from 'path';
-import { homedir } from 'os';
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const Database = require('better-sqlite3');
 
@@ -11,7 +10,7 @@ export class DatabaseService implements OnModuleInit {
   private db: any;
 
   onModuleInit() {
-    const dbDir = join(homedir(), '.local', 'share', 'task-ui');
+    const dbDir = join(process.cwd(), '.data');
     mkdirSync(dbDir, { recursive: true });
     const dbPath = process.env.DB_PATH || join(dbDir, 'db.sqlite');
     this.logger.log(`Using database at ${dbPath}`);
