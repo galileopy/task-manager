@@ -8,6 +8,7 @@ import { ContextModule } from './context/context.module';
 import { EventModule } from './event/event.module';
 import { ReviewModule } from './review/review.module';
 import { SettingsModule } from './settings/settings.module';
+import { McpModule } from './mcp/mcp.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { SettingsModule } from './settings/settings.module';
     EventModule,
     ReviewModule,
     SettingsModule,
+    McpModule,
   ],
 })
 export class AppModule {}

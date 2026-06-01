@@ -8,6 +8,8 @@ Tracker for cross-cutting initiatives. Each entry links to a detailed doc.
   in production.
 
 ## Backlog / follow-ups
+- [ ] [MCP interface](./mcp-interface.md) — expand the tool surface (update/drop
+  task, create/update project, contexts CRUD, settings) beyond the initial 10.
 - [ ] Shared types package (`packages/shared`) — API response/DTO types reused by
   the web app (deferred; see the "Later" phase in pwa-migration.md).
 - [ ] `recurrence` write should return 400 instead of being silently stripped by
@@ -16,6 +18,8 @@ Tracker for cross-cutting initiatives. Each entry links to a detailed doc.
   web, Jest for api) — none exist today.
 
 ## Done
+- [x] [MCP interface](./mcp-interface.md) — Streamable HTTP MCP server at `/mcp`
+  with 10 GTD tools, following `mcp-stencil.md`.
 - [x] Typed DB layer via Drizzle ORM (branch `refactor/drizzle-orm`).
 - [x] Frontend: shared `escape()` helper + closed escaping gaps.
 - [x] Backend dead-code cleanup.
