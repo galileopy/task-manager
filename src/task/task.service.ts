@@ -1,5 +1,7 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { and, eq, or, isNull, isNotNull, lt, lte, ne, asc, desc, inArray, sql } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service';
+import { task, event, settings } from '../database/schema';
 import { CreateTaskDto } from './dto/create-task.dto';
 import { UpdateTaskDto } from './dto/update-task.dto';
 
@@ -17,127 +19,80 @@ function uuid() {
 export class TaskService {
   constructor(private readonly db: DatabaseService) {}
 
-  private get conn() {
-    return this.db.connection;
-  }
-
-  private parseTask(row: any) {
-    if (!row) return null;
-    return {
-      ...row,
-      tags: row.tags ? JSON.parse(row.tags) : [],
-    };
+  private get orm() {
+    return this.db.orm;
   }
 
   findAll(filters: { status?: string; context?: string; project_id?: string; due_before?: string; tag?: string | string[] }) {
-    let sql = `SELECT * FROM task WHERE owner_id = ?`;
-    const params: any[] = [OWNER];
+    const conds = [eq(task.owner_id, OWNER)];
+    if (filters.status) conds.push(eq(task.status, filters.status));
+    if (filters.context) conds.push(eq(task.context, filters.context));
+    if (filters.project_id) conds.push(eq(task.project_id, filters.project_id));
+    if (filters.due_before) conds.push(and(isNotNull(task.due_at), lt(task.due_at, filters.due_before)));
 
-    if (filters.status) {
-      sql += ` AND status = ?`;
-      params.push(filters.status);
-    }
-    if (filters.context) {
-      sql += ` AND context = ?`;
-      params.push(filters.context);
-    }
-    if (filters.project_id) {
-      sql += ` AND project_id = ?`;
-      params.push(filters.project_id);
-    }
-    if (filters.due_before) {
-      sql += ` AND due_at IS NOT NULL AND due_at < ?`;
-      params.push(filters.due_before);
-    }
-    sql += ` ORDER BY created_at DESC`;
-
-    const rows = this.conn.prepare(sql).all(...params) as any[];
-    let tasks = rows.map(r => this.parseTask(r));
+    let tasks = this.orm.select().from(task).where(and(...conds)).orderBy(desc(task.created_at)).all();
 
     if (filters.tag) {
       const tags = Array.isArray(filters.tag) ? filters.tag : [filters.tag];
-      tasks = tasks.filter(t => tags.every((tag: string) => t.tags.includes(tag)));
+      tasks = tasks.filter(t => tags.every(tag => (t.tags ?? []).includes(tag)));
     }
 
     return tasks;
   }
 
   getInbox() {
-    const count = (this.conn.prepare(
-      `SELECT COUNT(*) as c FROM task WHERE owner_id = ? AND status = 'inbox' AND (defer_until IS NULL OR defer_until <= ?)`
-    ).get(OWNER, now()) as any).c;
-
-    const items = this.conn.prepare(
-      `SELECT * FROM task WHERE owner_id = ? AND status = 'inbox' AND (defer_until IS NULL OR defer_until <= ?) ORDER BY created_at ASC`
-    ).all(OWNER, now()) as any[];
-
-    return { count, items: items.map(r => this.parseTask(r)) };
+    const items = this.orm.select().from(task)
+      .where(and(eq(task.owner_id, OWNER), eq(task.status, 'inbox'), this.available()))
+      .orderBy(asc(task.created_at)).all();
+    return { count: items.length, items };
   }
 
   getReady(filters: { context?: string; max_energy?: string; max_minutes?: string }) {
-    const n = now();
-    let sql = `SELECT * FROM task WHERE owner_id = ? AND status = 'next' AND (defer_until IS NULL OR defer_until <= ?)`;
-    const params: any[] = [OWNER, n];
+    const conds = [eq(task.owner_id, OWNER), eq(task.status, 'next'), this.available()];
 
     if (filters.context) {
-      sql += ` AND (context = ? OR context IS NULL OR context = '')`;
-      params.push(filters.context);
+      conds.push(or(eq(task.context, filters.context), isNull(task.context), eq(task.context, '')));
     }
 
     const energyOrder = { low: 1, medium: 2, high: 3 };
     if (filters.max_energy) {
       const maxLevel = energyOrder[filters.max_energy] || 3;
-      sql += ` AND (energy IS NULL OR energy = '' OR energy IN (${Object.entries(energyOrder)
-        .filter(([, v]) => v <= maxLevel)
-        .map(() => '?')
-        .join(',')}))`;
-      Object.entries(energyOrder)
-        .filter(([, v]) => v <= maxLevel)
-        .forEach(([k]) => params.push(k));
+      const allowed = Object.entries(energyOrder).filter(([, v]) => v <= maxLevel).map(([k]) => k);
+      conds.push(or(isNull(task.energy), eq(task.energy, ''), inArray(task.energy, allowed)));
     }
 
     if (filters.max_minutes) {
       const m = parseInt(filters.max_minutes, 10);
-      if (!isNaN(m)) {
-        sql += ` AND (time_estimate_minutes IS NULL OR time_estimate_minutes <= ?)`;
-        params.push(m);
-      }
+      if (!isNaN(m)) conds.push(or(isNull(task.time_estimate_minutes), lte(task.time_estimate_minutes, m)));
     }
 
-    sql += ` ORDER BY created_at ASC`;
-    const rows = this.conn.prepare(sql).all(...params) as any[];
-    return rows.map(r => this.parseTask(r));
+    return this.orm.select().from(task).where(and(...conds)).orderBy(asc(task.created_at)).all();
   }
 
   getToday() {
-    const n = now();
-    const inboxCount = (this.conn.prepare(
-      `SELECT COUNT(*) as c FROM task WHERE owner_id = ? AND status = 'inbox' AND (defer_until IS NULL OR defer_until <= ?)`
-    ).get(OWNER, n) as any).c;
+    const inboxCount = this.count(and(eq(task.owner_id, OWNER), eq(task.status, 'inbox'), this.available()));
 
-    const defaultContextRow = this.conn.prepare(`SELECT value FROM settings WHERE key = 'default_context' AND owner_id = ?`).get(OWNER) as any;
+    const defaultContextRow = this.orm.select({ value: settings.value }).from(settings)
+      .where(and(eq(settings.key, 'default_context'), eq(settings.owner_id, OWNER))).get();
     const defaultContext = defaultContextRow?.value || '';
 
-    let readySql = `SELECT * FROM task WHERE owner_id = ? AND status = 'next' AND (defer_until IS NULL OR defer_until <= ?)`;
-    const readyParams: any[] = [OWNER, n];
+    const readyConds = [eq(task.owner_id, OWNER), eq(task.status, 'next'), this.available()];
     if (defaultContext) {
-      readySql += ` AND (context = ? OR context IS NULL OR context = '')`;
-      readyParams.push(defaultContext);
+      readyConds.push(or(eq(task.context, defaultContext), isNull(task.context), eq(task.context, '')));
     }
+    const ready = this.orm.select().from(task).where(and(...readyConds)).all();
 
-    const ready = (this.conn.prepare(readySql).all(...readyParams) as any[]).map(r => this.parseTask(r));
-
-    const overdue = (this.conn.prepare(
-      `SELECT * FROM task WHERE owner_id = ? AND due_at IS NOT NULL AND due_at < ? AND status != 'done' AND status != 'dropped'`
-    ).all(OWNER, n) as any[]).map(r => this.parseTask(r));
+    const overdue = this.orm.select().from(task)
+      .where(and(eq(task.owner_id, OWNER), isNotNull(task.due_at), lt(task.due_at, now()), ne(task.status, 'done'), ne(task.status, 'dropped')))
+      .all();
 
     return { inbox_count: inboxCount, ready, overdue, default_context: defaultContext };
   }
 
   findOne(id: string) {
-    const row = this.conn.prepare(`SELECT * FROM task WHERE id = ? AND owner_id = ?`).get(id, OWNER) as any;
+    const row = this.orm.select().from(task).where(and(eq(task.id, id), eq(task.owner_id, OWNER))).get();
     if (!row) throw new NotFoundException(`Task ${id} not found`);
-    return this.parseTask(row);
+    return row;
   }
 
   create(dto: CreateTaskDto) {
@@ -146,14 +101,24 @@ export class TaskService {
     }
     const id = uuid();
     const ts = now();
-    const tags = JSON.stringify(dto.tags || []);
 
-    this.conn.prepare(`
-      INSERT INTO task (id, owner_id, title, notes, status, project_id, context, energy, time_estimate_minutes, due_at, waiting_on, priority, tags, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 'inbox', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(id, OWNER, dto.title.trim(), dto.notes || null, dto.project_id || null, dto.context || null,
-      dto.energy || null, dto.time_estimate_minutes || null, dto.due_at || null,
-      dto.waiting_on || null, dto.priority || null, tags, ts, ts);
+    this.orm.insert(task).values({
+      id,
+      owner_id: OWNER,
+      title: dto.title.trim(),
+      notes: dto.notes || null,
+      status: 'inbox',
+      project_id: dto.project_id || null,
+      context: dto.context || null,
+      energy: dto.energy || null,
+      time_estimate_minutes: dto.time_estimate_minutes || null,
+      due_at: dto.due_at || null,
+      waiting_on: dto.waiting_on || null,
+      priority: dto.priority || null,
+      tags: dto.tags || [],
+      created_at: ts,
+      updated_at: ts,
+    }).run();
 
     this.writeEvent({ task_id: id, type: 'created', payload: { title: dto.title } });
     return this.findOne(id);
@@ -172,8 +137,7 @@ export class TaskService {
 
     const before: any = {};
     const after: any = {};
-    const sets: string[] = [];
-    const params: any[] = [];
+    const values: Partial<typeof task.$inferInsert> = {};
 
     const fields = ['title', 'notes', 'status', 'project_id', 'context', 'energy',
       'time_estimate_minutes', 'due_at', 'defer_until', 'waiting_on', 'priority',
@@ -183,53 +147,47 @@ export class TaskService {
       if (dto[f] !== undefined) {
         before[f] = existing[f];
         after[f] = dto[f];
-        sets.push(`${f} = ?`);
-        params.push(dto[f] === '' ? null : dto[f]);
+        values[f] = dto[f] === '' ? null : dto[f];
       }
     }
 
     if (dto.tags !== undefined) {
       before.tags = existing.tags;
       after.tags = dto.tags;
-      sets.push(`tags = ?`);
-      params.push(JSON.stringify(dto.tags));
+      values.tags = dto.tags;
     }
 
-    if (sets.length === 0) return existing;
+    if (Object.keys(values).length === 0) return existing;
 
-    sets.push(`updated_at = ?`);
-    params.push(now());
-    params.push(id);
-    params.push(OWNER);
+    values.updated_at = now();
+    this.orm.update(task).set(values).where(and(eq(task.id, id), eq(task.owner_id, OWNER))).run();
 
-    this.conn.prepare(`UPDATE task SET ${sets.join(', ')} WHERE id = ? AND owner_id = ?`).run(...params);
-
-    if (Object.keys(before).length > 0) {
-      this.writeEvent({ task_id: id, type: 'task_edited', payload: { before, after } });
-    }
+    this.writeEvent({ task_id: id, type: 'task_edited', payload: { before, after } });
 
     return this.findOne(id);
   }
 
   complete(id: string) {
-    const task = this.findOne(id);
+    const existing = this.findOne(id);
     const ts = now();
-    this.conn.prepare(`UPDATE task SET status = 'done', done_at = ?, updated_at = ? WHERE id = ? AND owner_id = ?`).run(ts, ts, id, OWNER);
-    this.writeEvent({ task_id: id, type: 'completed', payload: { previous_status: task.status } });
+    this.orm.update(task).set({ status: 'done', done_at: ts, updated_at: ts })
+      .where(and(eq(task.id, id), eq(task.owner_id, OWNER))).run();
+    this.writeEvent({ task_id: id, type: 'completed', payload: { previous_status: existing.status } });
     return this.findOne(id);
   }
 
   drop(id: string) {
-    const task = this.findOne(id);
+    const existing = this.findOne(id);
     const ts = now();
-    this.conn.prepare(`UPDATE task SET status = 'dropped', updated_at = ? WHERE id = ? AND owner_id = ?`).run(ts, id, OWNER);
-    this.writeEvent({ task_id: id, type: 'dropped', payload: { previous_status: task.status } });
+    this.orm.update(task).set({ status: 'dropped', updated_at: ts })
+      .where(and(eq(task.id, id), eq(task.owner_id, OWNER))).run();
+    this.writeEvent({ task_id: id, type: 'dropped', payload: { previous_status: existing.status } });
     return this.findOne(id);
   }
 
   clarify(id: string, dto: UpdateTaskDto & { status: string }) {
-    const task = this.findOne(id);
-    if (task.status !== 'inbox') {
+    const existing = this.findOne(id);
+    if (existing.status !== 'inbox') {
       throw new BadRequestException('Only inbox tasks can be clarified');
     }
     if (dto.status === 'waiting' && !dto.waiting_on) {
@@ -243,10 +201,24 @@ export class TaskService {
     return result;
   }
 
+  // Not deferred (or defer date already passed).
+  private available() {
+    return or(isNull(task.defer_until), lte(task.defer_until, now()));
+  }
+
+  private count(where: ReturnType<typeof and>) {
+    return this.orm.select({ c: sql<number>`count(*)` }).from(task).where(where).get().c;
+  }
+
   private writeEvent(data: { task_id?: string; project_id?: string; type: string; payload: any }) {
-    this.conn.prepare(`
-      INSERT INTO event (id, owner_id, task_id, project_id, type, payload, at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(uuid(), OWNER, data.task_id || null, data.project_id || null, data.type, JSON.stringify(data.payload), now());
+    this.orm.insert(event).values({
+      id: uuid(),
+      owner_id: OWNER,
+      task_id: data.task_id || null,
+      project_id: data.project_id || null,
+      type: data.type,
+      payload: data.payload,
+      at: now(),
+    }).run();
   }
 }

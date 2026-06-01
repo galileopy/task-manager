@@ -1,5 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
+import { and, eq, asc, desc, sql } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service';
+import { project, task, event } from '../database/schema';
 import { CreateProjectDto, UpdateProjectDto } from './dto/project.dto';
 
 const OWNER = 'local';
@@ -16,23 +18,21 @@ function uuid() {
 export class ProjectService {
   constructor(private readonly db: DatabaseService) {}
 
-  private get conn() {
-    return this.db.connection;
+  private get orm() {
+    return this.db.orm;
   }
 
   findAll() {
-    const projects = this.conn.prepare(
-      `SELECT * FROM project WHERE owner_id = ? ORDER BY created_at DESC`
-    ).all(OWNER) as any[];
+    const projects = this.orm.select().from(project)
+      .where(eq(project.owner_id, OWNER)).orderBy(desc(project.created_at)).all();
 
     return projects.map(p => {
-      const nextCount = (this.conn.prepare(
-        `SELECT COUNT(*) as c FROM task WHERE owner_id = ? AND project_id = ? AND status = 'next'`
-      ).get(OWNER, p.id) as any).c;
+      const nextCount = this.orm.select({ c: sql<number>`count(*)` }).from(task)
+        .where(and(eq(task.owner_id, OWNER), eq(task.project_id, p.id), eq(task.status, 'next'))).get().c;
 
-      const nextAction = this.conn.prepare(
-        `SELECT * FROM task WHERE owner_id = ? AND project_id = ? AND status = 'next' ORDER BY created_at ASC LIMIT 1`
-      ).get(OWNER, p.id) as any;
+      const nextAction = this.orm.select().from(task)
+        .where(and(eq(task.owner_id, OWNER), eq(task.project_id, p.id), eq(task.status, 'next')))
+        .orderBy(asc(task.created_at)).limit(1).get();
 
       return {
         ...p,
@@ -43,18 +43,17 @@ export class ProjectService {
   }
 
   findOne(id: string) {
-    const row = this.conn.prepare(`SELECT * FROM project WHERE id = ? AND owner_id = ?`).get(id, OWNER) as any;
+    const row = this.orm.select().from(project).where(and(eq(project.id, id), eq(project.owner_id, OWNER))).get();
     if (!row) throw new NotFoundException(`Project ${id} not found`);
 
-    const tasks = this.conn.prepare(
-      `SELECT * FROM task WHERE owner_id = ? AND project_id = ? ORDER BY created_at DESC`
-    ).all(OWNER, id) as any[];
+    const tasks = this.orm.select().from(task)
+      .where(and(eq(task.owner_id, OWNER), eq(task.project_id, id))).orderBy(desc(task.created_at)).all();
 
     const nextCount = tasks.filter(t => t.status === 'next').length;
 
     return {
       ...row,
-      tasks: tasks.map(t => ({ ...t, tags: t.tags ? JSON.parse(t.tags) : [] })),
+      tasks,
       stuck: row.status === 'active' && nextCount === 0,
     };
   }
@@ -62,10 +61,16 @@ export class ProjectService {
   create(dto: CreateProjectDto) {
     const id = uuid();
     const ts = now();
-    this.conn.prepare(`
-      INSERT INTO project (id, owner_id, name, outcome, status, review_cadence_days, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 'active', ?, ?, ?)
-    `).run(id, OWNER, dto.name, dto.outcome || null, dto.review_cadence_days || 7, ts, ts);
+    this.orm.insert(project).values({
+      id,
+      owner_id: OWNER,
+      name: dto.name,
+      outcome: dto.outcome || null,
+      status: 'active',
+      review_cadence_days: dto.review_cadence_days || 7,
+      created_at: ts,
+      updated_at: ts,
+    }).run();
 
     this.writeEvent({ project_id: id, type: 'created', payload: { name: dto.name } });
     return this.findOne(id);
@@ -73,27 +78,22 @@ export class ProjectService {
 
   update(id: string, dto: UpdateProjectDto) {
     const existing = this.findOne(id);
-    const sets: string[] = [];
-    const params: any[] = [];
     const before: any = {};
     const after: any = {};
+    const values: Partial<typeof project.$inferInsert> = {};
 
     for (const f of ['name', 'outcome', 'status', 'review_cadence_days', 'last_reviewed_at']) {
       if (dto[f] !== undefined) {
         before[f] = existing[f];
         after[f] = dto[f];
-        sets.push(`${f} = ?`);
-        params.push(dto[f] === '' ? null : dto[f]);
+        values[f] = dto[f] === '' ? null : dto[f];
       }
     }
 
-    if (sets.length === 0) return existing;
-    sets.push(`updated_at = ?`);
-    params.push(now());
-    params.push(id);
-    params.push(OWNER);
+    if (Object.keys(values).length === 0) return existing;
 
-    this.conn.prepare(`UPDATE project SET ${sets.join(', ')} WHERE id = ? AND owner_id = ?`).run(...params);
+    values.updated_at = now();
+    this.orm.update(project).set(values).where(and(eq(project.id, id), eq(project.owner_id, OWNER))).run();
 
     const eventType = dto.status && dto.status !== existing.status ? 'project_status_changed' : 'project_edited';
     this.writeEvent({ project_id: id, type: eventType, payload: { before, after } });
@@ -102,9 +102,14 @@ export class ProjectService {
   }
 
   private writeEvent(data: { task_id?: string; project_id?: string; type: string; payload: any }) {
-    this.conn.prepare(`
-      INSERT INTO event (id, owner_id, task_id, project_id, type, payload, at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(uuid(), OWNER, data.task_id || null, data.project_id || null, data.type, JSON.stringify(data.payload), now());
+    this.orm.insert(event).values({
+      id: uuid(),
+      owner_id: OWNER,
+      task_id: data.task_id || null,
+      project_id: data.project_id || null,
+      type: data.type,
+      payload: data.payload,
+      at: now(),
+    }).run();
   }
 }

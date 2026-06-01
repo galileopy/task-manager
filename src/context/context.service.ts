@@ -1,5 +1,7 @@
 import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import { and, eq, ne, isNull, asc, sql } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service';
+import { context } from '../database/schema';
 import { CreateContextDto, UpdateContextDto } from './dto/context.dto';
 
 const OWNER = 'local';
@@ -16,15 +18,15 @@ function uuid() {
 export class ContextService {
   constructor(private readonly db: DatabaseService) {}
 
-  private get conn() {
-    return this.db.connection;
+  private get orm() {
+    return this.db.orm;
   }
 
   findAll(includeArchived = true) {
-    let sql = `SELECT * FROM context WHERE owner_id = ?`;
-    if (!includeArchived) sql += ` AND archived_at IS NULL`;
-    sql += ` ORDER BY sort_order ASC, created_at ASC`;
-    return this.conn.prepare(sql).all(OWNER) as any[];
+    const conds = [eq(context.owner_id, OWNER)];
+    if (!includeArchived) conds.push(isNull(context.archived_at));
+    return this.orm.select().from(context).where(and(...conds))
+      .orderBy(asc(context.sort_order), asc(context.created_at)).all();
   }
 
   findActive() {
@@ -32,66 +34,55 @@ export class ContextService {
   }
 
   findOne(id: string) {
-    const row = this.conn.prepare(`SELECT * FROM context WHERE id = ? AND owner_id = ?`).get(id, OWNER) as any;
+    const row = this.orm.select().from(context).where(and(eq(context.id, id), eq(context.owner_id, OWNER))).get();
     if (!row) throw new NotFoundException(`Context ${id} not found`);
     return row;
   }
 
   create(dto: CreateContextDto) {
-    const existing = this.conn.prepare(
-      `SELECT id FROM context WHERE owner_id = ? AND label = ? AND archived_at IS NULL`
-    ).get(OWNER, dto.label) as any;
+    const existing = this.orm.select({ id: context.id }).from(context)
+      .where(and(eq(context.owner_id, OWNER), eq(context.label, dto.label), isNull(context.archived_at))).get();
     if (existing) throw new ConflictException(`Context "${dto.label}" already exists`);
 
     let order = dto.sort_order;
     if (order === undefined) {
-      const max = (this.conn.prepare(
-        `SELECT COALESCE(MAX(sort_order), -1) as m FROM context WHERE owner_id = ?`
-      ).get(OWNER) as any).m;
+      const max = this.orm.select({ m: sql<number>`coalesce(max(${context.sort_order}), -1)` }).from(context)
+        .where(eq(context.owner_id, OWNER)).get().m;
       order = max + 1;
     }
 
     const id = uuid();
     const ts = now();
-    this.conn.prepare(`
-      INSERT INTO context (id, owner_id, label, sort_order, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(id, OWNER, dto.label, order, ts, ts);
+    this.orm.insert(context).values({
+      id,
+      owner_id: OWNER,
+      label: dto.label,
+      sort_order: order,
+      created_at: ts,
+      updated_at: ts,
+    }).run();
 
     return this.findOne(id);
   }
 
   update(id: string, dto: UpdateContextDto) {
     const existing = this.findOne(id);
-    const sets: string[] = [];
-    const params: any[] = [];
+    const values: Partial<typeof context.$inferInsert> = {};
 
     if (dto.label !== undefined && dto.label !== existing.label) {
-      const dup = this.conn.prepare(
-        `SELECT id FROM context WHERE owner_id = ? AND label = ? AND id != ? AND archived_at IS NULL`
-      ).get(OWNER, dto.label, id) as any;
+      const dup = this.orm.select({ id: context.id }).from(context)
+        .where(and(eq(context.owner_id, OWNER), eq(context.label, dto.label), ne(context.id, id), isNull(context.archived_at))).get();
       if (dup) throw new ConflictException(`Context "${dto.label}" already exists`);
-      sets.push(`label = ?`);
-      params.push(dto.label);
+      values.label = dto.label;
     }
 
-    if (dto.sort_order !== undefined) {
-      sets.push(`sort_order = ?`);
-      params.push(dto.sort_order);
-    }
+    if (dto.sort_order !== undefined) values.sort_order = dto.sort_order;
+    if (dto.archived !== undefined) values.archived_at = dto.archived ? now() : null;
 
-    if (dto.archived !== undefined) {
-      sets.push(`archived_at = ?`);
-      params.push(dto.archived ? now() : null);
-    }
+    if (Object.keys(values).length === 0) return existing;
 
-    if (sets.length === 0) return existing;
-    sets.push(`updated_at = ?`);
-    params.push(now());
-    params.push(id);
-    params.push(OWNER);
-
-    this.conn.prepare(`UPDATE context SET ${sets.join(', ')} WHERE id = ? AND owner_id = ?`).run(...params);
+    values.updated_at = now();
+    this.orm.update(context).set(values).where(and(eq(context.id, id), eq(context.owner_id, OWNER))).run();
     return this.findOne(id);
   }
 }

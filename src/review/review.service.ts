@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { and, eq, lt, sql } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service';
+import { task, project, settings } from '../database/schema';
 
 const OWNER = 'local';
 
@@ -11,12 +13,13 @@ function daysAgo(d: Date): number {
 export class ReviewService {
   constructor(private readonly db: DatabaseService) {}
 
-  private get conn() {
-    return this.db.connection;
+  private get orm() {
+    return this.db.orm;
   }
 
   private getSetting(key: string, fallback: number): number {
-    const row = this.conn.prepare(`SELECT value FROM settings WHERE key = ? AND owner_id = ?`).get(key, OWNER) as any;
+    const row = this.orm.select({ value: settings.value }).from(settings)
+      .where(and(eq(settings.key, key), eq(settings.owner_id, OWNER))).get();
     return row ? parseInt(row.value, 10) || fallback : fallback;
   }
 
@@ -25,18 +28,15 @@ export class ReviewService {
     const waitingAge = this.getSetting('aging_waiting_days', 14);
     const somedayAge = this.getSetting('aging_someday_days', 30);
 
-    const inboxCount = (this.conn.prepare(
-      `SELECT COUNT(*) as c FROM task WHERE owner_id = ? AND status = 'inbox'`
-    ).get(OWNER) as any).c;
+    const inboxCount = this.orm.select({ c: sql<number>`count(*)` }).from(task)
+      .where(and(eq(task.owner_id, OWNER), eq(task.status, 'inbox'))).get().c;
 
-    const allActive = this.conn.prepare(
-      `SELECT * FROM project WHERE owner_id = ? AND status = 'active'`
-    ).all(OWNER) as any[];
+    const allActive = this.orm.select().from(project)
+      .where(and(eq(project.owner_id, OWNER), eq(project.status, 'active'))).all();
 
     const stuckProjects = allActive.filter(p => {
-      const c = (this.conn.prepare(
-        `SELECT COUNT(*) as c FROM task WHERE owner_id = ? AND project_id = ? AND status = 'next'`
-      ).get(OWNER, p.id) as any).c;
+      const c = this.orm.select({ c: sql<number>`count(*)` }).from(task)
+        .where(and(eq(task.owner_id, OWNER), eq(task.project_id, p.id), eq(task.status, 'next'))).get().c;
       return c === 0;
     });
 
@@ -44,17 +44,9 @@ export class ReviewService {
     const cutoffWaiting = new Date(Date.now() - waitingAge * 86400000).toISOString();
     const cutoffSomeday = new Date(Date.now() - somedayAge * 86400000).toISOString();
 
-    const agingInbox = this.conn.prepare(
-      `SELECT * FROM task WHERE owner_id = ? AND status = 'inbox' AND created_at < ?`
-    ).all(OWNER, cutoffInbox) as any[];
-
-    const agingWaiting = this.conn.prepare(
-      `SELECT * FROM task WHERE owner_id = ? AND status = 'waiting' AND created_at < ?`
-    ).all(OWNER, cutoffWaiting) as any[];
-
-    const agingSomeday = this.conn.prepare(
-      `SELECT * FROM task WHERE owner_id = ? AND status = 'someday' AND created_at < ?`
-    ).all(OWNER, cutoffSomeday) as any[];
+    const agingInbox = this.agingTasks('inbox', cutoffInbox);
+    const agingWaiting = this.agingTasks('waiting', cutoffWaiting);
+    const agingSomeday = this.agingTasks('someday', cutoffSomeday);
 
     const projectsOverdue = allActive.filter(p => {
       if (!p.last_reviewed_at) return true;
@@ -62,14 +54,12 @@ export class ReviewService {
       return age >= p.review_cadence_days;
     });
 
-    const parse = (t: any) => ({ ...t, tags: t.tags ? JSON.parse(t.tags) : [] });
-
     return {
       inbox_count: inboxCount,
       stuck_projects: stuckProjects,
-      aging_inbox: agingInbox.map(parse),
-      aging_waiting: agingWaiting.map(parse),
-      aging_someday: agingSomeday.map(parse),
+      aging_inbox: agingInbox,
+      aging_waiting: agingWaiting,
+      aging_someday: agingSomeday,
       projects_overdue: projectsOverdue,
       thresholds: {
         inbox_days: inboxAge,
@@ -77,5 +67,10 @@ export class ReviewService {
         someday_days: somedayAge,
       },
     };
+  }
+
+  private agingTasks(status: string, cutoff: string) {
+    return this.orm.select().from(task)
+      .where(and(eq(task.owner_id, OWNER), eq(task.status, status), lt(task.created_at, cutoff))).all();
   }
 }
