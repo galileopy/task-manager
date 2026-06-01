@@ -1,7 +1,5 @@
-import { api, flash } from '../api.js';
+import { api, flash, escape } from '../api.js';
 import { mountLayout } from '../layout.js';
-
-function escape(s) { return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 async function loadContexts() {
   const contexts = await api.contexts();

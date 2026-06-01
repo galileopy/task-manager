@@ -1,9 +1,8 @@
-import { api, flash } from '../api.js';
+import { api, flash, escape } from '../api.js';
 import { mountLayout } from '../layout.js';
 
 const STORAGE_KEY = 'tm.review.step';
 
-function escape(s) { return String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function ageOf(iso) {
   const d = Math.floor((Date.now() - new Date(iso).getTime()) / 86400000);
   return d <= 0 ? 'today' : `${d}d`;

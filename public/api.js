@@ -68,6 +68,12 @@ export const api = {
   updateSettings: (data) => request('/settings', { method: 'PATCH', body: data }),
 };
 
+const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+
+export function escape(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => HTML_ESCAPES[c]);
+}
+
 export function flash(message, kind = '') {
   let el = document.querySelector('.flash');
   if (!el) {
