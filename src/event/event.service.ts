@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { and, eq, desc } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service';
+import { event } from '../database/schema';
 
 const OWNER = 'local';
 
@@ -8,21 +10,9 @@ export class EventService {
   constructor(private readonly db: DatabaseService) {}
 
   findAll(filters: { task_id?: string; project_id?: string }) {
-    let sql = `SELECT * FROM event WHERE owner_id = ?`;
-    const params: any[] = [OWNER];
-    if (filters.task_id) {
-      sql += ` AND task_id = ?`;
-      params.push(filters.task_id);
-    }
-    if (filters.project_id) {
-      sql += ` AND project_id = ?`;
-      params.push(filters.project_id);
-    }
-    sql += ` ORDER BY at DESC`;
-    const rows = this.db.connection.prepare(sql).all(...params) as any[];
-    return rows.map(r => ({
-      ...r,
-      payload: r.payload ? JSON.parse(r.payload) : {},
-    }));
+    const conds = [eq(event.owner_id, OWNER)];
+    if (filters.task_id) conds.push(eq(event.task_id, filters.task_id));
+    if (filters.project_id) conds.push(eq(event.project_id, filters.project_id));
+    return this.db.orm.select().from(event).where(and(...conds)).orderBy(desc(event.at)).all();
   }
 }

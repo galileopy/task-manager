@@ -1,5 +1,7 @@
 import { Injectable } from '@nestjs/common';
+import { eq } from 'drizzle-orm';
 import { DatabaseService } from '../database/database.service';
+import { settings } from '../database/schema';
 
 const OWNER = 'local';
 
@@ -7,24 +9,26 @@ const OWNER = 'local';
 export class SettingsService {
   constructor(private readonly db: DatabaseService) {}
 
+  private get orm() {
+    return this.db.orm;
+  }
+
   getAll() {
-    const rows = this.db.connection.prepare(
-      `SELECT key, value FROM settings WHERE owner_id = ?`
-    ).all(OWNER) as any[];
+    const rows = this.orm.select({ key: settings.key, value: settings.value }).from(settings)
+      .where(eq(settings.owner_id, OWNER)).all();
     const result: Record<string, string> = {};
     for (const r of rows) result[r.key] = r.value;
     return result;
   }
 
   update(updates: Record<string, string>) {
-    const stmt = this.db.connection.prepare(
-      `INSERT INTO settings (key, owner_id, value) VALUES (?, ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value = excluded.value`
-    );
-    const tx = this.db.connection.transaction((entries: [string, string][]) => {
-      for (const [k, v] of entries) stmt.run(k, OWNER, String(v));
+    this.orm.transaction((tx) => {
+      for (const [key, value] of Object.entries(updates)) {
+        tx.insert(settings).values({ key, owner_id: OWNER, value: String(value) })
+          .onConflictDoUpdate({ target: settings.key, set: { value: String(value) } })
+          .run();
+      }
     });
-    tx(Object.entries(updates));
     return this.getAll();
   }
 }
