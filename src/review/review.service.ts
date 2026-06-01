@@ -3,10 +3,6 @@ import { DatabaseService } from '../database/database.service';
 
 const OWNER = 'local';
 
-function now() {
-  return new Date();
-}
-
 function daysAgo(d: Date): number {
   return Math.floor((Date.now() - d.getTime()) / (1000 * 60 * 60 * 24));
 }
