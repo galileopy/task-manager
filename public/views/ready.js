@@ -1,4 +1,4 @@
-import { api, flash } from '../api.js';
+import { api, flash, escape } from '../api.js';
 import { mountLayout } from '../layout.js';
 
 const listEl = document.getElementById('list');
@@ -23,8 +23,8 @@ function rowFor(t, onDone) {
   root.querySelector('.t-title').textContent = t.title;
   const meta = root.querySelector('.t-meta');
   const bits = [];
-  if (t.context) bits.push(`<span class="pill info">${t.context}</span>`);
-  if (t.energy) bits.push(`<span class="pill">${t.energy}</span>`);
+  if (t.context) bits.push(`<span class="pill info">${escape(t.context)}</span>`);
+  if (t.energy) bits.push(`<span class="pill">${escape(t.energy)}</span>`);
   if (t.time_estimate_minutes) bits.push(`<span class="muted">${t.time_estimate_minutes}m</span>`);
   meta.innerHTML = bits.join(' ');
   root.querySelector('[data-action="complete"]').addEventListener('click', async () => {

@@ -1,5 +1,5 @@
 import { commands } from './commands.js';
-import { api } from './api.js';
+import { api, escape } from './api.js';
 
 let overlay;
 let listEl;
@@ -54,8 +54,6 @@ function paint() {
     li.classList.toggle('active', Number(li.dataset.idx) === active);
   });
 }
-
-function escape(s) { return String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
 function onKey(e) {
   if (e.key === 'Escape') { e.preventDefault(); close(); return; }
