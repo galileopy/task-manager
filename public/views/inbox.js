@@ -90,11 +90,11 @@ async function openClarify(task) {
     twoMinRegion.classList.toggle('hidden', !(v && v <= 2));
   });
 
-  function close() { overlay.remove(); }
+  function close() { overlay.remove(); document.removeEventListener('keydown', escClose); }
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
   overlay.querySelectorAll('[data-action="close"]').forEach(b => b.addEventListener('click', close));
-  document.addEventListener('keydown', escClose, { once: true });
   function escClose(e) { if (e.key === 'Escape') close(); }
+  document.addEventListener('keydown', escClose);
 
   overlay.querySelector('[data-action="do-now"]').addEventListener('click', async () => {
     try {
