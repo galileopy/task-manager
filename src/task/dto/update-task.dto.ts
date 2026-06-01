@@ -1,4 +1,4 @@
-import { IsString, IsOptional, MaxLength, IsEnum, IsInt, Min, IsArray, IsDateString } from 'class-validator';
+import { IsString, IsOptional, MaxLength, IsEnum, IsInt, Min, IsArray } from 'class-validator';
 import { TaskStatus, EnergyLevel, Priority } from './create-task.dto';
 
 export class UpdateTaskDto {
