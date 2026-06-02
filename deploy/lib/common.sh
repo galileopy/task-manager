@@ -30,7 +30,11 @@ load_env() {
     ENV_NAME="$env_name"; export ENV_NAME
     # Derive absolute exec/paths so templates can reference them.
     export BACKEND_PATH="${APP_DIR}/${BACKEND_DIR}"
-    [ -n "${FRONTEND_DIR:-}" ] && export FRONTEND_PATH="${APP_DIR}/${FRONTEND_DIR}"
+    # `if` (not `&&`) so an empty FRONTEND_DIR doesn't return 1 as the function's
+    # last status and trip `set -e` in API-only mode.
+    if [ -n "${FRONTEND_DIR:-}" ]; then
+        export FRONTEND_PATH="${APP_DIR}/${FRONTEND_DIR}"
+    fi
 }
 
 # --- template rendering ---------------------------------------------------
