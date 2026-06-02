@@ -14,6 +14,9 @@ import { CompleteTaskTool } from './tools/complete-task.tool';
 import { GetReadyTool } from './tools/get-ready.tool';
 import { GetTodayTool } from './tools/get-today.tool';
 import { ListProjectsTool } from './tools/list-projects.tool';
+import { CreateProjectTool } from './tools/create-project.tool';
+import { UpdateProjectTool } from './tools/update-project.tool';
+import { GetProjectTool } from './tools/get-project.tool';
 import { ListContextsTool } from './tools/list-contexts.tool';
 import { WeeklyReviewTool } from './tools/weekly-review.tool';
 import { ProcessInboxPrompt } from './prompts/process-inbox.prompt';
@@ -69,6 +72,9 @@ export class McpService {
       new GetReadyTool(tasks),
       new GetTodayTool(tasks),
       new ListProjectsTool(projects),
+      new CreateProjectTool(projects),
+      new UpdateProjectTool(projects),
+      new GetProjectTool(projects),
       new ListContextsTool(contexts),
       new WeeklyReviewTool(review),
     ];
