@@ -10,6 +10,7 @@ import { CaptureTaskTool } from './tools/capture-task.tool';
 import { ListTasksTool } from './tools/list-tasks.tool';
 import { GetInboxTool } from './tools/get-inbox.tool';
 import { ClarifyTaskTool } from './tools/clarify-task.tool';
+import { UpdateTaskTool } from './tools/update-task.tool';
 import { CompleteTaskTool } from './tools/complete-task.tool';
 import { GetReadyTool } from './tools/get-ready.tool';
 import { GetTodayTool } from './tools/get-today.tool';
@@ -68,6 +69,7 @@ export class McpService {
       new ListTasksTool(tasks),
       new GetInboxTool(tasks),
       new ClarifyTaskTool(tasks),
+      new UpdateTaskTool(tasks),
       new CompleteTaskTool(tasks),
       new GetReadyTool(tasks),
       new GetTodayTool(tasks),
