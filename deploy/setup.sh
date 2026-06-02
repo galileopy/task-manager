@@ -67,7 +67,7 @@ install_node() {
     # shellcheck disable=SC1091
     [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
     if [ -f "${FRONTEND_PATH:-$APP_DIR}/.nvmrc" ]; then
-        ( cd "${FRONTEND_PATH}" && nvm install && nvm use )
+        ( cd "${FRONTEND_PATH:-$APP_DIR}" && nvm install && nvm use )
     else
         nvm install --lts && nvm use --lts
     fi
