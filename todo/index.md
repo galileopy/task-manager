@@ -3,6 +3,9 @@
 Tracker for cross-cutting initiatives. Each entry links to a detailed doc.
 
 ## Active
+- [ ] Deploy to **tasks.galileopy.com** — generic nginx + systemd stencil in
+  [`deploy/`](../deploy/README.md), wired API-only in `deploy/envs/prod.env`.
+  Server-side steps tracked in the "Deploy tasks.galileopy.com" project.
 - [ ] [Monorepo + React PWA migration](./pwa-migration.md) — convert to a
   pnpm + Turborepo monorepo, add a Vite React PWA, and have Nest serve the build
   in production.
