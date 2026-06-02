@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { IServerTool } from './types/server-tool';
+import { IServerPrompt } from './types/server-prompt';
 import { TaskService } from '../task/task.service';
 import { ProjectService } from '../project/project.service';
 import { ContextService } from '../context/context.service';
@@ -15,9 +16,32 @@ import { GetTodayTool } from './tools/get-today.tool';
 import { ListProjectsTool } from './tools/list-projects.tool';
 import { ListContextsTool } from './tools/list-contexts.tool';
 import { WeeklyReviewTool } from './tools/weekly-review.tool';
+import { ProcessInboxPrompt } from './prompts/process-inbox.prompt';
+import { DailyEngagePrompt } from './prompts/daily-engage.prompt';
+import { WeeklyReviewPrompt } from './prompts/weekly-review.prompt';
 
 const SERVER_NAME = 'task-manager';
 const SERVER_VERSION = '1.0.0';
+
+/**
+ * Server-level instructions: the GTD loop in miniature, so a client knows when to
+ * reach for which tool even before invoking a prompt. Item #1 of the workflow
+ * exposure; the prompts below are item #2.
+ */
+const SERVER_INSTRUCTIONS = `
+A GTD task manager. The workflow is a loop: capture → clarify → engage → review.
+
+- Capture: drop any thought into the inbox with capture_task — title only, no triage.
+- Clarify: turn inbox items into decisions with clarify_task (next/waiting/someday/
+  done/dropped). The process_inbox prompt walks the whole inbox to zero.
+- Engage: pick what to do now. get_today shows the day's posture; get_ready filters
+  ready next-actions by context/energy/time; complete_task marks things done. The
+  daily_engage prompt drives this.
+- Review: the weekly_review tool aggregates stuck projects and aging items; the
+  weekly_review prompt guides the full habit.
+
+list_tasks, list_projects, and list_contexts are read-only lookups used throughout.
+`.trim();
 
 /**
  * Composition root (per the MCP stencil): build the tool inventory once with
@@ -28,6 +52,7 @@ const SERVER_VERSION = '1.0.0';
 @Injectable()
 export class McpService {
   private readonly tools: IServerTool[];
+  private readonly prompts: IServerPrompt[];
 
   constructor(
     tasks: TaskService,
@@ -47,16 +72,42 @@ export class McpService {
       new ListContextsTool(contexts),
       new WeeklyReviewTool(review),
     ];
+    this.prompts = [
+      new ProcessInboxPrompt(),
+      new DailyEngagePrompt(),
+      new WeeklyReviewPrompt(),
+    ];
   }
 
   buildServer(): McpServer {
-    const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
+    const server = new McpServer(
+      { name: SERVER_NAME, version: SERVER_VERSION },
+      { instructions: SERVER_INSTRUCTIONS },
+    );
     for (const tool of this.tools) {
       server.registerTool(
         tool.name,
         { description: tool.description, inputSchema: tool.inputSchema.shape },
         (input: any, extra: unknown) => tool.execute(input, extra) as any,
       );
+    }
+    for (const prompt of this.prompts) {
+      // No-args and arg'd prompts have different SDK callback shapes: with an
+      // argsSchema the handler receives (args, extra); without one it receives
+      // only (extra). Register the matching form so args never alias extra.
+      if (prompt.argsSchema) {
+        server.registerPrompt(
+          prompt.name,
+          { description: prompt.description, argsSchema: prompt.argsSchema as any },
+          (args: any, extra: unknown) => prompt.build(args ?? {}, extra) as any,
+        );
+      } else {
+        server.registerPrompt(
+          prompt.name,
+          { description: prompt.description },
+          (extra: unknown) => prompt.build({}, extra) as any,
+        );
+      }
     }
     return server;
   }
