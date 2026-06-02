@@ -1,3 +1,6 @@
-onlyBuiltDependencies:
-  - better-sqlite3
-  - '@nestjs/core'
+# pnpm 11 replaced onlyBuiltDependencies with allowBuilds (a name→bool map).
+# strictDepBuilds defaults to true, so unreviewed build scripts abort install;
+# both of these need their native/postinstall scripts to run.
+allowBuilds:
+  better-sqlite3: true
+  '@nestjs/core': true
