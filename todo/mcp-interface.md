@@ -38,8 +38,9 @@ happens (see pwa-migration.md Phase 0).
 4. Append one line to the `tools` array in `mcp.service.ts`.
 
 ## Follow-ups
-- More tools: `update_task`, `drop_task`, `get_task`, `create_project`,
-  `update_project`, contexts CRUD, settings read/update.
+- ~~More tools: `update_task`, `drop_task`, `get_task`, `create_project`,
+  `update_project`, contexts CRUD, settings read/update.~~ **Done** — full API↔MCP
+  parity at 21 tools (task/project/context/settings/events CRUD + the GTD reads).
 - Decide auth/exposure when this is reachable beyond localhost (today: single
   owner `"local"`, bound to 127.0.0.1).
 - Optional: MCP resources (read-only) for e.g. the weekly report.
