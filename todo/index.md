@@ -8,8 +8,11 @@ Tracker for cross-cutting initiatives. Each entry links to a detailed doc.
   in production.
 
 ## Backlog / follow-ups
+- [ ] [Task sequencing & dependency linking](./task-dependencies.md) — `task_dependency`
+  join table; readiness skips tasks with unfinished blockers; `link_dependency` /
+  `make_sequence` / `get_task` tools. (Project-creation tools done — see below.)
 - [ ] [MCP interface](./mcp-interface.md) — expand the tool surface (update/drop
-  task, create/update project, contexts CRUD, settings) beyond the initial 10.
+  task, contexts CRUD, settings) beyond the initial 10.
 - [ ] Shared types package (`packages/shared`) — API response/DTO types reused by
   the web app (deferred; see the "Later" phase in pwa-migration.md).
 - [ ] `recurrence` write should return 400 instead of being silently stripped by
