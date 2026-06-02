@@ -45,7 +45,8 @@ fi
 export PYENV_ROOT="$HOME/.pyenv"
 export PATH="$PYENV_ROOT/bin:$HOME/.local/bin:$PATH"
 command -v pyenv &>/dev/null && eval "$(pyenv init -)"
-[ -s "$HOME/.nvm/nvm.sh" ] && { export NVM_DIR="$HOME/.nvm"; . "$HOME/.nvm/nvm.sh"; }
+# `set +u` around nvm: nvm.sh references unbound vars under `set -u`.
+[ -s "$HOME/.nvm/nvm.sh" ] && { export NVM_DIR="$HOME/.nvm"; set +u; . "$HOME/.nvm/nvm.sh"; set -u; }
 
 log "[1/7] Current commit:"
 git --no-pager log -1 --oneline || true

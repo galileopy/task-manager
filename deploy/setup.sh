@@ -61,6 +61,9 @@ install_node() {
     if [ ! -d "$NVM_DIR" ]; then
         curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash
     fi
+    # nvm.sh references unbound vars (e.g. PROVIDED_VERSION); relax `set -u`
+    # around sourcing + nvm commands, then restore it.
+    set +u
     # shellcheck disable=SC1091
     [ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"
     if [ -f "${FRONTEND_PATH:-$APP_DIR}/.nvmrc" ]; then
@@ -68,6 +71,7 @@ install_node() {
     else
         nvm install --lts && nvm use --lts
     fi
+    set -u
     info "  node $(node --version)"
 }
 
