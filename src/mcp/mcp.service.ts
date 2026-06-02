@@ -6,12 +6,16 @@ import { TaskService } from '../task/task.service';
 import { ProjectService } from '../project/project.service';
 import { ContextService } from '../context/context.service';
 import { ReviewService } from '../review/review.service';
+import { SettingsService } from '../settings/settings.service';
+import { EventService } from '../event/event.service';
 import { CaptureTaskTool } from './tools/capture-task.tool';
 import { ListTasksTool } from './tools/list-tasks.tool';
 import { GetInboxTool } from './tools/get-inbox.tool';
 import { ClarifyTaskTool } from './tools/clarify-task.tool';
 import { UpdateTaskTool } from './tools/update-task.tool';
+import { GetTaskTool } from './tools/get-task.tool';
 import { CompleteTaskTool } from './tools/complete-task.tool';
+import { DropTaskTool } from './tools/drop-task.tool';
 import { GetReadyTool } from './tools/get-ready.tool';
 import { GetTodayTool } from './tools/get-today.tool';
 import { ListProjectsTool } from './tools/list-projects.tool';
@@ -19,6 +23,11 @@ import { CreateProjectTool } from './tools/create-project.tool';
 import { UpdateProjectTool } from './tools/update-project.tool';
 import { GetProjectTool } from './tools/get-project.tool';
 import { ListContextsTool } from './tools/list-contexts.tool';
+import { CreateContextTool } from './tools/create-context.tool';
+import { UpdateContextTool } from './tools/update-context.tool';
+import { GetSettingsTool } from './tools/get-settings.tool';
+import { UpdateSettingsTool } from './tools/update-settings.tool';
+import { ListEventsTool } from './tools/list-events.tool';
 import { WeeklyReviewTool } from './tools/weekly-review.tool';
 import { ProcessInboxPrompt } from './prompts/process-inbox.prompt';
 import { DailyEngagePrompt } from './prompts/daily-engage.prompt';
@@ -63,6 +72,8 @@ export class McpService {
     projects: ProjectService,
     contexts: ContextService,
     review: ReviewService,
+    settings: SettingsService,
+    events: EventService,
   ) {
     this.tools = [
       new CaptureTaskTool(tasks),
@@ -70,7 +81,9 @@ export class McpService {
       new GetInboxTool(tasks),
       new ClarifyTaskTool(tasks),
       new UpdateTaskTool(tasks),
+      new GetTaskTool(tasks),
       new CompleteTaskTool(tasks),
+      new DropTaskTool(tasks),
       new GetReadyTool(tasks),
       new GetTodayTool(tasks),
       new ListProjectsTool(projects),
@@ -78,6 +91,11 @@ export class McpService {
       new UpdateProjectTool(projects),
       new GetProjectTool(projects),
       new ListContextsTool(contexts),
+      new CreateContextTool(contexts),
+      new UpdateContextTool(contexts),
+      new GetSettingsTool(settings),
+      new UpdateSettingsTool(settings),
+      new ListEventsTool(events),
       new WeeklyReviewTool(review),
     ];
     this.prompts = [
