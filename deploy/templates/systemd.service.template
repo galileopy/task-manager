@@ -1,0 +1,32 @@
+[Unit]
+Description=${SERVICE_NAME} backend — ${ENV_NAME}
+After=network.target
+
+[Service]
+Type=simple
+User=${DEPLOY_USER}
+Group=${DEPLOY_USER}
+WorkingDirectory=${BACKEND_PATH}
+Environment="PATH=/usr/local/bin:/usr/bin:/bin"
+Environment="PORT=${PORT}"
+Environment="ENV_NAME=${ENV_NAME}"
+
+# EXEC_START is provided by envs/<env>.env so this unit is stack-agnostic.
+# Examples:
+#   Flask:   ${APP_DIR}/backend/.venv/bin/python app.py
+#   Node:    /usr/bin/node ${APP_DIR}/backend/server.js
+#   Go bin:  ${APP_DIR}/backend/bin/app
+ExecStart=${EXEC_START}
+
+Restart=always
+RestartSec=10
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=${SERVICE_NAME}
+
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
