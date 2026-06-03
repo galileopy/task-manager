@@ -8,3 +8,4 @@ packages:
 allowBuilds:
   better-sqlite3: true
   '@nestjs/core': true
+  esbuild: true
