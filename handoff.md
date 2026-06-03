@@ -5,7 +5,7 @@
 React **PWA**, where Nest serves the build in prod. Structured so a future React
 Native app can reuse the core. Full plan: `todo/pwa-migration.md`.
 
-## Status — Phases 0–3 DONE, Phase 4 NOT STARTED
+## Status — Phases 0–3 DONE, Phase 4 PORTING DONE (cleanup pass remaining)
 
 | Phase | What | Commit |
 |---|---|---|
@@ -15,7 +15,22 @@ Native app can reuse the core. Full plan: `todo/pwa-migration.md`.
 | — | pin node 22.18.0 + pnpm 11.5.0 (`.nvmrc`, engines) | `b66d86d` |
 | 2 | PWA via `vite-plugin-pwa` (manifest, icons, NetworkFirst GET) | `ca007ad` |
 | 3 | Nest serves `apps/web/dist` (SPA fallback, exclude api/health/mcp) | `b6162c2` |
-| 4 | **Port views to React — see `todo/phase-4-view-porting.md`** | — |
+| 4 | **All views + shared infra ported; `apps/api/public/` deleted** | `7930e7d`→`3f05170` |
+
+### Phase 4 — what shipped
+All 9 remaining views ported to `apps/web/src/views/` + shared infra in
+`apps/web/src/components/`: `ToastProvider`/`useToast`+`useAction` (Toast.tsx),
+`Modal`, `ClarifyModal`, `CommandPalette` (Cmd/Ctrl+.), `EmptyState`; helpers
+`lib/format.ts` (ageOf/ageShort/formatDate) and `lib/events.ts` (inbox-badge
+refresh bus). `api.ts`/`types.ts` extended (context CRUD, weekly report, settings,
+ProjectStatus). Legacy `apps/api/public/` deleted entirely. `pnpm build` green;
+verify-boot serves SPA + deep links + `/api/v1` + manifest (throwaway DB/port).
+
+### Phase 4 — what's LEFT (cleanup pass, see plan "Finish")
+1. `/react:react` — scope "branch vs main", `feat/react-pwa-migration`.
+2. `/clean:review` — same branch.
+Both make their own commits; typecheck + build after. Then mark the Phase 4
+dogfood task `done` and decide push/PR with the user.
 
 ## Repo layout now
 ```
