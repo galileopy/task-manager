@@ -5,8 +5,10 @@ import type {
   Context,
   InboxResponse,
   Project,
+  Settings,
   Task,
   TodayResponse,
+  WeeklyReport,
 } from './types';
 
 const BASE = '/api/v1';
@@ -94,9 +96,16 @@ export const api = {
   // contexts
   contexts: (activeOnly = false) =>
     request<Context[]>(`/contexts${activeOnly ? '?active_only=true' : ''}`),
+  createContext: (data: Partial<Context>) =>
+    request<Context>('/contexts', { method: 'POST', body: data }),
+  updateContext: (id: string, data: { archived?: boolean } & Partial<Context>) =>
+    request<Context>(`/contexts/${id}`, { method: 'PATCH', body: data }),
+
+  // review
+  weekly: () => request<WeeklyReport>('/reviews/weekly'),
 
   // settings
-  settings: () => request<Record<string, unknown>>('/settings'),
-  updateSettings: (data: Record<string, unknown>) =>
-    request<Record<string, unknown>>('/settings', { method: 'PATCH', body: data }),
+  settings: () => request<Settings>('/settings'),
+  updateSettings: (data: Partial<Settings>) =>
+    request<Settings>('/settings', { method: 'PATCH', body: data }),
 };

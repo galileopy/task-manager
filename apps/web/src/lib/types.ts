@@ -41,17 +41,44 @@ export interface TodayResponse {
   default_context: string | null;
 }
 
+export type ProjectStatus = 'active' | 'on_hold' | 'completed' | 'dropped';
+
 export interface Project {
   id: string;
   name: string;
   outcome?: string | null;
-  status: string;
+  status: ProjectStatus;
   next_action?: Task | null;
   stuck?: boolean;
+  tasks?: Task[];
+  last_reviewed_at?: string | null;
+  review_cadence_days?: number;
 }
 
 export interface Context {
   id: string;
-  name: string;
-  active?: boolean;
+  label: string;
+  sort_order?: number;
+  archived_at?: string | null;
+}
+
+export interface Settings {
+  aging_inbox_days?: number;
+  aging_waiting_days?: number;
+  aging_someday_days?: number;
+  default_context?: string | null;
+  [key: string]: unknown;
+}
+
+export interface WeeklyReport {
+  stuck_projects: Project[];
+  projects_overdue: Project[];
+  aging_inbox: Task[];
+  aging_waiting: Task[];
+  aging_someday: Task[];
+  thresholds: {
+    inbox_days: number;
+    waiting_days: number;
+    someday_days: number;
+  };
 }
