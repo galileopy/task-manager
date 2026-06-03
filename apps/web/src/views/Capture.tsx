@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../lib/api';
+import { notifyInboxChanged } from '../lib/events';
 
 // Home view — get it out of your head. Posts to the inbox; React owns the input
 // and the confirmation state (no manual DOM, no escape()).
@@ -15,6 +16,7 @@ export default function Capture() {
     setError(null);
     try {
       await api.createTask({ title });
+      notifyInboxChanged();
       setValue('');
       setConfirmed(true);
       setTimeout(() => setConfirmed(false), 2000);
