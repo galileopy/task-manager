@@ -8,7 +8,8 @@ Tracker for cross-cutting initiatives. Each entry links to a detailed doc.
   Server-side steps tracked in the "Deploy tasks.galileopy.com" project.
 - [ ] [Monorepo + React PWA migration](./pwa-migration.md) — convert to a
   pnpm + Turborepo monorepo, add a Vite React PWA, and have Nest serve the build
-  in production.
+  in production. Tracked + dogfooded via the "React PWA migration" project
+  (Phases 0–4 as `next` actions).
 
 ## Backlog / follow-ups
 - [ ] [Task sequencing & dependency linking](./task-dependencies.md) — `task_dependency`
@@ -22,6 +23,10 @@ Tracker for cross-cutting initiatives. Each entry links to a detailed doc.
   the global ValidationPipe (pre-existing; validate before the pipe whitelists it).
 - [ ] Tooling baseline: ESLint + Prettier configs and a test runner (Vitest for
   web, Jest for api) — none exist today.
+- [ ] [Offline writes](./offline-writes.md) — outbox + client-generated UUIDs +
+  persisted read cache (beyond Phase 2's read-only caching). Store decision open
+  (TanStack-persist vs WatermelonDB; not PouchDB). `someday` on the "React PWA
+  migration" project.
 
 ## Done
 - [x] [MCP interface](./mcp-interface.md) — Streamable HTTP MCP server at `/mcp`,
