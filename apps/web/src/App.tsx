@@ -7,6 +7,8 @@ import Inbox from './views/Inbox';
 import ProjectDetail from './views/ProjectDetail';
 import Projects from './views/Projects';
 import Ready from './views/Ready';
+import Review from './views/Review';
+import Settings from './views/Settings';
 import Someday from './views/Someday';
 import Tickler from './views/Tickler';
 import Today from './views/Today';
@@ -28,8 +30,8 @@ export default function App() {
           <Route path="projects" element={<Projects />} />
           <Route path="projects/:id" element={<ProjectDetail />} />
           <Route path="someday" element={<Someday />} />
-          <Route path="review" element={<Placeholder name="Weekly review" />} />
-          <Route path="settings" element={<Placeholder name="Settings" />} />
+          <Route path="review" element={<Review />} />
+          <Route path="settings" element={<Settings />} />
           <Route path="*" element={<Placeholder name="Not found" />} />
         </Route>
       </Routes>
