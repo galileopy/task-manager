@@ -3,6 +3,7 @@ import Layout from './components/Layout';
 import Placeholder from './components/Placeholder';
 import { ToastProvider } from './components/Toast';
 import Capture from './views/Capture';
+import Inbox from './views/Inbox';
 import Ready from './views/Ready';
 import Today from './views/Today';
 
@@ -16,7 +17,7 @@ export default function App() {
           <Route index element={<Capture />} />
           <Route path="today" element={<Today />} />
           <Route path="ready" element={<Ready />} />
-          <Route path="inbox" element={<Placeholder name="Inbox" />} />
+          <Route path="inbox" element={<Inbox />} />
           <Route path="waiting" element={<Placeholder name="Waiting" />} />
           <Route path="tickler" element={<Placeholder name="Tickler" />} />
           <Route path="projects" element={<Placeholder name="Projects" />} />

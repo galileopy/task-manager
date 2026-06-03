@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { api } from '../lib/api';
+import { INBOX_CHANGED } from '../lib/events';
 
 // Ported from public/layout.js — same groups, now with clean SPA paths and an
 // inbox badge driven by a live count.
@@ -35,12 +36,18 @@ const NAV: { group: string; items: { label: string; to: string; badge?: 'inbox' 
 export default function Layout() {
   const [inboxCount, setInboxCount] = useState(0);
 
-  useEffect(() => {
+  const refresh = useCallback(() => {
     api
       .inbox()
       .then((r) => setInboxCount(r.count))
       .catch(() => setInboxCount(0));
   }, []);
+
+  useEffect(() => {
+    refresh();
+    window.addEventListener(INBOX_CHANGED, refresh);
+    return () => window.removeEventListener(INBOX_CHANGED, refresh);
+  }, [refresh]);
 
   return (
     <div className="page">
