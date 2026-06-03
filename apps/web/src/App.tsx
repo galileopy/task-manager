@@ -3,6 +3,7 @@ import Layout from './components/Layout';
 import Placeholder from './components/Placeholder';
 import { ToastProvider } from './components/Toast';
 import Capture from './views/Capture';
+import Ready from './views/Ready';
 import Today from './views/Today';
 
 // Phase 4: views are ported one at a time; remaining targets render a Placeholder.
@@ -14,7 +15,7 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<Capture />} />
           <Route path="today" element={<Today />} />
-          <Route path="ready" element={<Placeholder name="Engage" />} />
+          <Route path="ready" element={<Ready />} />
           <Route path="inbox" element={<Placeholder name="Inbox" />} />
           <Route path="waiting" element={<Placeholder name="Waiting" />} />
           <Route path="tickler" element={<Placeholder name="Tickler" />} />
