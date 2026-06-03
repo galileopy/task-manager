@@ -4,6 +4,8 @@ import Placeholder from './components/Placeholder';
 import { ToastProvider } from './components/Toast';
 import Capture from './views/Capture';
 import Inbox from './views/Inbox';
+import ProjectDetail from './views/ProjectDetail';
+import Projects from './views/Projects';
 import Ready from './views/Ready';
 import Someday from './views/Someday';
 import Tickler from './views/Tickler';
@@ -23,8 +25,8 @@ export default function App() {
           <Route path="inbox" element={<Inbox />} />
           <Route path="waiting" element={<Waiting />} />
           <Route path="tickler" element={<Tickler />} />
-          <Route path="projects" element={<Placeholder name="Projects" />} />
-          <Route path="projects/:id" element={<Placeholder name="Project" />} />
+          <Route path="projects" element={<Projects />} />
+          <Route path="projects/:id" element={<ProjectDetail />} />
           <Route path="someday" element={<Someday />} />
           <Route path="review" element={<Placeholder name="Weekly review" />} />
           <Route path="settings" element={<Placeholder name="Settings" />} />
