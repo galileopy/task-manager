@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { api } from '../lib/api';
 import { INBOX_CHANGED } from '../lib/events';
+import CommandPalette from './CommandPalette';
 
 // Ported from public/layout.js — same groups, now with clean SPA paths and an
 // inbox badge driven by a live count.
@@ -77,9 +78,10 @@ export default function Layout() {
           ))}
         </nav>
         <div style={{ marginTop: 'var(--sp-7)', fontSize: 12, color: 'var(--muted)' }}>
-          Command palette coming in a later phase.
+          Press <code>⌘/Ctrl + .</code> for the command palette.
         </div>
       </aside>
+      <CommandPalette />
     </div>
   );
 }
