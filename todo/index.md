@@ -9,9 +9,10 @@ Tracker for cross-cutting initiatives. Each entry links to a detailed doc.
 - [ ] [Monorepo + React PWA migration](./pwa-migration.md) — convert to a
   pnpm + Turborepo monorepo, add a Vite React PWA, and have Nest serve the build
   in production. Tracked + dogfooded via the "React PWA migration" project.
-  **Phases 0–3 done** (monorepo, web scaffold, PWA, Nest-serves-build) on branch
-  `feat/react-pwa-migration`. **Phase 4** (port views) is next —
-  [step-by-step plan](./phase-4-view-porting.md); fresh-session state in
+  **Phases 0–4 complete** (monorepo, web scaffold, PWA, Nest-serves-build, all views
+  ported + cleanup pass) on branch `feat/react-pwa-migration` — build + boot green,
+  `public/` deleted. **Only the push/PR decision remains** (branch not pushed; `main`
+  untouched). [Phase 4 plan](./phase-4-view-porting.md); state in
   [`handoff.md`](../handoff.md).
 
 ## Backlog / follow-ups
