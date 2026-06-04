@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
 import { notifyInboxChanged } from '../lib/events';
 
@@ -8,6 +8,9 @@ export default function Capture() {
   const [value, setValue] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const confirmTimer = useRef<ReturnType<typeof setTimeout>>();
+
+  useEffect(() => () => clearTimeout(confirmTimer.current), []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -19,7 +22,8 @@ export default function Capture() {
       notifyInboxChanged();
       setValue('');
       setConfirmed(true);
-      setTimeout(() => setConfirmed(false), 2000);
+      clearTimeout(confirmTimer.current);
+      confirmTimer.current = setTimeout(() => setConfirmed(false), 2000);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to capture');
     }

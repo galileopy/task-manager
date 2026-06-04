@@ -39,11 +39,13 @@ export default function ClarifyModal({
   const [notes, setNotes] = useState('');
 
   useEffect(() => {
-    Promise.all([api.projects(), api.contexts(true)]).then(([p, c]) => {
-      setProjects(p);
-      setContexts(c);
-    });
-  }, []);
+    Promise.all([api.projects(), api.contexts(true)])
+      .then(([p, c]) => {
+        setProjects(p);
+        setContexts(c);
+      })
+      .catch(() => toast('Failed to load projects/contexts', 'error'));
+  }, [toast]);
 
   const minutes = parseInt(time, 10);
   const showTwoMin = status === TASK_STATUS.next && minutes > 0 && minutes <= 2;
