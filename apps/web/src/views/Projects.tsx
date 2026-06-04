@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import AsyncResource from '../components/AsyncResource';
 import EmptyState from '../components/EmptyState';
+import List from '../components/List';
 import Modal from '../components/Modal';
 import { useAction, useToast } from '../components/Toast';
 import { api } from '../lib/api';
@@ -28,13 +30,20 @@ export default function Projects() {
         </button>
       </div>
 
-      {projects === null ? (
-        <p className="muted">Loading…</p>
-      ) : projects.length === 0 ? (
-        <EmptyState heading="No projects yet.">Group related tasks under an outcome.</EmptyState>
-      ) : (
-        projects.map((p) => <ProjectCard key={p.id} project={p} />)
-      )}
+      <AsyncResource data={projects}>
+        {(projects) => (
+          <List
+            items={projects}
+            empty={
+              <EmptyState heading="No projects yet.">
+                Group related tasks under an outcome.
+              </EmptyState>
+            }
+          >
+            {(p) => <ProjectCard key={p.id} project={p} />}
+          </List>
+        )}
+      </AsyncResource>
 
       {creating && (
         <NewProjectModal

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import AsyncResource from '../components/AsyncResource';
 import EmptyState from '../components/EmptyState';
+import List from '../components/List';
+import TaskRow from '../components/TaskRow';
 import { useAction } from '../components/Toast';
 import { api } from '../lib/api';
 import { notifyInboxChanged } from '../lib/events';
@@ -35,28 +38,28 @@ export default function Someday() {
       <div className="eyebrow">Organize</div>
       <h1>Someday/Maybe</h1>
 
-      {items === null ? (
-        <p className="muted">Loading…</p>
-      ) : items.length === 0 ? (
-        <EmptyState heading="Empty." />
-      ) : (
-        items.map((t) => (
-          <div className="task-row" key={t.id}>
-            <div className="grow">
-              <div className="t-title">{t.title}</div>
-              <div className="t-meta muted">{t.created_at ? formatDate(t.created_at) : ''}</div>
-            </div>
-            <div className="t-actions">
-              <button className="btn sm" onClick={() => promote(t)}>
-                Move to inbox
-              </button>
-              <button className="btn ghost sm" onClick={() => drop(t)}>
-                Drop
-              </button>
-            </div>
-          </div>
-        ))
-      )}
+      <AsyncResource data={items}>
+        {(items) => (
+          <List items={items} empty={<EmptyState heading="Empty." />}>
+            {(t) => (
+              <TaskRow key={t.id}>
+                <TaskRow.Body>
+                  <TaskRow.Title>{t.title}</TaskRow.Title>
+                  <TaskRow.Meta>{t.created_at ? formatDate(t.created_at) : ''}</TaskRow.Meta>
+                </TaskRow.Body>
+                <TaskRow.Actions>
+                  <button className="btn sm" onClick={() => promote(t)}>
+                    Move to inbox
+                  </button>
+                  <button className="btn ghost sm" onClick={() => drop(t)}>
+                    Drop
+                  </button>
+                </TaskRow.Actions>
+              </TaskRow>
+            )}
+          </List>
+        )}
+      </AsyncResource>
     </div>
   );
 }

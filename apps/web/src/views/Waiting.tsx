@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import AsyncResource from '../components/AsyncResource';
 import EmptyState from '../components/EmptyState';
+import List from '../components/List';
+import TaskRow from '../components/TaskRow';
 import { useAction } from '../components/Toast';
 import { api } from '../lib/api';
 import { notifyInboxChanged } from '../lib/events';
@@ -34,31 +37,33 @@ export default function Waiting() {
       <div className="eyebrow">Processing</div>
       <h1>Waiting</h1>
 
-      {items === null ? (
-        <p className="muted">Loading…</p>
-      ) : items.length === 0 ? (
-        <EmptyState heading="Nothing waiting." />
-      ) : (
-        items.map((t) => (
-          <div className="task-row" key={t.id}>
-            <div className="grow">
-              <div className="t-title">{t.title}</div>
-              <div className="t-meta">
-                <span className="pill warning">{t.waiting_on || '—'}</span>
-                <span className="muted">aging {t.created_at ? ageOf(t.created_at) : '—'}</span>
-              </div>
-            </div>
-            <div className="t-actions">
-              <button className="btn success sm" onClick={() => complete(t)}>
-                Done
-              </button>
-              <button className="btn ghost sm" onClick={() => backToInbox(t)}>
-                Move to inbox
-              </button>
-            </div>
-          </div>
-        ))
-      )}
+      <AsyncResource data={items}>
+        {(items) => (
+          <List items={items} empty={<EmptyState heading="Nothing waiting." />}>
+            {(t) => (
+              <TaskRow key={t.id}>
+                <TaskRow.Body>
+                  <TaskRow.Title>{t.title}</TaskRow.Title>
+                  <TaskRow.Meta>
+                    <span className="pill warning">{t.waiting_on || '—'}</span>
+                    <span className="muted">
+                      aging {t.created_at ? ageOf(t.created_at) : '—'}
+                    </span>
+                  </TaskRow.Meta>
+                </TaskRow.Body>
+                <TaskRow.Actions>
+                  <button className="btn success sm" onClick={() => complete(t)}>
+                    Done
+                  </button>
+                  <button className="btn ghost sm" onClick={() => backToInbox(t)}>
+                    Move to inbox
+                  </button>
+                </TaskRow.Actions>
+              </TaskRow>
+            )}
+          </List>
+        )}
+      </AsyncResource>
     </div>
   );
 }
