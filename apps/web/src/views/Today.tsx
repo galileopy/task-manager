@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import AsyncResource from '../components/AsyncResource';
 import List from '../components/List';
 import TaskRow from '../components/TaskRow';
+import { useAction } from '../components/Toast';
 import { api } from '../lib/api';
 import { formatDate } from '../lib/format';
 import type { Task, TodayResponse } from '../lib/types';
@@ -65,6 +66,12 @@ export default function Today() {
 }
 
 function TodayTaskRow({ task: t, onDone }: { task: Task; onDone: () => void }) {
+  const run = useAction();
+
+  async function complete() {
+    if (await run(() => api.completeTask(t.id), 'Done.')) onDone();
+  }
+
   return (
     <TaskRow>
       <TaskRow.Body>
@@ -77,7 +84,7 @@ function TodayTaskRow({ task: t, onDone }: { task: Task; onDone: () => void }) {
         </TaskRow.Meta>
       </TaskRow.Body>
       <TaskRow.Actions>
-        <button className="btn ghost sm" onClick={() => api.completeTask(t.id).then(onDone)}>
+        <button className="btn ghost sm" onClick={complete}>
           Done
         </button>
       </TaskRow.Actions>

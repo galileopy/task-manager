@@ -32,10 +32,15 @@ export default function Inbox() {
   const clarifyId = searchParams.get('clarify');
   useEffect(() => {
     if (!clarifyId) return;
-    api.task(clarifyId).then((t) => {
-      if (t.status === TASK_STATUS.inbox) setClarifying(t);
-      setSearchParams({}, { replace: true });
-    });
+    api
+      .task(clarifyId)
+      .then((t) => {
+        if (t.status === TASK_STATUS.inbox) setClarifying(t);
+      })
+      .catch(() => {
+        /* unknown/old id — fall through and just clear the param */
+      })
+      .finally(() => setSearchParams({}, { replace: true }));
   }, [clarifyId, setSearchParams]);
 
   function reload() {

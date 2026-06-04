@@ -6,20 +6,22 @@ import type { Context, Settings as SettingsData } from '../lib/types';
 // Settings — manage contexts (add/archive/restore), aging thresholds for the
 // weekly review, and the default context. Ported from public/views/settings.js.
 export default function Settings() {
+  const toast = useToast();
   const [contexts, setContexts] = useState<Context[]>([]);
   const [activeContexts, setActiveContexts] = useState<Context[]>([]);
   const [settings, setSettings] = useState<SettingsData | null>(null);
 
-  const reload = useCallback(async () => {
-    const [all, active, s] = await Promise.all([
-      api.contexts(),
-      api.contexts(true),
-      api.settings(),
-    ]);
-    setContexts(all);
-    setActiveContexts(active);
-    setSettings(s);
-  }, []);
+  // Non-async so callers (effect, onChanged) can treat it as fire-and-forget;
+  // failures are surfaced here rather than bubbling into an unhandled rejection.
+  const reload = useCallback(() => {
+    Promise.all([api.contexts(), api.contexts(true), api.settings()])
+      .then(([all, active, s]) => {
+        setContexts(all);
+        setActiveContexts(active);
+        setSettings(s);
+      })
+      .catch(() => toast('Failed to load settings', 'error'));
+  }, [toast]);
 
   useEffect(() => {
     reload();

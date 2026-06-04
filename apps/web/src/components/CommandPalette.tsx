@@ -62,12 +62,16 @@ export default function CommandPalette() {
   async function run(cmd: Command) {
     if (cmd.action === 'clarify-first') {
       close();
-      const inbox = await api.inbox();
-      if (inbox.items.length === 0) {
-        toast('Inbox is empty');
-        return;
+      try {
+        const inbox = await api.inbox();
+        if (inbox.items.length === 0) {
+          toast('Inbox is empty');
+          return;
+        }
+        navigate(`/inbox?clarify=${encodeURIComponent(inbox.items[0].id)}`);
+      } catch (e) {
+        toast(e instanceof Error ? e.message : 'Failed to load inbox', 'error');
       }
-      navigate(`/inbox?clarify=${encodeURIComponent(inbox.items[0].id)}`);
       return;
     }
     if (cmd.to) {
