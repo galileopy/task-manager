@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import AsyncResource from '../components/AsyncResource';
 import ClarifyModal from '../components/ClarifyModal';
 import EmptyState from '../components/EmptyState';
+import List from '../components/List';
 import Modal from '../components/Modal';
+import TaskRow from '../components/TaskRow';
 import { useAction, useToast } from '../components/Toast';
 import { api } from '../lib/api';
 import { notifyInboxChanged } from '../lib/events';
@@ -53,35 +56,40 @@ export default function Inbox() {
         Decide what each item is. Clarify, defer, or drop.
       </p>
 
-      {items === null ? (
-        <p className="muted">Loading…</p>
-      ) : items.length === 0 ? (
-        <EmptyState heading="Inbox is clear.">
-          Capture something new from the Capture view.
-        </EmptyState>
-      ) : (
-        items.map((t) => (
-          <div className="task-row" key={t.id}>
-            <div className="grow">
-              <div className="t-title">{t.title}</div>
-              <div className="t-meta">
-                <span>captured {t.created_at ? ageOf(t.created_at) : '—'} ago</span>
-              </div>
-            </div>
-            <div className="t-actions">
-              <button className="btn sm" onClick={() => setClarifying(t)}>
-                Clarify
-              </button>
-              <button className="btn ghost sm" onClick={() => setDeferring(t)}>
-                Defer
-              </button>
-              <button className="btn ghost sm" onClick={() => drop(t)}>
-                Drop
-              </button>
-            </div>
-          </div>
-        ))
-      )}
+      <AsyncResource data={items}>
+        {(items) => (
+          <List
+            items={items}
+            empty={
+              <EmptyState heading="Inbox is clear.">
+                Capture something new from the Capture view.
+              </EmptyState>
+            }
+          >
+            {(t) => (
+              <TaskRow key={t.id}>
+                <TaskRow.Body>
+                  <TaskRow.Title>{t.title}</TaskRow.Title>
+                  <TaskRow.Meta>
+                    <span>captured {t.created_at ? ageOf(t.created_at) : '—'} ago</span>
+                  </TaskRow.Meta>
+                </TaskRow.Body>
+                <TaskRow.Actions>
+                  <button className="btn sm" onClick={() => setClarifying(t)}>
+                    Clarify
+                  </button>
+                  <button className="btn ghost sm" onClick={() => setDeferring(t)}>
+                    Defer
+                  </button>
+                  <button className="btn ghost sm" onClick={() => drop(t)}>
+                    Drop
+                  </button>
+                </TaskRow.Actions>
+              </TaskRow>
+            )}
+          </List>
+        )}
+      </AsyncResource>
 
       {clarifying && (
         <ClarifyModal

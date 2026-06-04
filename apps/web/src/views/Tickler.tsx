@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
+import AsyncResource from '../components/AsyncResource';
 import EmptyState from '../components/EmptyState';
+import List from '../components/List';
+import TaskRow from '../components/TaskRow';
 import { useAction } from '../components/Toast';
 import { api } from '../lib/api';
 import { formatDate } from '../lib/format';
@@ -38,32 +41,37 @@ export default function Tickler() {
       <div className="eyebrow">Processing</div>
       <h1>Tickler</h1>
 
-      {items === null ? (
-        <p className="muted">Loading…</p>
-      ) : items.length === 0 ? (
-        <EmptyState heading="Nothing scheduled.">
-          Defer a task from its row to add it here.
-        </EmptyState>
-      ) : (
-        items.map((t) => (
-          <div className="task-row" key={t.id}>
-            <div className="grow">
-              <div className="t-title">{t.title}</div>
-              <div className="t-meta">
-                <span className="pill info">
-                  returns {t.defer_until ? formatDate(t.defer_until) : '—'}
-                </span>
-                <span className="muted">→ {t.status}</span>
-              </div>
-            </div>
-            <div className="t-actions">
-              <button className="btn ghost sm" onClick={() => surface(t)}>
-                Surface now
-              </button>
-            </div>
-          </div>
-        ))
-      )}
+      <AsyncResource data={items}>
+        {(items) => (
+          <List
+            items={items}
+            empty={
+              <EmptyState heading="Nothing scheduled.">
+                Defer a task from its row to add it here.
+              </EmptyState>
+            }
+          >
+            {(t) => (
+              <TaskRow key={t.id}>
+                <TaskRow.Body>
+                  <TaskRow.Title>{t.title}</TaskRow.Title>
+                  <TaskRow.Meta>
+                    <span className="pill info">
+                      returns {t.defer_until ? formatDate(t.defer_until) : '—'}
+                    </span>
+                    <span className="muted">→ {t.status}</span>
+                  </TaskRow.Meta>
+                </TaskRow.Body>
+                <TaskRow.Actions>
+                  <button className="btn ghost sm" onClick={() => surface(t)}>
+                    Surface now
+                  </button>
+                </TaskRow.Actions>
+              </TaskRow>
+            )}
+          </List>
+        )}
+      </AsyncResource>
     </div>
   );
 }

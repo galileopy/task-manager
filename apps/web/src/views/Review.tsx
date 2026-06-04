@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import AsyncResource from '../components/AsyncResource';
+import List from '../components/List';
+import TaskRow from '../components/TaskRow';
 import { useAction } from '../components/Toast';
 import { api } from '../lib/api';
 import { ageShort } from '../lib/format';
@@ -60,7 +63,9 @@ export default function Review() {
       {step === 1 ? (
         <GetClear inboxCount={inboxCount} />
       ) : (
-        <GetCurrent report={report} onChanged={loadReport} />
+        <AsyncResource data={report}>
+          {(report) => <GetCurrent report={report} onChanged={loadReport} />}
+        </AsyncResource>
       )}
     </div>
   );
@@ -75,20 +80,22 @@ function GetClear({ inboxCount }: { inboxCount: number | null }) {
       <div className="callout info">
         Process every inbox item — clarify or defer until the inbox is empty.
       </div>
-      {inboxCount === null ? (
-        <p className="muted">Loading…</p>
-      ) : inboxCount === 0 ? (
-        <div className="callout success">Inbox is clear. Continue to step 2.</div>
-      ) : (
-        <div>
-          <p>
-            You have <strong>{inboxCount}</strong> unclarified item{inboxCount === 1 ? '' : 's'}.
-          </p>
-          <Link className="btn" to="/inbox">
-            Open inbox →
-          </Link>
-        </div>
-      )}
+      <AsyncResource data={inboxCount}>
+        {(count) =>
+          count === 0 ? (
+            <div className="callout success">Inbox is clear. Continue to step 2.</div>
+          ) : (
+            <div>
+              <p>
+                You have <strong>{count}</strong> unclarified item{count === 1 ? '' : 's'}.
+              </p>
+              <Link className="btn" to="/inbox">
+                Open inbox →
+              </Link>
+            </div>
+          )
+        }
+      </AsyncResource>
     </section>
   );
 }
@@ -97,12 +104,10 @@ function GetCurrent({
   report,
   onChanged,
 }: {
-  report: WeeklyReport | null;
+  report: WeeklyReport;
   onChanged: () => void;
 }) {
   const run = useAction();
-
-  if (!report) return <p className="muted">Loading…</p>;
 
   async function markReviewed(p: Project) {
     const ok = await run(
@@ -125,71 +130,71 @@ function GetCurrent({
       </header>
 
       <ReviewCard title="Stuck projects" caption={`${report.stuck_projects.length}`}>
-        {report.stuck_projects.length === 0 ? (
-          <div className="muted">No stuck projects.</div>
-        ) : (
-          report.stuck_projects.map((p) => (
-            <div className="task-row" key={p.id}>
-              <div className="grow">
-                <div className="t-title">{p.name}</div>
-                <div className="t-meta muted">{p.outcome || '(no outcome)'}</div>
-              </div>
-              <div className="t-actions">
+        <List
+          items={report.stuck_projects}
+          empty={<div className="muted">No stuck projects.</div>}
+        >
+          {(p) => (
+            <TaskRow key={p.id}>
+              <TaskRow.Body>
+                <TaskRow.Title>{p.name}</TaskRow.Title>
+                <TaskRow.Meta>{p.outcome || '(no outcome)'}</TaskRow.Meta>
+              </TaskRow.Body>
+              <TaskRow.Actions>
                 <Link className="btn ghost sm" to={`/projects/${p.id}`}>
                   Open
                 </Link>
-              </div>
-            </div>
-          ))
-        )}
+              </TaskRow.Actions>
+            </TaskRow>
+          )}
+        </List>
       </ReviewCard>
 
       <ReviewCard
         title="Projects past review cadence"
         caption={`${report.projects_overdue.length}`}
       >
-        {report.projects_overdue.length === 0 ? (
-          <div className="muted">All projects within cadence.</div>
-        ) : (
-          report.projects_overdue.map((p) => (
-            <div className="task-row" key={p.id}>
-              <div className="grow">
-                <div className="t-title">{p.name}</div>
-                <div className="t-meta muted">
+        <List
+          items={report.projects_overdue}
+          empty={<div className="muted">All projects within cadence.</div>}
+        >
+          {(p) => (
+            <TaskRow key={p.id}>
+              <TaskRow.Body>
+                <TaskRow.Title>{p.name}</TaskRow.Title>
+                <TaskRow.Meta>
                   last reviewed{' '}
                   {p.last_reviewed_at ? `${ageShort(p.last_reviewed_at)} ago` : 'never'}, cadence{' '}
                   {p.review_cadence_days}d
-                </div>
-              </div>
-              <div className="t-actions">
+                </TaskRow.Meta>
+              </TaskRow.Body>
+              <TaskRow.Actions>
                 <button className="btn success sm" onClick={() => markReviewed(p)}>
                   Mark reviewed
                 </button>
                 <Link className="btn ghost sm" to={`/projects/${p.id}`}>
                   Open
                 </Link>
-              </div>
-            </div>
-          ))
-        )}
+              </TaskRow.Actions>
+            </TaskRow>
+          )}
+        </List>
       </ReviewCard>
 
       {agingSections.map((s) => (
         <ReviewCard key={s.title} title={s.title} caption={`older than ${s.days}d`}>
-          {s.items.length === 0 ? (
-            <div className="muted">Nothing past threshold.</div>
-          ) : (
-            s.items.map((t) => (
-              <div className="task-row" key={t.id}>
-                <div className="grow">
-                  <div className="t-title">{t.title}</div>
-                  <div className="t-meta muted">
+          <List items={s.items} empty={<div className="muted">Nothing past threshold.</div>}>
+            {(t) => (
+              <TaskRow key={t.id}>
+                <TaskRow.Body>
+                  <TaskRow.Title>{t.title}</TaskRow.Title>
+                  <TaskRow.Meta>
                     created {t.created_at ? ageShort(t.created_at) : '—'} ago
-                  </div>
-                </div>
-              </div>
-            ))
-          )}
+                  </TaskRow.Meta>
+                </TaskRow.Body>
+              </TaskRow>
+            )}
+          </List>
         </ReviewCard>
       ))}
     </section>
