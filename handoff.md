@@ -5,7 +5,7 @@
 React **PWA**, where Nest serves the build in prod. Structured so a future React
 Native app can reuse the core. Full plan: `todo/pwa-migration.md`.
 
-## Status — Phases 0–3 DONE, Phase 4 PORTING DONE (cleanup pass remaining)
+## Status — Phases 0–4 DONE (migration complete; not pushed)
 
 | Phase | What | Commit |
 |---|---|---|
@@ -26,11 +26,19 @@ refresh bus). `api.ts`/`types.ts` extended (context CRUD, weekly report, setting
 ProjectStatus). Legacy `apps/api/public/` deleted entirely. `pnpm build` green;
 verify-boot serves SPA + deep links + `/api/v1` + manifest (throwaway DB/port).
 
-### Phase 4 — what's LEFT (cleanup pass, see plan "Finish")
-1. `/react:react` — scope "branch vs main", `feat/react-pwa-migration`.
-2. `/clean:review` — same branch.
-Both make their own commits; typecheck + build after. Then mark the Phase 4
-dogfood task `done` and decide push/PR with the user.
+### Phase 4 — cleanup pass DONE
+- `/react:react` (branch vs main): magic-strings promoted `TaskStatus`/`Energy`/
+  `ProjectStatus` unions to `as const` value objects in `types.ts`; the two repetitive
+  findings were resolved into shared components — compound `<TaskRow>`, and
+  `<AsyncResource>` + `<List>` (+ `<Loading>`) composed inline across all list/async
+  views. Convention saved to project memory (`web-compose-shared-primitives`).
+- `/clean:review` (same branch, scoped to `apps/web/src` — `apps/api/**` is a Phase-0
+  relocation, not authored here): no-op; code already follows the Stepdown rule.
+- Dogfood task `3f47afa7…` marked **done**.
+
+### Only remaining decision: push / PR
+Branch `feat/react-pwa-migration` is complete and green but **NOT pushed**; `main`
+untouched. Next session (or now): decide with the user whether to push + open a PR.
 
 ## Repo layout now
 ```
