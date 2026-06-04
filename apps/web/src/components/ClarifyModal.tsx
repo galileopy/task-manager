@@ -1,10 +1,16 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
-import type { Context, Energy, Project, Task, TaskStatus } from '../lib/types';
+import {
+  ENERGY_LEVELS,
+  TASK_STATUS,
+  type Context,
+  type Energy,
+  type Project,
+  type Task,
+  type TaskStatus,
+} from '../lib/types';
 import Modal from './Modal';
 import { useAction, useToast } from './Toast';
-
-const ENERGY_LEVELS: Energy[] = ['low', 'medium', 'high'];
 
 // The clarify decision from public/views/inbox.js — turn an inbox item into a
 // next action, waiting item, someday, or drop. Next-action fields and the
@@ -23,7 +29,7 @@ export default function ClarifyModal({
   const [projects, setProjects] = useState<Project[]>([]);
   const [contexts, setContexts] = useState<Context[]>([]);
 
-  const [status, setStatus] = useState<TaskStatus>('next');
+  const [status, setStatus] = useState<TaskStatus>(TASK_STATUS.next);
   const [projectId, setProjectId] = useState('');
   const [context, setContext] = useState('');
   const [energy, setEnergy] = useState('');
@@ -40,7 +46,7 @@ export default function ClarifyModal({
   }, []);
 
   const minutes = parseInt(time, 10);
-  const showTwoMin = status === 'next' && minutes > 0 && minutes <= 2;
+  const showTwoMin = status === TASK_STATUS.next && minutes > 0 && minutes <= 2;
 
   async function doNow() {
     if (await run(() => api.completeTask(task.id), 'Done.')) {
@@ -51,7 +57,7 @@ export default function ClarifyModal({
 
   async function submit() {
     const payload: Partial<Task> = { status };
-    if (status === 'waiting') {
+    if (status === TASK_STATUS.waiting) {
       const w = waitingOn.trim();
       if (!w) {
         toast('waiting_on is required', 'error');
@@ -59,7 +65,7 @@ export default function ClarifyModal({
       }
       payload.waiting_on = w;
     }
-    if (status === 'next') {
+    if (status === TASK_STATUS.next) {
       if (projectId) payload.project_id = projectId;
       if (context) payload.context = context;
       if (energy) payload.energy = energy as Energy;
@@ -98,14 +104,14 @@ export default function ClarifyModal({
           value={status}
           onChange={(e) => setStatus(e.target.value as TaskStatus)}
         >
-          <option value="next">Yes — next action</option>
-          <option value="waiting">Waiting on someone</option>
-          <option value="someday">Someday / Maybe</option>
-          <option value="dropped">Drop it</option>
+          <option value={TASK_STATUS.next}>Yes — next action</option>
+          <option value={TASK_STATUS.waiting}>Waiting on someone</option>
+          <option value={TASK_STATUS.someday}>Someday / Maybe</option>
+          <option value={TASK_STATUS.dropped}>Drop it</option>
         </select>
       </label>
 
-      {status === 'next' && (
+      {status === TASK_STATUS.next && (
         <div>
           <div className="row">
             <label className="field">
@@ -178,7 +184,7 @@ export default function ClarifyModal({
         </div>
       )}
 
-      {status === 'waiting' && (
+      {status === TASK_STATUS.waiting && (
         <label className="field">
           <span className="lbl">Waiting on</span>
           <input

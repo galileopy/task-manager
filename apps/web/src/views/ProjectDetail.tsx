@@ -2,13 +2,19 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useAction } from '../components/Toast';
 import { api } from '../lib/api';
-import type { Project, ProjectStatus, Task } from '../lib/types';
+import {
+  PROJECT_STATUS,
+  TASK_STATUS,
+  type Project,
+  type ProjectStatus,
+  type Task,
+} from '../lib/types';
 
 const PROJECT_STATUSES: { value: ProjectStatus; label: string }[] = [
-  { value: 'active', label: 'active' },
-  { value: 'on_hold', label: 'on hold' },
-  { value: 'completed', label: 'completed' },
-  { value: 'dropped', label: 'dropped' },
+  { value: PROJECT_STATUS.active, label: 'active' },
+  { value: PROJECT_STATUS.on_hold, label: 'on hold' },
+  { value: PROJECT_STATUS.completed, label: 'completed' },
+  { value: PROJECT_STATUS.dropped, label: 'dropped' },
 ];
 
 // Detail for a single project: edit the outcome, change status, and review its
@@ -96,9 +102,9 @@ export default function ProjectDetail() {
 }
 
 const STATUS_PILL: Record<string, string> = {
-  done: 'success',
-  dropped: 'warn',
-  waiting: 'warning',
+  [TASK_STATUS.done]: 'success',
+  [TASK_STATUS.dropped]: 'warn',
+  [TASK_STATUS.waiting]: 'warning',
 };
 
 function TaskRow({ task: t }: { task: Task }) {

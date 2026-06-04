@@ -4,7 +4,7 @@ import { useAction } from '../components/Toast';
 import { api } from '../lib/api';
 import { notifyInboxChanged } from '../lib/events';
 import { formatDate } from '../lib/format';
-import type { Task } from '../lib/types';
+import { TASK_STATUS, type Task } from '../lib/types';
 
 // Someday/Maybe — the backlog. Promote an item back to the inbox or drop it.
 // Ported from public/views/someday.js.
@@ -13,13 +13,13 @@ export default function Someday() {
   const [items, setItems] = useState<Task[] | null>(null);
 
   const load = useCallback(() => {
-    api.tasks({ status: 'someday' }).then(setItems);
+    api.tasks({ status: TASK_STATUS.someday }).then(setItems);
   }, []);
 
   useEffect(() => load(), [load]);
 
   async function promote(t: Task) {
-    if (await run(() => api.updateTask(t.id, { status: 'inbox' }), 'Promoted')) {
+    if (await run(() => api.updateTask(t.id, { status: TASK_STATUS.inbox }), 'Promoted')) {
       notifyInboxChanged();
       load();
     }

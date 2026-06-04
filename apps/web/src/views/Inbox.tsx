@@ -7,7 +7,7 @@ import { useAction, useToast } from '../components/Toast';
 import { api } from '../lib/api';
 import { notifyInboxChanged } from '../lib/events';
 import { ageOf } from '../lib/format';
-import type { Task } from '../lib/types';
+import { TASK_STATUS, type Task } from '../lib/types';
 
 // Process — decide what each inbox item is. Clarify (modal), defer (modal), or
 // drop. Supports the ?clarify=<id> deep link the command palette navigates to.
@@ -30,7 +30,7 @@ export default function Inbox() {
   useEffect(() => {
     if (!clarifyId) return;
     api.task(clarifyId).then((t) => {
-      if (t.status === 'inbox') setClarifying(t);
+      if (t.status === TASK_STATUS.inbox) setClarifying(t);
       setSearchParams({}, { replace: true });
     });
   }, [clarifyId, setSearchParams]);

@@ -2,9 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import EmptyState from '../components/EmptyState';
 import { useAction } from '../components/Toast';
 import { api } from '../lib/api';
-import type { Context, Task } from '../lib/types';
-
-const ENERGY_LEVELS = ['low', 'medium', 'high'] as const;
+import { ENERGY_LEVELS, type Context, type Task } from '../lib/types';
 
 // Engage — "what can I do right now?" Filters ready next-actions by context,
 // max energy, and max minutes, then completes them. Ported from public/views/ready.js.

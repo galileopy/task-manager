@@ -4,7 +4,7 @@ import { useAction } from '../components/Toast';
 import { api } from '../lib/api';
 import { notifyInboxChanged } from '../lib/events';
 import { ageOf } from '../lib/format';
-import type { Task } from '../lib/types';
+import { TASK_STATUS, type Task } from '../lib/types';
 
 // Waiting — items blocked on someone/something else. Complete them, or move
 // back to the inbox to re-decide. Ported from public/views/waiting.js.
@@ -13,7 +13,7 @@ export default function Waiting() {
   const [items, setItems] = useState<Task[] | null>(null);
 
   const load = useCallback(() => {
-    api.tasks({ status: 'waiting' }).then(setItems);
+    api.tasks({ status: TASK_STATUS.waiting }).then(setItems);
   }, []);
 
   useEffect(() => load(), [load]);
@@ -23,7 +23,7 @@ export default function Waiting() {
   }
 
   async function backToInbox(t: Task) {
-    if (await run(() => api.updateTask(t.id, { status: 'inbox' }), 'Back in inbox')) {
+    if (await run(() => api.updateTask(t.id, { status: TASK_STATUS.inbox }), 'Back in inbox')) {
       notifyInboxChanged();
       load();
     }

@@ -3,7 +3,7 @@ import EmptyState from '../components/EmptyState';
 import { useAction } from '../components/Toast';
 import { api } from '../lib/api';
 import { formatDate } from '../lib/format';
-import type { Task } from '../lib/types';
+import { TASK_STATUS, type Task } from '../lib/types';
 
 // Tickler — tasks deferred to a future date, regardless of status. Surface one
 // now to clear its defer_until. Ported from public/views/tickler.js.
@@ -19,8 +19,8 @@ export default function Tickler() {
           (t) =>
             t.defer_until &&
             t.defer_until > now &&
-            t.status !== 'done' &&
-            t.status !== 'dropped',
+            t.status !== TASK_STATUS.done &&
+            t.status !== TASK_STATUS.dropped,
         )
         .sort((a, b) => (a.defer_until ?? '').localeCompare(b.defer_until ?? ''));
       setItems(upcoming);

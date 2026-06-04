@@ -2,15 +2,18 @@
 // packages/shared (reused by the api) is a later phase. These mirror the REST
 // responses the vanilla views relied on.
 
-export type TaskStatus =
-  | 'inbox'
-  | 'next'
-  | 'waiting'
-  | 'someday'
-  | 'done'
-  | 'dropped';
+export const TASK_STATUS = {
+  inbox: 'inbox',
+  next: 'next',
+  waiting: 'waiting',
+  someday: 'someday',
+  done: 'done',
+  dropped: 'dropped',
+} as const;
+export type TaskStatus = (typeof TASK_STATUS)[keyof typeof TASK_STATUS];
 
-export type Energy = 'low' | 'medium' | 'high';
+export const ENERGY_LEVELS = ['low', 'medium', 'high'] as const;
+export type Energy = (typeof ENERGY_LEVELS)[number];
 
 export interface Task {
   id: string;
@@ -41,7 +44,13 @@ export interface TodayResponse {
   default_context: string | null;
 }
 
-export type ProjectStatus = 'active' | 'on_hold' | 'completed' | 'dropped';
+export const PROJECT_STATUS = {
+  active: 'active',
+  on_hold: 'on_hold',
+  completed: 'completed',
+  dropped: 'dropped',
+} as const;
+export type ProjectStatus = (typeof PROJECT_STATUS)[keyof typeof PROJECT_STATUS];
 
 export interface Project {
   id: string;
