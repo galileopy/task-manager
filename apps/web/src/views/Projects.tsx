@@ -4,7 +4,7 @@ import EmptyState from '../components/EmptyState';
 import Modal from '../components/Modal';
 import { useAction, useToast } from '../components/Toast';
 import { api } from '../lib/api';
-import type { Project } from '../lib/types';
+import { PROJECT_STATUS, type Project } from '../lib/types';
 
 // Projects — outcomes that group tasks. Each card shows status, a stuck flag, the
 // outcome, and the next action. Ported from public/views/projects.js.
@@ -55,7 +55,9 @@ function ProjectCard({ project: p }: { project: Project }) {
       <header>
         <span className="title">{p.name}</span>
         <span className="meta">
-          <span className={`pill ${p.status === 'active' ? '' : 'warning'}`}>{p.status}</span>
+          <span className={`pill ${p.status === PROJECT_STATUS.active ? '' : 'warning'}`}>
+            {p.status}
+          </span>
           {p.stuck && <span className="pill warn"> stuck</span>}
         </span>
       </header>
@@ -70,7 +72,9 @@ function ProjectCard({ project: p }: { project: Project }) {
               </div>
             </>
           ) : (
-            p.status === 'active' && <span className="pill warn">No next action — stuck</span>
+            p.status === PROJECT_STATUS.active && (
+              <span className="pill warn">No next action — stuck</span>
+            )
           )}
         </div>
       </div>
