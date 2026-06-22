@@ -9,7 +9,23 @@ const DAY_MS = 24 * 3600 * 1000;
 // user-facing labels. Stripped from the TaskRecord.tags array.
 const RESERVED_TAGS = new Set(['in', 'next', 'waiting', 'someday', 'tick', 'legacy']);
 
+// Record `status` values the frontend consumes.
+const RECORD_STATUS = {
+  DONE: 'done',
+  DROPPED: 'dropped',
+  INBOX: 'inbox',
+  WAITING: 'waiting',
+  SOMEDAY: 'someday',
+  NEXT: 'next',
+};
+
 const PRIORITY_TW_TO_RECORD = { H: 'high', M: 'normal', L: 'low' };
+
+// Native Taskwarrior `status` values we branch on.
+const TW_STATUS = { COMPLETED: 'completed', DELETED: 'deleted' };
+
+// GTD state tags (a subset of RESERVED_TAGS) that map a task to a record status.
+const STATE_TAG = { IN: 'in', WAITING: 'waiting', SOMEDAY: 'someday', NEXT: 'next' };
 
 // Taskwarrior stamps: 20260622T073516Z -> 2026-06-22T07:35:16Z (ISO-8601).
 export function parseTwDate(s) {
@@ -42,14 +58,14 @@ export function priorityToTw(p) {
 }
 
 function statusOf(tw) {
-  if (tw.status === 'completed') return 'done';
-  if (tw.status === 'deleted') return 'dropped';
+  if (tw.status === TW_STATUS.COMPLETED) return RECORD_STATUS.DONE;
+  if (tw.status === TW_STATUS.DELETED) return RECORD_STATUS.DROPPED;
   const tags = new Set(tw.tags || []);
-  if (tags.has('in')) return 'inbox';
-  if (tags.has('waiting')) return 'waiting';
-  if (tags.has('someday')) return 'someday';
-  if (tags.has('next')) return 'next';
-  return 'inbox';
+  if (tags.has(STATE_TAG.IN)) return RECORD_STATUS.INBOX;
+  if (tags.has(STATE_TAG.WAITING)) return RECORD_STATUS.WAITING;
+  if (tags.has(STATE_TAG.SOMEDAY)) return RECORD_STATUS.SOMEDAY;
+  if (tags.has(STATE_TAG.NEXT)) return RECORD_STATUS.NEXT;
+  return RECORD_STATUS.INBOX;
 }
 
 function userTags(tw) {
@@ -79,7 +95,7 @@ export function toTaskRecord(tw) {
     deferUntil: twToIso(tw.wait),
     dueAt: twToIso(tw.due),
     // `end` is set on both done and delete — only surface it as completion.
-    doneAt: tw.status === 'completed' ? twToIso(tw.end) : null,
+    doneAt: tw.status === TW_STATUS.COMPLETED ? twToIso(tw.end) : null,
     priority: PRIORITY_TW_TO_RECORD[tw.priority] ?? null,
     tags: userTags(tw),
     parentTaskId: tw.gtdparent ?? null,

@@ -28,6 +28,14 @@ const MODIFY_ATTRS = new Set([
   'gtdparent',
 ]);
 
+// Taskwarrior `status:` values used as filters across queries.
+const STATUS = { PENDING: 'pending', ALL: 'all' };
+
+// rc flags every invocation needs (no shell, no confirmation prompts).
+const RC_CONFIRMATION_OFF = 'rc.confirmation=off';
+// `export` without this emits newline-delimited objects, not a JSON array.
+const RC_JSON_ARRAY_ON = 'rc.json.array=on';
+
 /**
  * Thin wrapper around the Taskwarrior CLI. Constructed once in the
  * composition root and injected into every tool. No tool reads
@@ -43,20 +51,20 @@ export class TaskService {
   async #run(args) {
     const { stdout } = await execFileAsync(
       this.taskBin,
-      [`rc:${this.taskrc}`, 'rc.confirmation=off', ...args],
+      [`rc:${this.taskrc}`, RC_CONFIRMATION_OFF, ...args],
       { encoding: 'utf8' },
     );
     return stdout;
   }
 
   async export(filter = []) {
-    const out = await this.#run(['rc.json.array=on', ...filter, 'export']);
+    const out = await this.#run([RC_JSON_ARRAY_ON, ...filter, 'export']);
     return JSON.parse(out || '[]');
   }
 
-  async list({ status = 'pending', project, tag, limit } = {}) {
+  async list({ status = STATUS.PENDING, project, tag, limit } = {}) {
     const filter = [];
-    if (status && status !== 'all') filter.push(`status:${status}`);
+    if (status && status !== STATUS.ALL) filter.push(`status:${status}`);
     if (project) filter.push(`project:${project}`);
     if (tag) filter.push(`+${tag}`);
     let tasks = await this.export(filter);
@@ -136,7 +144,7 @@ export class TaskService {
   }
 
   async projects() {
-    const tasks = await this.export(['status:pending']);
+    const tasks = await this.export([`status:${STATUS.PENDING}`]);
     const counts = {};
     for (const t of tasks) {
       const p = t.project || '(none)';

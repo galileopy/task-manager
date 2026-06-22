@@ -16,6 +16,34 @@ const GTD_PUBLIC = resolve(HERE, '..', 'app');
 const SIDECAR_PATH = resolve(REPO_ROOT, '.task', 'gtd-sidecar.json');
 const PORT = Number(process.env.PORT || 4173);
 
+// GTD-state tags Taskwarrior carries on each task.
+const TAG_IN = 'in';
+const TAG_NEXT = 'next';
+const TAG_WAITING = 'waiting';
+const TAG_SOMEDAY = 'someday';
+const TAG_LEGACY = 'legacy';
+
+// Card variant marking an in-progress (started) task.
+const VARIANT_IN_PROGRESS = 'in-progress';
+
+// Dashboard tab ids (frontend contract).
+const TAB_INBOX = 'inbox';
+const TAB_WAITING = 'waiting';
+const TAB_SOMEDAY = 'someday';
+
+// Due-label severity classes.
+const DUE_OVERDUE = 'overdue';
+const DUE_TODAY = 'today';
+const DUE_SOON = 'soon';
+const DUE_LATER = 'later';
+
+// Taskwarrior export filter for pending tasks.
+const FILTER_PENDING = 'status:pending';
+
+// HTTP status codes used by the write routes.
+const HTTP_BAD_REQUEST = 400;
+const HTTP_SERVER_ERROR = 500;
+
 function parseTwDate(s) {
   if (!s) return null;
   const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(s);
@@ -36,10 +64,10 @@ function dueLabel(t, todayISO) {
   const iso = d.toISOString().slice(0, 10);
   const hhmm = d.toISOString().slice(11, 16);
   const stamp = hhmm === '00:00' ? iso : `${iso} ${hhmm}`;
-  if (diff < 0) return { cls: 'overdue', text: `overdue (due ${iso})` };
-  if (diff === 0) return { cls: 'today', text: 'due today' };
-  if (diff <= 7) return { cls: 'soon', text: `due ${stamp} · +${diff}d` };
-  return { cls: 'later', text: `due ${stamp} · +${diff}d` };
+  if (diff < 0) return { cls: DUE_OVERDUE, text: `overdue (due ${iso})` };
+  if (diff === 0) return { cls: DUE_TODAY, text: 'due today' };
+  if (diff <= 7) return { cls: DUE_SOON, text: `due ${stamp} · +${diff}d` };
+  return { cls: DUE_LATER, text: `due ${stamp} · +${diff}d` };
 }
 
 function startedLabel(t, todayISO) {
@@ -88,15 +116,15 @@ function buildPills(t, extras) {
   const pills = [...extras];
   if (t.project) pills.push({ cls: 'project', text: t.project });
   const tags = (t.tags || []).filter(Boolean);
-  const reserved = new Set(['next', 'waiting', 'someday', 'in', 'legacy']);
+  const reserved = new Set([TAG_NEXT, TAG_WAITING, TAG_SOMEDAY, TAG_IN, TAG_LEGACY]);
   for (const tag of tags) {
     if (reserved.has(tag)) continue;
     pills.push({ cls: '', text: tag });
   }
   for (const tag of tags) {
-    if (tag === 'waiting') pills.push({ cls: 'warning', text: 'waiting' });
-    else if (tag === 'someday') pills.push({ cls: '', text: 'someday' });
-    else if (tag === 'next') pills.push({ cls: '', text: 'next' });
+    if (tag === TAG_WAITING) pills.push({ cls: 'warning', text: 'waiting' });
+    else if (tag === TAG_SOMEDAY) pills.push({ cls: '', text: 'someday' });
+    else if (tag === TAG_NEXT) pills.push({ cls: '', text: 'next' });
   }
   return pills;
 }
@@ -104,35 +132,45 @@ function buildPills(t, extras) {
 function decorateTask(t, todayISO, variant = '') {
   const due = dueLabel(t, todayISO);
   const started = startedLabel(t, todayISO);
+  const isActive = variant === VARIANT_IN_PROGRESS;
 
-  const cardClasses = ['task', variant];
-  if (due?.cls === 'overdue') cardClasses.push('overdue');
-  if (due?.cls === 'today') cardClasses.push('due-today');
-
-  const metaBits = [];
-  if (started && variant === 'in-progress') metaBits.push({ html: false, text: started });
-  if (t.priority === 'H') metaBits.push({ html: false, text: 'priority H' });
-  if (due) metaBits.push({ html: true, text: `<span class="due ${due.cls}">${escape(due.text)}</span>` });
-
-  const extras = [];
-  if (variant === 'in-progress') extras.push({ cls: 'active', text: 'active' });
-  if (t.priority === 'H') extras.push({ cls: 'danger', text: 'priority H' });
-  if (due?.cls === 'overdue') extras.push({ cls: 'danger', text: 'overdue' });
-  if (due?.cls === 'today') extras.push({ cls: 'warning', text: 'today' });
-
-  const pills = buildPills(t, extras);
+  const pills = buildPills(t, statusPills(t, due, isActive));
   const annotations = (t.annotations || []).map((a) => urlize(a.description));
 
   return {
-    cardClass: cardClasses.filter(Boolean).join(' '),
+    cardClass: cardClasses(variant, due).join(' '),
     desc: stripPrefix(t.description),
-    metaBits: metaBits.map((b) => (b.html ? b.text : escape(b.text))),
+    metaBits: metaBits(t, due, started, isActive),
     uuid: t.uuid,
     shortUuid: shortUuid(t.uuid),
-    isActive: variant === 'in-progress',
+    isActive,
     pills: pills.map((p) => ({ cls: p.cls, text: p.text })),
     annotations,
   };
+}
+
+function cardClasses(variant, due) {
+  const classes = ['task', variant];
+  if (due?.cls === DUE_OVERDUE) classes.push('overdue');
+  if (due?.cls === DUE_TODAY) classes.push('due-today');
+  return classes.filter(Boolean);
+}
+
+function metaBits(t, due, started, isActive) {
+  const bits = [];
+  if (started && isActive) bits.push({ html: false, text: started });
+  if (t.priority === 'H') bits.push({ html: false, text: 'priority H' });
+  if (due) bits.push({ html: true, text: `<span class="due ${due.cls}">${escape(due.text)}</span>` });
+  return bits.map((b) => (b.html ? b.text : escape(b.text)));
+}
+
+function statusPills(t, due, isActive) {
+  const extras = [];
+  if (isActive) extras.push({ cls: 'active', text: 'active' });
+  if (t.priority === 'H') extras.push({ cls: 'danger', text: 'priority H' });
+  if (due?.cls === DUE_OVERDUE) extras.push({ cls: 'danger', text: 'overdue' });
+  if (due?.cls === DUE_TODAY) extras.push({ cls: 'warning', text: 'today' });
+  return extras;
 }
 
 function groupByProject(tasks, todayISO, variant = '') {
@@ -159,15 +197,15 @@ function sortInProgress(active, todayISO) {
     const pb = b.priority === 'H' ? 0 : 1;
     if (pa !== pb) return pa - pb;
     const score = (c) =>
-      c === 'overdue' ? 0 : c === 'today' ? 1 : c === 'soon' ? 2 : c === 'later' ? 3 : 4;
+      c === DUE_OVERDUE ? 0 : c === DUE_TODAY ? 1 : c === DUE_SOON ? 2 : c === DUE_LATER ? 3 : 4;
     return score(dueLabel(a, todayISO)?.cls) - score(dueLabel(b, todayISO)?.cls);
   });
 }
 
 async function partition(tasks) {
   const [active, allPending] = await Promise.all([
-    tasks.export(['status:pending', 'start.any:']),
-    tasks.export(['status:pending']),
+    tasks.export([FILTER_PENDING, 'start.any:']),
+    tasks.export([FILTER_PENDING]),
   ]);
   const activeUuids = new Set(active.map((t) => t.uuid));
   const next = [];
@@ -177,10 +215,10 @@ async function partition(tasks) {
   for (const t of allPending) {
     if (activeUuids.has(t.uuid)) continue;
     const tags = new Set(t.tags || []);
-    if (tags.has('in')) inbox.push(t);
-    else if (tags.has('waiting')) waiting.push(t);
-    else if (tags.has('someday')) someday.push(t);
-    else if (tags.has('next')) next.push(t);
+    if (tags.has(TAG_IN)) inbox.push(t);
+    else if (tags.has(TAG_WAITING)) waiting.push(t);
+    else if (tags.has(TAG_SOMEDAY)) someday.push(t);
+    else if (tags.has(TAG_NEXT)) next.push(t);
   }
   return { active, next, inbox, waiting, someday };
 }
@@ -198,11 +236,11 @@ async function buildViewModel(tasks) {
   const { active, next, inbox, waiting, someday } = await partition(tasks);
   const activeSorted = sortInProgress(active, todayISO);
 
-  const activeTab = waiting.length > 0 ? 'waiting' : inbox.length > 0 ? 'inbox' : 'someday';
+  const activeTab = waiting.length > 0 ? TAB_WAITING : inbox.length > 0 ? TAB_INBOX : TAB_SOMEDAY;
   const tabs = [
-    { id: 'inbox', label: 'Inbox', list: inbox },
-    { id: 'waiting', label: 'Waiting', list: waiting },
-    { id: 'someday', label: 'Someday', list: someday },
+    { id: TAB_INBOX, label: 'Inbox', list: inbox },
+    { id: TAB_WAITING, label: 'Waiting', list: waiting },
+    { id: TAB_SOMEDAY, label: 'Someday', list: someday },
   ].map((t) => ({
     id: t.id,
     label: t.label,
@@ -216,7 +254,7 @@ async function buildViewModel(tasks) {
     dateStr,
     inProgress: {
       count: activeSorted.length,
-      tasks: activeSorted.map((t) => decorateTask(t, todayISO, 'in-progress')),
+      tasks: activeSorted.map((t) => decorateTask(t, todayISO, VARIANT_IN_PROGRESS)),
     },
     next: {
       count: next.length,
@@ -271,7 +309,7 @@ app.get('/api/v1/dashboard', async (_req, res) => {
     res.json(await buildViewModel(view));
   } catch (err) {
     console.error(err);
-    res.status(500).json({ error: String(err?.message || err) });
+    res.status(HTTP_SERVER_ERROR).json({ error: errMessage(err) });
   }
 });
 
@@ -285,15 +323,17 @@ app.get('/', (_req, res) => res.sendFile(join(GTD_PUBLIC, 'dashboard.html')));
 // CSRF cover for a loopback-only service. json() is scoped to these routes.
 const taskBody = express.json();
 
+const errMessage = (err) => String(err?.message || err);
+
 function sendWriteError(res, err) {
   console.error('task write error:', err);
-  res.status(500).json({ ok: false, error: String(err?.message || err) });
+  res.status(HTTP_SERVER_ERROR).json({ ok: false, error: errMessage(err) });
 }
 
 app.post('/tasks', taskBody, async (req, res) => {
   const { description, project, priority, due, tags } = req.body || {};
   if (!description || !description.trim()) {
-    return res.status(400).json({ ok: false, error: 'description is required' });
+    return res.status(HTTP_BAD_REQUEST).json({ ok: false, error: 'description is required' });
   }
   try {
     const task = await tasks.add(description.trim(), { project, priority, due, tags });
@@ -305,7 +345,7 @@ app.post('/tasks', taskBody, async (req, res) => {
 
 app.post('/tasks/:uuid/annotate', taskBody, async (req, res) => {
   const note = (req.body?.note || '').trim();
-  if (!note) return res.status(400).json({ ok: false, error: 'note is required' });
+  if (!note) return res.status(HTTP_BAD_REQUEST).json({ ok: false, error: 'note is required' });
   try {
     const task = await tasks.annotate(req.params.uuid, note);
     res.json({ ok: true, task });
