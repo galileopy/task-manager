@@ -30,6 +30,9 @@ importers:
       '@tasks/mcp':
         specifier: workspace:*
         version: link:../mcp
+      '@tasks/shared':
+        specifier: workspace:*
+        version: link:../shared
       express:
         specifier: ^4.21.0
         version: 4.22.2
@@ -39,6 +42,8 @@ importers:
       zod:
         specifier: ^4.4.3
         version: 4.4.3
+
+  shared: {}
 
 packages:
 

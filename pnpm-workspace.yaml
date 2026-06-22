@@ -2,3 +2,4 @@ packages:
   - mcp
   - server
   - app
+  - shared

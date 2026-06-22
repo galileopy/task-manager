@@ -3,6 +3,8 @@
 // load-bearing — the frontend reads them directly (see gtd-app/public/base.js
 // `taskMetaFragments` and the view files), so renaming one breaks the UI.
 
+import { TAG, TW_STATUS } from '@tasks/shared/vocab';
+
 const DAY_MS = 24 * 3600 * 1000;
 
 // Tags that encode GTD state (or migration bookkeeping) rather than being
@@ -21,11 +23,10 @@ const RECORD_STATUS = {
 
 const PRIORITY_TW_TO_RECORD = { H: 'high', M: 'normal', L: 'low' };
 
-// Native Taskwarrior `status` values we branch on.
-const TW_STATUS = { COMPLETED: 'completed', DELETED: 'deleted' };
-
 // GTD state tags (a subset of RESERVED_TAGS) that map a task to a record status.
-const STATE_TAG = { IN: 'in', WAITING: 'waiting', SOMEDAY: 'someday', NEXT: 'next' };
+// Keys/values line up with the shared TAG vocab (statusOf reads IN/WAITING/
+// SOMEDAY/NEXT); TAG.LEGACY is unused here but harmless.
+const STATE_TAG = TAG;
 
 // Taskwarrior stamps: 20260622T073516Z -> 2026-06-22T07:35:16Z (ISO-8601).
 export function parseTwDate(s) {

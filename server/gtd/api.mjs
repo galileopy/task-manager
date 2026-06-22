@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
+import { STATUS, TAG, TW_STATUS } from '@tasks/shared/vocab';
 import {
   toTaskRecord,
   withAgeDays,
@@ -12,27 +13,20 @@ import {
 // response field name is dictated by the coder_c frontend (gtd-app/public);
 // see serialize.mjs for the field-by-field justification.
 
-const GTD_STATE_TAGS = ['in', 'next', 'waiting', 'someday'];
+const GTD_STATE_TAGS = [TAG.IN, TAG.NEXT, TAG.WAITING, TAG.SOMEDAY];
 
 // GTD task statuses (the frontend's vocabulary; STATUS_TO_TAG maps the
 // bucket statuses onto the Taskwarrior tags above).
-const STATUS_INBOX = 'inbox';
-const STATUS_NEXT = 'next';
-const STATUS_WAITING = 'waiting';
-const STATUS_SOMEDAY = 'someday';
-const STATUS_DONE = 'done';
-const STATUS_DROPPED = 'dropped';
-
 const STATUS_TO_TAG = {
-  [STATUS_INBOX]: 'in',
-  [STATUS_NEXT]: 'next',
-  [STATUS_WAITING]: 'waiting',
-  [STATUS_SOMEDAY]: 'someday',
+  [STATUS.INBOX]: TAG.IN,
+  [STATUS.NEXT]: TAG.NEXT,
+  [STATUS.WAITING]: TAG.WAITING,
+  [STATUS.SOMEDAY]: TAG.SOMEDAY,
 };
 
 // Taskwarrior export flags / filters.
 const TW_CONTEXT_NONE = 'rc.context=none';
-const TW_PENDING = 'status:pending';
+const TW_PENDING = `status:${TW_STATUS.PENDING}`;
 
 // Event-log types appended to the sidecar.
 const EVENT_CREATED = 'created';
@@ -77,7 +71,7 @@ function buildModifySpec(body, current) {
     addTags.push(STATUS_TO_TAG[body.status]);
   }
 
-  if (body.status === STATUS_WAITING) {
+  if (body.status === STATUS.WAITING) {
     const who = (body.waitingOn ?? '').trim();
     if (!who) throw httpError(HTTP_BAD_REQUEST, 'waitingOn is required when status is waiting');
   }
@@ -171,14 +165,14 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   // =========================================================================
   r.get('/tasks/inbox', asyncRoute(async (_req, res) => {
     const now = Date.now();
-    const items = (await pendingRecords()).filter((t) => t.status === STATUS_INBOX && !isDeferredFuture(t, now));
+    const items = (await pendingRecords()).filter((t) => t.status === STATUS.INBOX && !isDeferredFuture(t, now));
     res.json({ count: items.length, items });
   }));
 
   const readyTasks = (records, now, context) =>
     records.filter(
       (t) =>
-        t.status === STATUS_NEXT &&
+        t.status === STATUS.NEXT &&
         !isDeferredFuture(t, now) &&
         (!context || t.context === context),
     );
@@ -193,12 +187,12 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     const now = Date.now();
     const store = await sidecar.read();
     const records = await pendingRecords();
-    const inboxCount = records.filter((t) => t.status === STATUS_INBOX && !isDeferredFuture(t, now)).length;
+    const inboxCount = records.filter((t) => t.status === STATUS.INBOX && !isDeferredFuture(t, now)).length;
     const ready = readyTasks(records, now, store.settings.defaultContext || undefined);
     const overdue = records
       .filter(
         (t) =>
-          t.status !== STATUS_INBOX &&
+          t.status !== STATUS.INBOX &&
           !isDeferredFuture(t, now) &&
           t.dueAt &&
           new Date(t.dueAt).getTime() < now,
@@ -210,7 +204,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   r.get('/tasks/waiting', asyncRoute(async (_req, res) => {
     const now = Date.now();
     const items = (await pendingRecords())
-      .filter((t) => t.status === STATUS_WAITING && !isDeferredFuture(t, now))
+      .filter((t) => t.status === STATUS.WAITING && !isDeferredFuture(t, now))
       .map((t) => withAgeDays(t, now));
     res.json(items);
   }));
@@ -218,7 +212,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   r.get('/tasks/someday', asyncRoute(async (_req, res) => {
     const now = Date.now();
     const items = (await pendingRecords())
-      .filter((t) => t.status === STATUS_SOMEDAY && !isDeferredFuture(t, now))
+      .filter((t) => t.status === STATUS.SOMEDAY && !isDeferredFuture(t, now))
       .map((t) => withAgeDays(t, now));
     res.json(items);
   }));
@@ -263,10 +257,10 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   // (clarified out of the inbox vs a plain status change), a defer, or a
   // catch-all edit.
   const recordPatchEvent = async (id, body, current) => {
-    if (body.status === STATUS_DONE) {
+    if (body.status === STATUS.DONE) {
       await appendEvent(id, null, EVENT_COMPLETED, {});
     } else if (body.status && body.status !== current.status) {
-      const type = current.status === STATUS_INBOX ? EVENT_CLARIFIED : EVENT_STATUS_CHANGED;
+      const type = current.status === STATUS.INBOX ? EVENT_CLARIFIED : EVENT_STATUS_CHANGED;
       await appendEvent(id, null, type, { from: current.status, to: body.status });
     } else if (body.deferUntil) {
       await appendEvent(id, null, EVENT_DEFERRED, { deferUntil: body.deferUntil });
@@ -286,14 +280,14 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     }
 
     // Terminal transitions bypass the modify spec.
-    if (body.status === STATUS_DROPPED) {
+    if (body.status === STATUS.DROPPED) {
       const tw = await tasks.delete(id);
       await appendEvent(id, null, EVENT_DROPPED, {});
       return res.json(toTaskRecord(tw));
     }
 
     let tw = await tasks.modify(id, buildModifySpec(body, current));
-    if (body.status === STATUS_DONE) tw = await tasks.done(id);
+    if (body.status === STATUS.DONE) tw = await tasks.done(id);
     await recordPatchEvent(id, body, current);
     res.json(toTaskRecord(tw));
   }));
@@ -318,7 +312,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   const buildProject = (slug, store, records, now) => {
     const meta = store.projects[slug] || {};
     const projectTasks = records.filter((t) => t.projectId === slug && !isDeferredFuture(t, now));
-    const next = projectTasks.find((t) => t.status === STATUS_NEXT) || null;
+    const next = projectTasks.find((t) => t.status === STATUS.NEXT) || null;
     const status = meta.status || PROJECT_STATUS_ACTIVE;
     return {
       id: slug,
@@ -480,10 +474,10 @@ export function registerGtdApi(app, { tasks, sidecar }) {
         .map((t) => withAgeDays(t, now))
         .filter((t) => t.ageDays >= thresholdDays);
 
-    const inbox = visible.filter((t) => t.status === STATUS_INBOX);
-    const agingInbox = agingOf(STATUS_INBOX, s.inboxAgeThresholdDays);
-    const agingWaiting = agingOf(STATUS_WAITING, s.waitingAgeThresholdDays);
-    const agingSomeday = agingOf(STATUS_SOMEDAY, s.somedayAgeThresholdDays);
+    const inbox = visible.filter((t) => t.status === STATUS.INBOX);
+    const agingInbox = agingOf(STATUS.INBOX, s.inboxAgeThresholdDays);
+    const agingWaiting = agingOf(STATUS.WAITING, s.waitingAgeThresholdDays);
+    const agingSomeday = agingOf(STATUS.SOMEDAY, s.somedayAgeThresholdDays);
 
     const projects = allProjectSlugs(store, records).map((slug) => buildProject(slug, store, records, now));
     const projectView = (p) => ({ id: p.id, name: p.name, status: p.status, outcome: p.outcome });
@@ -496,9 +490,9 @@ export function registerGtdApi(app, { tasks, sidecar }) {
       })
       .map(projectView);
 
-    const nextActions = visible.filter((t) => t.status === STATUS_NEXT);
-    const waiting = visible.filter((t) => t.status === STATUS_WAITING);
-    const someday = visible.filter((t) => t.status === STATUS_SOMEDAY);
+    const nextActions = visible.filter((t) => t.status === STATUS.NEXT);
+    const waiting = visible.filter((t) => t.status === STATUS.WAITING);
+    const someday = visible.filter((t) => t.status === STATUS.SOMEDAY);
 
     res.json({
       steps: ['clear', 'current'],

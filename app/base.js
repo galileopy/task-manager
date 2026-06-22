@@ -1,5 +1,6 @@
 import { commands, hotkeyLabel } from './commands.js';
 import { api } from './api.js';
+import { STATUS } from '/shared/vocab.js';
 
 const HIDDEN_CLASS = 'hidden';
 
@@ -265,6 +266,11 @@ export function ageLabel(days) {
   return `${days} days old`;
 }
 
+// Frontend-shared bits the views duplicate: banner variant names and the
+// canonical read API path for a single task.
+export const BANNER = Object.freeze({ SUCCESS: 'success', WARN: 'warn' });
+export const apiTaskPath = (id) => `/api/v1/tasks/${id}`;
+
 export function showBanner(element, message, variant = '') {
   element.hidden = false;
   element.className = `banner${variant ? ` ${variant}` : ''}`;
@@ -282,15 +288,14 @@ export function hideBanner(element) {
 // moving *into* waiting needs a blocker, so we prompt for it (mirrors the
 // inbox defer prompt). `done`/`drop`/`activate` hit their dedicated routes.
 // GTD status values a row can move a task into, and the non-status actions.
-const STATUS = Object.freeze({ next: 'next', waiting: 'waiting', someday: 'someday' });
 const ACTION = Object.freeze({ activate: 'activate', done: 'done', drop: 'drop' });
 
-const STATUS_MOVES = new Set([STATUS.next, STATUS.waiting, STATUS.someday]);
+const STATUS_MOVES = new Set([STATUS.NEXT, STATUS.WAITING, STATUS.SOMEDAY]);
 
 const ACTION_LABELS = {
-  [STATUS.next]: '→ Next',
-  [STATUS.waiting]: '→ Waiting',
-  [STATUS.someday]: '→ Someday',
+  [STATUS.NEXT]: '→ Next',
+  [STATUS.WAITING]: '→ Waiting',
+  [STATUS.SOMEDAY]: '→ Someday',
   [ACTION.activate]: 'Activate now',
   [ACTION.done]: 'Done',
   [ACTION.drop]: 'Drop',
@@ -299,8 +304,8 @@ const ACTION_LABELS = {
 // Preset action sets per list. Read-only lists get the full set; lists that
 // already render their own Done/Drop (ready, project) get move-only.
 export const ROW_ACTIONS = {
-  full: [STATUS.next, STATUS.waiting, STATUS.someday, ACTION.done, ACTION.drop],
-  move: [STATUS.next, STATUS.waiting, STATUS.someday],
+  full: [STATUS.NEXT, STATUS.WAITING, STATUS.SOMEDAY, ACTION.done, ACTION.drop],
+  move: [STATUS.NEXT, STATUS.WAITING, STATUS.SOMEDAY],
   tickler: [ACTION.activate, ACTION.done, ACTION.drop],
 };
 
@@ -310,10 +315,10 @@ async function runRowAction(key, task) {
   if (key === ACTION.done) return api.post(taskPath(task.id, '/complete'), {}).then(() => true);
   if (key === ACTION.drop) return api.post(taskPath(task.id, '/drop'), {}).then(() => true);
   if (key === ACTION.activate) return api.patch(taskPath(task.id), { deferUntil: null }).then(() => true);
-  if (key === STATUS.waiting) {
+  if (key === STATUS.WAITING) {
     const who = window.prompt('Waiting on whom?', task.waitingOn ?? '');
     if (who === null || !who.trim()) return false; // cancelled or blank — abort
-    return api.patch(taskPath(task.id), { status: STATUS.waiting, waitingOn: who.trim() }).then(() => true);
+    return api.patch(taskPath(task.id), { status: STATUS.WAITING, waitingOn: who.trim() }).then(() => true);
   }
   return api.patch(taskPath(task.id), { status: key }).then(() => true);
 }

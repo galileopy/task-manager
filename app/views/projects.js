@@ -1,9 +1,8 @@
 import { api } from '../api.js';
-import { clearElement, cloneTemplate, hideBanner, initPage, showBanner } from '../base.js';
+import { BANNER, clearElement, cloneTemplate, hideBanner, initPage, showBanner } from '../base.js';
 
 initPage();
 
-const BANNER_WARN = 'warn';
 const PROJECTS_PATH = '/api/v1/projects';
 
 const form = document.querySelector('.js-project-form');
@@ -65,7 +64,7 @@ form.addEventListener('submit', async (event) => {
     hideBanner(banner);
     await load();
   } catch (error) {
-    showBanner(banner, error.message, BANNER_WARN);
+    showBanner(banner, error.message, BANNER.WARN);
   }
 });
 
