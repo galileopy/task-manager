@@ -12,6 +12,18 @@ import {
 
 initPage();
 
+const STATUS_NEXT = 'next';
+const STATUS_WAITING = 'waiting';
+const STATUS_SOMEDAY = 'someday';
+const STATUS_DROPPED = 'dropped';
+
+const BANNER_SUCCESS = 'success';
+const BANNER_WARN = 'warn';
+
+const DO_NOW_MAX_MINUTES = 2;
+
+const tasksPath = (id) => `/api/v1/tasks/${id}`;
+
 const list = document.querySelector('.js-inbox-list');
 const emptyState = document.querySelector('.js-empty');
 const summary = document.querySelector('.js-summary');
@@ -59,18 +71,26 @@ function populateSelect(select, items, labelKey, valueKey, placeholder) {
 }
 
 function syncClarifyControls() {
-  const actionable = actionableSelect.value;
-  const options =
-    actionable === 'yes'
-      ? [
-          ['next', 'Next action'],
-          ['waiting', 'Waiting on'],
-        ]
-      : [
-          ['someday', 'Someday / Maybe'],
-          ['dropped', 'Drop'],
-        ];
+  const options = statusOptionsFor(actionableSelect.value);
+  repopulateStatusSelect(options);
 
+  waitingField.classList.toggle('hidden', statusSelect.value !== STATUS_WAITING);
+  doNowButton.classList.toggle('hidden', !isDoNowEligible());
+}
+
+function statusOptionsFor(actionable) {
+  return actionable === 'yes'
+    ? [
+        [STATUS_NEXT, 'Next action'],
+        [STATUS_WAITING, 'Waiting on'],
+      ]
+    : [
+        [STATUS_SOMEDAY, 'Someday / Maybe'],
+        [STATUS_DROPPED, 'Drop'],
+      ];
+}
+
+function repopulateStatusSelect(options) {
   const currentValue = statusSelect.value;
   statusSelect.innerHTML = '';
   options.forEach(([value, label]) => {
@@ -83,12 +103,16 @@ function syncClarifyControls() {
   if (options.some(([value]) => value === currentValue)) {
     statusSelect.value = currentValue;
   }
+}
 
-  waitingField.classList.toggle('hidden', statusSelect.value !== 'waiting');
-  doNowButton.classList.toggle(
-    'hidden',
-    statusSelect.value === 'dropped' || Number(timeEstimateInput.value || 0) > 2 || !timeEstimateInput.value,
-  );
+function isDoNowEligible() {
+  if (statusSelect.value === STATUS_DROPPED) {
+    return false;
+  }
+  if (!timeEstimateInput.value) {
+    return false;
+  }
+  return Number(timeEstimateInput.value || 0) <= DO_NOW_MAX_MINUTES;
 }
 
 function openClarifyModal(task) {
@@ -98,7 +122,7 @@ function openClarifyModal(task) {
   populateSelect(contextSelect, contexts.filter((context) => !context.archivedAt), 'label', 'label', 'No context');
   modalTitle.textContent = task.title;
   actionableSelect.value = 'yes';
-  statusSelect.value = 'next';
+  statusSelect.value = STATUS_NEXT;
   syncClarifyControls();
   toggleModal(true);
   closePalette();
@@ -128,11 +152,11 @@ function renderInbox() {
       if (nextDate === null) {
         return;
       }
-      await api.patch(`/api/v1/tasks/${task.id}`, { deferUntil: nextDate.trim() || null });
+      await api.patch(tasksPath(task.id), { deferUntil: nextDate.trim() || null });
       await load();
     });
     node.querySelector('.js-delete').addEventListener('click', async () => {
-      await api.post(`/api/v1/tasks/${task.id}/drop`, {});
+      await api.post(`${tasksPath(task.id)}/drop`, {});
       await load();
     });
 
@@ -157,7 +181,7 @@ async function load() {
       openClarifyModal(inboxItems[0]);
     }
   } catch (error) {
-    showBanner(banner, error.message, 'warn');
+    showBanner(banner, error.message, BANNER_WARN);
   }
 }
 
@@ -176,7 +200,7 @@ skipButton.addEventListener('click', () => {
     openClarifyModal(nextTask);
   } else {
     toggleModal(false);
-    showBanner(banner, 'Reached the end of the inbox — skipped items remain for next time.', 'success');
+    showBanner(banner, 'Reached the end of the inbox — skipped items remain for next time.', BANNER_SUCCESS);
   }
 });
 
@@ -193,25 +217,13 @@ form.addEventListener('submit', async (event) => {
     return;
   }
 
-  const payload = {
-    status: statusSelect.value,
-    projectId: projectSelect.value || null,
-    context: contextSelect.value || null,
-    energy: form.elements.energy.value || null,
-    timeEstimateMinutes: form.elements.timeEstimateMinutes.value
-      ? Number(form.elements.timeEstimateMinutes.value)
-      : null,
-    waitingOn: form.elements.waitingOn.value.trim() || null,
-    notes: form.elements.notes.value.trim() || null,
-  };
-
   try {
-    await api.patch(`/api/v1/tasks/${activeTask.id}`, payload);
+    await api.patch(tasksPath(activeTask.id), clarifyPayload({ status: statusSelect.value }));
     toggleModal(false);
     await load();
-    showBanner(banner, 'Task clarified.', 'success');
+    showBanner(banner, 'Task clarified.', BANNER_SUCCESS);
   } catch (error) {
-    showBanner(modalBanner, error.message, 'warn');
+    showBanner(modalBanner, error.message, BANNER_WARN);
   }
 });
 
@@ -221,24 +233,30 @@ doNowButton.addEventListener('click', async () => {
   }
 
   try {
-    await api.patch(`/api/v1/tasks/${activeTask.id}`, {
-      status: 'next',
-      projectId: projectSelect.value || null,
-      context: contextSelect.value || null,
-      energy: form.elements.energy.value || null,
-      timeEstimateMinutes: form.elements.timeEstimateMinutes.value
-        ? Number(form.elements.timeEstimateMinutes.value)
-        : 2,
-      waitingOn: form.elements.waitingOn.value.trim() || null,
-      notes: form.elements.notes.value.trim() || null,
-    });
-    await api.post(`/api/v1/tasks/${activeTask.id}/complete`, {});
+    await api.patch(
+      tasksPath(activeTask.id),
+      clarifyPayload({ status: STATUS_NEXT, defaultTimeEstimateMinutes: DO_NOW_MAX_MINUTES }),
+    );
+    await api.post(`${tasksPath(activeTask.id)}/complete`, {});
     toggleModal(false);
     await load();
-    showBanner(banner, 'Task completed.', 'success');
+    showBanner(banner, 'Task completed.', BANNER_SUCCESS);
   } catch (error) {
-    showBanner(modalBanner, error.message, 'warn');
+    showBanner(modalBanner, error.message, BANNER_WARN);
   }
 });
+
+function clarifyPayload({ status, defaultTimeEstimateMinutes = null }) {
+  const enteredMinutes = form.elements.timeEstimateMinutes.value;
+  return {
+    status,
+    projectId: projectSelect.value || null,
+    context: contextSelect.value || null,
+    energy: form.elements.energy.value || null,
+    timeEstimateMinutes: enteredMinutes ? Number(enteredMinutes) : defaultTimeEstimateMinutes,
+    waitingOn: form.elements.waitingOn.value.trim() || null,
+    notes: form.elements.notes.value.trim() || null,
+  };
+}
 
 void load();

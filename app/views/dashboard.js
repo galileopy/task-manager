@@ -8,6 +8,15 @@ import { initPage } from '../base.js';
 
 initPage();
 
+const SEL_TAB_BTN = '.tab-btn';
+const SEL_TAB_PANEL = '.tab-panel';
+const SEL_ANNOT_FORM = '.annot-form';
+const SEL_ANNOT_INPUT = '.annot-input';
+const ACTIVE_CLASS = 'active';
+
+const DASHBOARD_PATH = '/api/v1/dashboard';
+const tasksPath = (uuid) => '/tasks/' + uuid;
+
 const root = document.querySelector('.js-dashboard');
 
 function esc(value) {
@@ -62,34 +71,55 @@ function render(model) {
 
   let html = '';
   if (model.inProgress.count) {
-    html += `<section>
-      <h2>In progress <span class="count">${model.inProgress.count}</span></h2>
-      <table class="task-table"><tbody>${model.inProgress.tasks.map(taskCardRow).join('')}</tbody></table>
-    </section>`;
+    html += inProgressSection(model.inProgress);
   }
   if (model.next.count) {
-    html += `<section>
-      <h2>Next <span class="count">${model.next.count}</span></h2>
-      ${model.next.groups.map(projectGroup).join('')}
-    </section>`;
+    html += nextSection(model.next);
   }
-  const tabBtns = model.tabs
-    .map((t) => `<button class="tab-btn${t.isActive ? ' active' : ''}" data-tab="${t.id}">${esc(t.label)} <span class="count">${t.count}</span></button>`)
-    .join('');
-  const panels = model.tabs
-    .map((t) => `<div class="tab-panel${t.isActive ? ' active' : ''}" data-panel="${t.id}">${
-        t.isEmpty ? `<div class="tab-empty">${esc(t.label)} is empty.</div>` : t.groups.map(projectGroup).join('')
-      }</div>`)
-    .join('');
-  html += `<section><div class="tabs">${tabBtns}</div>${panels}</section>`;
+  html += tabsSection(model.tabs);
 
   root.innerHTML = html;
 }
 
+function inProgressSection(inProgress) {
+  return `<section>
+      <h2>In progress <span class="count">${inProgress.count}</span></h2>
+      <table class="task-table"><tbody>${inProgress.tasks.map(taskCardRow).join('')}</tbody></table>
+    </section>`;
+}
+
+function nextSection(next) {
+  return `<section>
+      <h2>Next <span class="count">${next.count}</span></h2>
+      ${next.groups.map(projectGroup).join('')}
+    </section>`;
+}
+
+function tabsSection(tabs) {
+  const tabBtns = tabs.map(tabButton).join('');
+  const panels = tabs.map(tabPanel).join('');
+  return `<section><div class="tabs">${tabBtns}</div>${panels}</section>`;
+}
+
+function tabButton(t) {
+  return `<button class="tab-btn${t.isActive ? ` ${ACTIVE_CLASS}` : ''}" data-tab="${t.id}">${esc(t.label)} <span class="count">${t.count}</span></button>`;
+}
+
+function tabPanel(t) {
+  const body = t.isEmpty
+    ? `<div class="tab-empty">${esc(t.label)} is empty.</div>`
+    : t.groups.map(projectGroup).join('');
+  return `<div class="tab-panel${t.isActive ? ` ${ACTIVE_CLASS}` : ''}" data-panel="${t.id}">${body}</div>`;
+}
+
 function applyTab(id) {
   if (!id) return;
-  document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === id));
-  document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.dataset.panel === id));
+  document
+    .querySelectorAll(SEL_TAB_BTN)
+    .forEach((b) => b.classList.toggle(ACTIVE_CLASS, b.dataset.tab === id));
+  document
+    .querySelectorAll(SEL_TAB_PANEL)
+    .forEach((p) => p.classList.toggle(ACTIVE_CLASS, p.dataset.panel === id));
 }
 
 async function postJSON(url, body) {
@@ -109,8 +139,8 @@ async function postJSON(url, body) {
 // Re-fetch the model and re-render, keeping the open tab — the server stays the
 // source of truth for grouping, counts and sort (as it was with /fragment).
 async function load() {
-  const keep = document.querySelector('.tab-btn.active')?.dataset.tab;
-  const model = await (await fetch('/api/v1/dashboard')).json();
+  const keep = document.querySelector(`${SEL_TAB_BTN}.${ACTIVE_CLASS}`)?.dataset.tab;
+  const model = await (await fetch(DASHBOARD_PATH)).json();
   render(model);
   applyTab(keep);
 }
@@ -144,17 +174,17 @@ document.addEventListener('click', (e) => {
 
   const note = e.target.closest('.annot-toggle');
   if (note) {
-    const form = note.parentElement.querySelector('.annot-form');
+    const form = note.parentElement.querySelector(SEL_ANNOT_FORM);
     if (form) {
       form.hidden = !form.hidden;
-      if (!form.hidden) form.querySelector('.annot-input').focus();
+      if (!form.hidden) form.querySelector(SEL_ANNOT_INPUT).focus();
     }
     return;
   }
 
   const act = e.target.closest('.act-btn[data-action]');
   if (act) {
-    runWrite(act, () => postJSON('/tasks/' + act.dataset.uuid + '/' + act.dataset.action));
+    runWrite(act, () => postJSON(tasksPath(act.dataset.uuid) + '/' + act.dataset.action));
   }
 });
 
@@ -178,13 +208,13 @@ document.addEventListener('submit', (e) => {
     return;
   }
 
-  const annot = e.target.closest('.annot-form');
+  const annot = e.target.closest(SEL_ANNOT_FORM);
   if (annot) {
     e.preventDefault();
-    const input = annot.querySelector('.annot-input');
+    const input = annot.querySelector(SEL_ANNOT_INPUT);
     const noteText = input.value.trim();
     if (!noteText) return;
-    runWrite(input, () => postJSON('/tasks/' + annot.dataset.uuid + '/annotate', { note: noteText }));
+    runWrite(input, () => postJSON(tasksPath(annot.dataset.uuid) + '/annotate', { note: noteText }));
   }
 });
 
