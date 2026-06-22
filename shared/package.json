@@ -1,0 +1,11 @@
+{
+  "name": "@tasks/shared",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "description": "Cross-tier GTD vocabulary (statuses, tags, tw status) shared by server (Node) and app (browser, via served /shared/vocab.js).",
+  "exports": {
+    ".": "./vocab.js",
+    "./vocab": "./vocab.js"
+  }
+}

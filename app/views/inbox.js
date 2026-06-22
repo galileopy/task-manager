@@ -1,5 +1,7 @@
 import { api } from '../api.js';
 import {
+  BANNER,
+  apiTaskPath,
   clearElement,
   cloneTemplate,
   closePalette,
@@ -9,20 +11,11 @@ import {
   showBanner,
   taskMetaFragments,
 } from '../base.js';
+import { STATUS } from '/shared/vocab.js';
 
 initPage();
 
-const STATUS_NEXT = 'next';
-const STATUS_WAITING = 'waiting';
-const STATUS_SOMEDAY = 'someday';
-const STATUS_DROPPED = 'dropped';
-
-const BANNER_SUCCESS = 'success';
-const BANNER_WARN = 'warn';
-
 const DO_NOW_MAX_MINUTES = 2;
-
-const tasksPath = (id) => `/api/v1/tasks/${id}`;
 
 const list = document.querySelector('.js-inbox-list');
 const emptyState = document.querySelector('.js-empty');
@@ -74,19 +67,19 @@ function syncClarifyControls() {
   const options = statusOptionsFor(actionableSelect.value);
   repopulateStatusSelect(options);
 
-  waitingField.classList.toggle('hidden', statusSelect.value !== STATUS_WAITING);
+  waitingField.classList.toggle('hidden', statusSelect.value !== STATUS.WAITING);
   doNowButton.classList.toggle('hidden', !isDoNowEligible());
 }
 
 function statusOptionsFor(actionable) {
   return actionable === 'yes'
     ? [
-        [STATUS_NEXT, 'Next action'],
-        [STATUS_WAITING, 'Waiting on'],
+        [STATUS.NEXT, 'Next action'],
+        [STATUS.WAITING, 'Waiting on'],
       ]
     : [
-        [STATUS_SOMEDAY, 'Someday / Maybe'],
-        [STATUS_DROPPED, 'Drop'],
+        [STATUS.SOMEDAY, 'Someday / Maybe'],
+        [STATUS.DROPPED, 'Drop'],
       ];
 }
 
@@ -106,7 +99,7 @@ function repopulateStatusSelect(options) {
 }
 
 function isDoNowEligible() {
-  if (statusSelect.value === STATUS_DROPPED) {
+  if (statusSelect.value === STATUS.DROPPED) {
     return false;
   }
   if (!timeEstimateInput.value) {
@@ -122,7 +115,7 @@ function openClarifyModal(task) {
   populateSelect(contextSelect, contexts.filter((context) => !context.archivedAt), 'label', 'label', 'No context');
   modalTitle.textContent = task.title;
   actionableSelect.value = 'yes';
-  statusSelect.value = STATUS_NEXT;
+  statusSelect.value = STATUS.NEXT;
   syncClarifyControls();
   toggleModal(true);
   closePalette();
@@ -152,11 +145,11 @@ function renderInbox() {
       if (nextDate === null) {
         return;
       }
-      await api.patch(tasksPath(task.id), { deferUntil: nextDate.trim() || null });
+      await api.patch(apiTaskPath(task.id), { deferUntil: nextDate.trim() || null });
       await load();
     });
     node.querySelector('.js-delete').addEventListener('click', async () => {
-      await api.post(`${tasksPath(task.id)}/drop`, {});
+      await api.post(`${apiTaskPath(task.id)}/drop`, {});
       await load();
     });
 
@@ -181,7 +174,7 @@ async function load() {
       openClarifyModal(inboxItems[0]);
     }
   } catch (error) {
-    showBanner(banner, error.message, BANNER_WARN);
+    showBanner(banner, error.message, BANNER.WARN);
   }
 }
 
@@ -200,7 +193,7 @@ skipButton.addEventListener('click', () => {
     openClarifyModal(nextTask);
   } else {
     toggleModal(false);
-    showBanner(banner, 'Reached the end of the inbox — skipped items remain for next time.', BANNER_SUCCESS);
+    showBanner(banner, 'Reached the end of the inbox — skipped items remain for next time.', BANNER.SUCCESS);
   }
 });
 
@@ -218,12 +211,12 @@ form.addEventListener('submit', async (event) => {
   }
 
   try {
-    await api.patch(tasksPath(activeTask.id), clarifyPayload({ status: statusSelect.value }));
+    await api.patch(apiTaskPath(activeTask.id), clarifyPayload({ status: statusSelect.value }));
     toggleModal(false);
     await load();
-    showBanner(banner, 'Task clarified.', BANNER_SUCCESS);
+    showBanner(banner, 'Task clarified.', BANNER.SUCCESS);
   } catch (error) {
-    showBanner(modalBanner, error.message, BANNER_WARN);
+    showBanner(modalBanner, error.message, BANNER.WARN);
   }
 });
 
@@ -234,15 +227,15 @@ doNowButton.addEventListener('click', async () => {
 
   try {
     await api.patch(
-      tasksPath(activeTask.id),
-      clarifyPayload({ status: STATUS_NEXT, defaultTimeEstimateMinutes: DO_NOW_MAX_MINUTES }),
+      apiTaskPath(activeTask.id),
+      clarifyPayload({ status: STATUS.NEXT, defaultTimeEstimateMinutes: DO_NOW_MAX_MINUTES }),
     );
-    await api.post(`${tasksPath(activeTask.id)}/complete`, {});
+    await api.post(`${apiTaskPath(activeTask.id)}/complete`, {});
     toggleModal(false);
     await load();
-    showBanner(banner, 'Task completed.', BANNER_SUCCESS);
+    showBanner(banner, 'Task completed.', BANNER.SUCCESS);
   } catch (error) {
-    showBanner(modalBanner, error.message, BANNER_WARN);
+    showBanner(modalBanner, error.message, BANNER.WARN);
   }
 });
 

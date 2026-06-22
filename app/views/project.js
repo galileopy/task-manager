@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import {
+  BANNER,
   ROW_ACTIONS,
   clearElement,
   cloneTemplate,
@@ -13,7 +14,6 @@ import { editTask } from './task-editor.js';
 
 initPage();
 
-const BANNER_WARN = 'warn';
 const PROJECTS_PATH = '/api/v1/projects';
 const CONTEXTS_PATH = '/api/v1/contexts';
 
@@ -30,7 +30,7 @@ let currentProject = null;
 
 async function load() {
   if (!projectId) {
-    showBanner(banner, 'Missing project id.', BANNER_WARN);
+    showBanner(banner, 'Missing project id.', BANNER.WARN);
     return;
   }
 
@@ -134,7 +134,7 @@ settingsForm.addEventListener('submit', async (event) => {
     hideBanner(banner);
     await load();
   } catch (error) {
-    showBanner(banner, error.message, BANNER_WARN);
+    showBanner(banner, error.message, BANNER.WARN);
   }
 });
 
