@@ -1,3 +1,6 @@
+const JSON_CONTENT_TYPE = 'application/json';
+const HTTP_NO_CONTENT = 204;
+
 function buildUrl(path, query = {}) {
   const url = new URL(path, window.location.origin);
   Object.entries(query).forEach(([key, value]) => {
@@ -19,29 +22,35 @@ async function request(path, options = {}, query = undefined) {
   const response = await fetch(buildUrl(path, query), {
     ...options,
     headers: {
-      'Content-Type': 'application/json',
+      'Content-Type': JSON_CONTENT_TYPE,
       ...(options.headers ?? {}),
     },
   });
 
-  if (response.status === 204) {
+  if (response.status === HTTP_NO_CONTENT) {
     return null;
   }
 
+  const payload = await parsePayload(response);
+  if (!response.ok) {
+    throw buildRequestError(payload);
+  }
+  return payload;
+}
+
+async function parsePayload(response) {
   const contentType = response.headers.get('content-type') ?? '';
-  const payload = contentType.includes('application/json')
+  return contentType.includes(JSON_CONTENT_TYPE)
     ? await response.json()
     : await response.text();
+}
 
-  if (!response.ok) {
-    const error = new Error(
-      typeof payload === 'string' ? payload : payload.detail ?? payload.title ?? 'Request failed',
-    );
-    error.payload = payload;
-    throw error;
-  }
-
-  return payload;
+function buildRequestError(payload) {
+  const message =
+    typeof payload === 'string' ? payload : payload.detail ?? payload.title ?? 'Request failed';
+  const error = new Error(message);
+  error.payload = payload;
+  return error;
 }
 
 export const api = {

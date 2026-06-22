@@ -1,6 +1,8 @@
 import { commands, hotkeyLabel } from './commands.js';
 import { api } from './api.js';
 
+const HIDDEN_CLASS = 'hidden';
+
 let paletteMounted = false;
 let paletteElements = null;
 let filteredCommands = [...commands];
@@ -11,6 +13,17 @@ function ensurePalette() {
     return;
   }
 
+  const overlay = buildPaletteOverlay();
+  document.body.appendChild(overlay);
+  paletteElements = collectPaletteElements(overlay);
+
+  wirePaletteControls(overlay);
+  window.addEventListener('keydown', handlePaletteKeydown);
+
+  paletteMounted = true;
+}
+
+function buildPaletteOverlay() {
   const overlay = document.createElement('div');
   overlay.className = 'command-palette';
   overlay.hidden = true;
@@ -21,19 +34,23 @@ function ensurePalette() {
         <button class="btn ghost js-close-palette" type="button">Close</button>
       </div>
       <div class="palette-list js-palette-list"></div>
-      <div class="palette-empty js-palette-empty hidden">no matches</div>
+      <div class="palette-empty js-palette-empty ${HIDDEN_CLASS}">no matches</div>
     </div>
   `;
+  return overlay;
+}
 
-  document.body.appendChild(overlay);
-  paletteElements = {
+function collectPaletteElements(overlay) {
+  return {
     overlay,
     input: overlay.querySelector('.js-palette-input'),
     list: overlay.querySelector('.js-palette-list'),
     empty: overlay.querySelector('.js-palette-empty'),
     close: overlay.querySelector('.js-close-palette'),
   };
+}
 
+function wirePaletteControls(overlay) {
   paletteElements.input.addEventListener('input', renderPalette);
   paletteElements.close.addEventListener('click', closePalette);
   overlay.addEventListener('click', (event) => {
@@ -41,49 +58,47 @@ function ensurePalette() {
       closePalette();
     }
   });
+}
 
-  window.addEventListener('keydown', (event) => {
-    const modifierPressed = navigator.platform.includes('Mac') ? event.metaKey : event.ctrlKey;
-    if (modifierPressed && event.key === '.') {
-      event.preventDefault();
-      openPalette();
-      return;
+function handlePaletteKeydown(event) {
+  const modifierPressed = navigator.platform.includes('Mac') ? event.metaKey : event.ctrlKey;
+  if (modifierPressed && event.key === '.') {
+    event.preventDefault();
+    openPalette();
+    return;
+  }
+
+  if (paletteElements.overlay.hidden) {
+    return;
+  }
+
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closePalette();
+    return;
+  }
+
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    activeIndex = Math.min(activeIndex + 1, filteredCommands.length - 1);
+    renderPalette();
+    return;
+  }
+
+  if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    activeIndex = Math.max(activeIndex - 1, 0);
+    renderPalette();
+    return;
+  }
+
+  if (event.key === 'Enter' && document.activeElement === paletteElements.input) {
+    event.preventDefault();
+    const activeCommand = filteredCommands[activeIndex];
+    if (activeCommand) {
+      runCommand(activeCommand);
     }
-
-    if (overlay.hidden) {
-      return;
-    }
-
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      closePalette();
-      return;
-    }
-
-    if (event.key === 'ArrowDown') {
-      event.preventDefault();
-      activeIndex = Math.min(activeIndex + 1, filteredCommands.length - 1);
-      renderPalette();
-      return;
-    }
-
-    if (event.key === 'ArrowUp') {
-      event.preventDefault();
-      activeIndex = Math.max(activeIndex - 1, 0);
-      renderPalette();
-      return;
-    }
-
-    if (event.key === 'Enter' && document.activeElement === paletteElements.input) {
-      event.preventDefault();
-      const activeCommand = filteredCommands[activeIndex];
-      if (activeCommand) {
-        runCommand(activeCommand);
-      }
-    }
-  });
-
-  paletteMounted = true;
+  }
 }
 
 function runCommand(command) {
@@ -101,11 +116,11 @@ function renderPalette() {
   paletteElements.list.innerHTML = '';
 
   if (!filteredCommands.length) {
-    paletteElements.empty.classList.remove('hidden');
+    paletteElements.empty.classList.remove(HIDDEN_CLASS);
     return;
   }
 
-  paletteElements.empty.classList.add('hidden');
+  paletteElements.empty.classList.add(HIDDEN_CLASS);
   filteredCommands.forEach((command, index) => {
     const button = document.createElement('button');
     button.type = 'button';
@@ -175,17 +190,19 @@ function mountAsideNav() {
 // on <html> and injects the floating toggle. (Ported from html/assets/index.js
 // minus the docs-nav and hljs concerns, which don't apply to this app.)
 const THEME_KEY = 'theme';
+const THEME = Object.freeze({ light: 'light', dark: 'dark' });
+const PREFERS_DARK = '(prefers-color-scheme: dark)';
 let themeInitialized = false;
 
 function effectiveTheme(stored) {
-  if (stored === 'light' || stored === 'dark') return stored;
-  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  if (stored === THEME.light || stored === THEME.dark) return stored;
+  return window.matchMedia(PREFERS_DARK).matches ? THEME.dark : THEME.light;
 }
 
 function applyTheme(theme) {
-  document.documentElement.setAttribute('data-theme', theme === 'dark' ? 'dark' : 'light');
+  document.documentElement.setAttribute('data-theme', theme === THEME.dark ? THEME.dark : THEME.light);
   const btn = document.querySelector('.theme-toggle');
-  if (btn) btn.textContent = theme === 'dark' ? '☀ light' : '☾ dark';
+  if (btn) btn.textContent = theme === THEME.dark ? '☀ light' : '☾ dark';
 }
 
 function initTheme() {
@@ -204,14 +221,15 @@ function initTheme() {
   applyTheme(effectiveTheme(window.localStorage.getItem(THEME_KEY)));
 
   btn.addEventListener('click', () => {
-    const current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-    const next = current === 'dark' ? 'light' : 'dark';
+    const current =
+      document.documentElement.getAttribute('data-theme') === THEME.dark ? THEME.dark : THEME.light;
+    const next = current === THEME.dark ? THEME.light : THEME.dark;
     window.localStorage.setItem(THEME_KEY, next);
     applyTheme(next);
   });
 
   // Follow the OS only while the user hasn't pinned an explicit choice.
-  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+  window.matchMedia(PREFERS_DARK).addEventListener('change', () => {
     if (!window.localStorage.getItem(THEME_KEY)) applyTheme(effectiveTheme(null));
   });
 }
@@ -263,35 +281,41 @@ export function hideBanner(element) {
 // One affordance shared by every task list. A status move is a single PATCH;
 // moving *into* waiting needs a blocker, so we prompt for it (mirrors the
 // inbox defer prompt). `done`/`drop`/`activate` hit their dedicated routes.
-const STATUS_MOVES = new Set(['next', 'waiting', 'someday']);
+// GTD status values a row can move a task into, and the non-status actions.
+const STATUS = Object.freeze({ next: 'next', waiting: 'waiting', someday: 'someday' });
+const ACTION = Object.freeze({ activate: 'activate', done: 'done', drop: 'drop' });
+
+const STATUS_MOVES = new Set([STATUS.next, STATUS.waiting, STATUS.someday]);
 
 const ACTION_LABELS = {
-  next: '→ Next',
-  waiting: '→ Waiting',
-  someday: '→ Someday',
-  activate: 'Activate now',
-  done: 'Done',
-  drop: 'Drop',
+  [STATUS.next]: '→ Next',
+  [STATUS.waiting]: '→ Waiting',
+  [STATUS.someday]: '→ Someday',
+  [ACTION.activate]: 'Activate now',
+  [ACTION.done]: 'Done',
+  [ACTION.drop]: 'Drop',
 };
 
 // Preset action sets per list. Read-only lists get the full set; lists that
 // already render their own Done/Drop (ready, project) get move-only.
 export const ROW_ACTIONS = {
-  full: ['next', 'waiting', 'someday', 'done', 'drop'],
-  move: ['next', 'waiting', 'someday'],
-  tickler: ['activate', 'done', 'drop'],
+  full: [STATUS.next, STATUS.waiting, STATUS.someday, ACTION.done, ACTION.drop],
+  move: [STATUS.next, STATUS.waiting, STATUS.someday],
+  tickler: [ACTION.activate, ACTION.done, ACTION.drop],
 };
 
+const taskPath = (id, suffix = '') => `/api/v1/tasks/${id}${suffix}`;
+
 async function runRowAction(key, task) {
-  if (key === 'done') return api.post(`/api/v1/tasks/${task.id}/complete`, {}).then(() => true);
-  if (key === 'drop') return api.post(`/api/v1/tasks/${task.id}/drop`, {}).then(() => true);
-  if (key === 'activate') return api.patch(`/api/v1/tasks/${task.id}`, { deferUntil: null }).then(() => true);
-  if (key === 'waiting') {
+  if (key === ACTION.done) return api.post(taskPath(task.id, '/complete'), {}).then(() => true);
+  if (key === ACTION.drop) return api.post(taskPath(task.id, '/drop'), {}).then(() => true);
+  if (key === ACTION.activate) return api.patch(taskPath(task.id), { deferUntil: null }).then(() => true);
+  if (key === STATUS.waiting) {
     const who = window.prompt('Waiting on whom?', task.waitingOn ?? '');
     if (who === null || !who.trim()) return false; // cancelled or blank — abort
-    return api.patch(`/api/v1/tasks/${task.id}`, { status: 'waiting', waitingOn: who.trim() }).then(() => true);
+    return api.patch(taskPath(task.id), { status: STATUS.waiting, waitingOn: who.trim() }).then(() => true);
   }
-  return api.patch(`/api/v1/tasks/${task.id}`, { status: key }).then(() => true);
+  return api.patch(taskPath(task.id), { status: key }).then(() => true);
 }
 
 // Build the action-button row for a task. `keys` is one of the ROW_ACTIONS
@@ -305,7 +329,7 @@ export function rowActions(task, keys, reload) {
     .forEach((key) => {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = `btn ghost${key === 'drop' ? ' danger' : ''}`;
+      btn.className = `btn ghost${key === ACTION.drop ? ' danger' : ''}`;
       btn.textContent = ACTION_LABELS[key];
       btn.addEventListener('click', async () => {
         const buttons = wrap.querySelectorAll('button');
