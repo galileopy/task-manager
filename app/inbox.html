@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Inbox</title>
+    <link rel="stylesheet" href="/assets/index.css" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <main class="main-column">
+        <header class="page-header">
+          <div class="stack-tight">
+            <p class="eyebrow">Task manager</p>
+            <h1>Inbox</h1>
+            <p class="subtitle">Clarify each capture once. Decide and move.</p>
+          </div>
+          <div class="page-header-actions">
+            <button class="btn ghost js-open-palette" type="button">Open palette <span data-hotkey></span></button>
+          </div>
+        </header>
+
+        <div class="toolbar">
+          <strong class="js-summary">0 items awaiting clarification</strong>
+        </div>
+
+        <div class="banner js-banner" hidden></div>
+        <section class="list js-inbox-list"></section>
+        <div class="empty-state js-empty" hidden>The inbox is clear.</div>
+
+        <template id="inbox-task-template">
+          <article class="comment">
+            <header>
+              <span class="who js-title"></span>
+              <span class="meta-text js-created"></span>
+            </header>
+            <div class="body stack-tight">
+              <div class="task-meta js-meta"></div>
+              <div class="actions">
+                <button class="btn js-clarify" type="button">Clarify</button>
+                <button class="btn ghost js-defer" type="button">Defer</button>
+                <button class="btn danger js-delete" type="button">Delete</button>
+              </div>
+            </div>
+          </article>
+        </template>
+      </main>
+
+      <aside class="aside-column stack">
+        <section class="stack-tight">
+          <p class="eyebrow">Clarify</p>
+          <p class="meta-text">Actionable items become next actions or waiting items. Non-actionable items become someday/maybe or get dropped.</p>
+        </section>
+        <section class="callout">
+          Enter a 2-minute estimate to unlock the “Do it now” shortcut in the clarify modal.
+        </section>
+      </aside>
+    </div>
+
+    <div class="modal-backdrop js-modal" hidden>
+      <div class="modal-card">
+        <header>
+          <div class="stack-tight">
+            <p class="eyebrow">Clarify task</p>
+            <h2 class="js-modal-title"></h2>
+          </div>
+          <button class="btn ghost js-close-modal" type="button">Close</button>
+        </header>
+        <div class="body stack">
+          <div class="banner js-modal-banner" hidden></div>
+          <form class="form-grid js-clarify-form">
+            <div class="field">
+              <label for="actionable">Is it actionable?</label>
+              <select class="input js-actionable" id="actionable" name="actionable">
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="status">Outcome</label>
+              <select class="input js-status" id="status" name="status"></select>
+            </div>
+            <div class="form-grid columns-2">
+              <div class="field">
+                <label for="projectId">Project</label>
+                <select class="input js-project-select" id="projectId" name="projectId"></select>
+              </div>
+              <div class="field">
+                <label for="context">Context</label>
+                <select class="input js-context-select" id="context" name="context"></select>
+              </div>
+            </div>
+            <div class="form-grid columns-2">
+              <div class="field">
+                <label for="energy">Energy</label>
+                <select class="input" id="energy" name="energy">
+                  <option value="">Open</option>
+                  <option value="low">Low</option>
+                  <option value="medium">Medium</option>
+                  <option value="high">High</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="timeEstimateMinutes">Time estimate (minutes)</label>
+                <input class="input js-time-estimate" id="timeEstimateMinutes" name="timeEstimateMinutes" type="number" min="1" />
+              </div>
+            </div>
+            <div class="field js-waiting-field hidden">
+              <label for="waitingOn">Waiting on</label>
+              <input class="input" id="waitingOn" name="waitingOn" type="text" />
+            </div>
+            <div class="field">
+              <label for="notes">Notes</label>
+              <textarea class="input" id="notes" name="notes"></textarea>
+            </div>
+            <div class="actions">
+              <button class="btn" type="submit">Save clarification</button>
+              <button class="btn ghost js-do-now hidden" type="button">Do it now</button>
+              <button class="btn ghost js-skip" type="button">Skip</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/views/inbox.js"></script>
+  </body>
+</html>

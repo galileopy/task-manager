@@ -1,0 +1,36 @@
+:root {
+  --bg: #fdf6e3;
+  --bg-2: #eee8d5;
+  --code-bg: #eee8d5;
+  --rule: #d5cfb6;
+  --fg: #073642;
+  --fg-2: #586e75;
+  --muted: #93a1a1;
+  --strong: #002b36;
+  --em: #93a1a1;
+  --accent: #268bd2;
+  --accent-2: #2aa198;
+  --label-fg: #586e75;
+  --on-accent: #fdf6e3;
+  --warn: #cb4b16;
+  --success: #859900;
+  --warning: #b58900;
+  --info: #6c71c4;
+  --sp-1: 4px;
+  --sp-2: 6px;
+  --sp-3: 8px;
+  --sp-4: 12px;
+  --sp-5: 16px;
+  --sp-6: 20px;
+  --sp-7: 24px;
+  --sp-8: 32px;
+  --r-0: 3px;
+  --r-1: 4px;
+  --r-2: 6px;
+  --r-3: 8px;
+  --r-4: 10px;
+  --shadow-md: 0 4px 14px rgba(7, 54, 66, 0.12);
+  --shadow-lg: 0 6px 20px rgba(7, 54, 66, 0.18);
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-mono: "SF Mono", Menlo, Consolas, ui-monospace, monospace;
+}

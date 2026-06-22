@@ -1,0 +1,10 @@
+      <details class="project-group">
+        <summary class="proj-label">{{name}} <span class="pcount">({{count}})</span></summary>
+        <table class="task-table">
+          <tbody>
+            {{#each tasks}}
+            {{> task-card}}
+            {{/each}}
+          </tbody>
+        </table>
+      </details>

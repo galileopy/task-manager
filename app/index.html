@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Capture</title>
+    <link rel="stylesheet" href="/assets/index.css" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <main class="main-column">
+        <header class="page-header">
+          <div class="stack-tight">
+            <p class="eyebrow">Task manager</p>
+            <h1>Capture</h1>
+            <p class="subtitle">One line in. Clarify later.</p>
+          </div>
+          <div class="page-header-actions">
+            <button class="btn ghost js-open-palette" type="button">Open palette <span data-hotkey></span></button>
+          </div>
+        </header>
+
+        <section class="panel capture-card">
+          <header>
+            <span class="who">Mind like water</span>
+            <span class="badge js-inbox-count">0</span>
+          </header>
+          <div class="body stack">
+            <form class="stack-tight js-capture-form">
+              <input
+                class="input capture-input js-capture-input"
+                type="text"
+                name="title"
+                placeholder="What has your attention?"
+                autocomplete="off"
+              />
+              <div class="inline-actions">
+                <button class="btn" type="submit">Capture</button>
+                <span class="meta-text">Inbox waiting: <strong class="js-inbox-count">0</strong></span>
+              </div>
+            </form>
+            <div class="banner js-banner" hidden></div>
+          </div>
+        </section>
+      </main>
+
+      <aside class="aside-column stack">
+        <section class="stack-tight">
+          <p class="eyebrow">Rules</p>
+          <p class="meta-text">This surface stays empty on purpose. No list. No sorting. Just capture and move on.</p>
+        </section>
+        <section class="callout">
+          Press <strong data-hotkey></strong> from any page to move between views.
+        </section>
+      </aside>
+    </div>
+
+    <script type="module" src="/views/capture.js"></script>
+  </body>
+</html>

@@ -1,0 +1,71 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import express from 'express';
+import { TaskService } from './services/TaskService.mjs';
+import { ListTasksTool } from './tools/ListTasksTool.mjs';
+import { AddTaskTool } from './tools/AddTaskTool.mjs';
+import { CompleteTaskTool } from './tools/CompleteTaskTool.mjs';
+import { StartTaskTool } from './tools/StartTaskTool.mjs';
+import { StopTaskTool } from './tools/StopTaskTool.mjs';
+import { AnnotateTaskTool } from './tools/AnnotateTaskTool.mjs';
+import { ListProjectsTool } from './tools/ListProjectsTool.mjs';
+
+const SERVER_NAME = 'taskwarrior-mcp';
+const SERVER_VERSION = '0.1.0';
+
+function buildTools(tasks) {
+  return [
+    new ListTasksTool(tasks),
+    new AddTaskTool(tasks),
+    new CompleteTaskTool(tasks),
+    new StartTaskTool(tasks),
+    new StopTaskTool(tasks),
+    new AnnotateTaskTool(tasks),
+    new ListProjectsTool(tasks),
+  ];
+}
+
+export function buildServer(tasks) {
+  const server = new McpServer({ name: SERVER_NAME, version: SERVER_VERSION });
+  for (const tool of buildTools(tasks)) {
+    server.tool(tool.name, tool.description, tool.inputSchema.shape, tool.execute.bind(tool));
+  }
+  return server;
+}
+
+export function registerMcp(app, { tasks = new TaskService() } = {}) {
+  const json = express.json();
+
+  // Stateless Streamable HTTP: a fresh server + transport per request avoids
+  // request-id collisions across concurrent clients. Fine for local single-user.
+  app.post('/mcp', json, async (req, res) => {
+    const server = buildServer(tasks);
+    const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+    res.on('close', () => {
+      transport.close();
+      server.close();
+    });
+    try {
+      await server.connect(transport);
+      await transport.handleRequest(req, res, req.body);
+    } catch (err) {
+      console.error('MCP request error:', err);
+      if (!res.headersSent) {
+        res.status(500).json({
+          jsonrpc: '2.0',
+          error: { code: -32603, message: 'Internal server error' },
+          id: null,
+        });
+      }
+    }
+  });
+
+  const notAllowed = (_req, res) =>
+    res.status(405).json({
+      jsonrpc: '2.0',
+      error: { code: -32000, message: 'Method not allowed.' },
+      id: null,
+    });
+  app.get('/mcp', notAllowed);
+  app.delete('/mcp', notAllowed);
+}

@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Someday / Maybe</title>
+    <link rel="stylesheet" href="/assets/index.css" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <main class="main-column">
+        <header class="page-header">
+          <div class="stack-tight">
+            <p class="eyebrow">Task manager</p>
+            <h1>Someday / Maybe</h1>
+            <p class="subtitle">Ideas to revisit later.</p>
+          </div>
+          <div class="page-header-actions">
+            <button class="btn ghost js-open-palette" type="button">Open palette <span data-hotkey></span></button>
+          </div>
+        </header>
+
+        <section class="list js-someday-list"></section>
+        <div class="empty-state js-empty" hidden>Nothing is parked in someday/maybe.</div>
+
+        <template id="someday-task-template">
+          <article class="comment">
+            <header>
+              <span class="who js-title"></span>
+              <span class="meta-text js-age"></span>
+            </header>
+            <div class="body stack-tight">
+              <div class="task-meta js-meta"></div>
+              <p class="task-notes js-notes hidden"></p>
+            </div>
+          </article>
+        </template>
+      </main>
+
+      <aside class="aside-column stack">
+        <section class="callout">Someday/Maybe is a flat list. Nothing disappears without an explicit drop.</section>
+      </aside>
+    </div>
+
+    <script type="module" src="/views/someday.js"></script>
+  </body>
+</html>

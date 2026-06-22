@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Weekly review</title>
+    <link rel="stylesheet" href="/assets/index.css" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <main class="main-column">
+        <header class="page-header">
+          <div class="stack-tight">
+            <p class="eyebrow">Task manager</p>
+            <h1>Weekly review</h1>
+            <p class="subtitle">Get Clear, then Get Current.</p>
+          </div>
+          <div class="page-header-actions">
+            <button class="btn ghost js-open-palette" type="button">Open palette <span data-hotkey></span></button>
+          </div>
+        </header>
+
+        <div class="tab-row">
+          <button class="tab js-step-button" type="button" data-step="clear">Get Clear</button>
+          <button class="tab js-step-button" type="button" data-step="current">Get Current</button>
+        </div>
+
+        <section class="stack js-clear-step">
+          <div class="metric-grid">
+            <article class="metric-card">
+              <p class="eyebrow">Inbox to process</p>
+              <strong class="js-inbox-count">0</strong>
+            </article>
+          </div>
+          <div class="panel">
+            <header><span class="who">Aging inbox</span></header>
+            <div class="body list js-aging-inbox"></div>
+          </div>
+        </section>
+
+        <section class="stack js-current-step hidden">
+          <div class="panel">
+            <header><span class="who">Stuck projects</span></header>
+            <div class="body list js-stuck-projects"></div>
+          </div>
+          <div class="split">
+            <div class="panel">
+              <header><span class="who">Aging waiting</span></header>
+              <div class="body list compact js-aging-waiting"></div>
+            </div>
+            <div class="panel">
+              <header><span class="who">Aging someday</span></header>
+              <div class="body list compact js-aging-someday"></div>
+            </div>
+          </div>
+          <div class="panel">
+            <header><span class="who">Projects overdue for review</span></header>
+            <div class="body list js-overdue-projects"></div>
+          </div>
+        </section>
+
+        <template id="review-task-template">
+          <article class="stack-tight">
+            <div class="task-title js-title"></div>
+            <div class="task-meta js-meta"></div>
+          </article>
+        </template>
+
+        <template id="review-project-template">
+          <article class="comment">
+            <header>
+              <span class="who js-name"></span>
+              <span class="pill warn js-state"></span>
+            </header>
+            <div class="body stack-tight">
+              <p class="meta-text js-outcome"></p>
+              <div class="actions">
+                <button class="btn js-reviewed" type="button">Mark reviewed</button>
+              </div>
+            </div>
+          </article>
+        </template>
+      </main>
+
+      <aside class="aside-column stack">
+        <section class="callout">Wizard step progress is saved in this browser with localStorage.</section>
+      </aside>
+    </div>
+
+    <script type="module" src="/views/weekly-review.js"></script>
+  </body>
+</html>

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Projects</title>
+    <link rel="stylesheet" href="/assets/index.css" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <main class="main-column">
+        <header class="page-header">
+          <div class="stack-tight">
+            <p class="eyebrow">Task manager</p>
+            <h1>Projects</h1>
+            <p class="subtitle">Track outcomes, next actions, and stuck work.</p>
+          </div>
+          <div class="page-header-actions">
+            <button class="btn ghost js-open-palette" type="button">Open palette <span data-hotkey></span></button>
+          </div>
+        </header>
+
+        <section class="panel">
+          <header><span class="who">New project</span></header>
+          <div class="body">
+            <form class="form-grid js-project-form">
+              <div class="field">
+                <label for="name">Name</label>
+                <input class="input" id="name" name="name" type="text" />
+              </div>
+              <div class="field">
+                <label for="outcome">Outcome</label>
+                <textarea class="input" id="outcome" name="outcome"></textarea>
+              </div>
+              <div class="actions">
+                <button class="btn" type="submit">Create project</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <div class="banner js-banner" hidden></div>
+        <section class="list js-project-list"></section>
+
+        <template id="project-card-template">
+          <article class="comment">
+            <header>
+              <span class="who js-name"></span>
+              <div class="inline-actions">
+                <span class="pill js-status"></span>
+                <span class="pill warn js-stuck hidden">stuck</span>
+              </div>
+            </header>
+            <div class="body stack-tight">
+              <p class="meta-text js-outcome"></p>
+              <div class="banner js-next-action-banner" hidden></div>
+              <div class="actions">
+                <a class="btn ghost js-detail-link" href="#">Open project</a>
+              </div>
+            </div>
+          </article>
+        </template>
+      </main>
+
+      <aside class="aside-column stack">
+        <section class="callout warn">
+          A project is stuck when it is active and has no next action.
+        </section>
+      </aside>
+    </div>
+
+    <script type="module" src="/views/projects.js"></script>
+  </body>
+</html>

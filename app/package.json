@@ -1,0 +1,7 @@
+{
+  "name": "@tasks/app",
+  "private": true,
+  "version": "0.1.0",
+  "description": "GTD frontend (static HTML/JS) served by @tasks/server at GET /. No build step.",
+  "scripts": {}
+}

@@ -1,0 +1,17 @@
+{
+  "name": "@tasks/server",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "scripts": {
+    "start": "node server.mjs",
+    "dev": "node --watch server.mjs"
+  },
+  "dependencies": {
+    "@tasks/mcp": "workspace:*",
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "express": "^4.21.0",
+    "express-handlebars": "^8.0.1",
+    "zod": "^4.4.3"
+  }
+}
