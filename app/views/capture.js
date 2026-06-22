@@ -1,6 +1,9 @@
 import { api } from '../api.js';
 import { hideBanner, initPage, showBanner } from '../base.js';
 
+const BANNER_WARN = 'warn';
+const BANNER_SUCCESS = 'success';
+
 initPage();
 
 const form = document.querySelector('.js-capture-form');
@@ -20,7 +23,7 @@ form.addEventListener('submit', async (event) => {
   const title = input.value.trim();
 
   if (!title) {
-    showBanner(banner, 'Enter a task title before capturing.', 'warn');
+    showBanner(banner, 'Enter a task title before capturing.', BANNER_WARN);
     input.focus();
     return;
   }
@@ -29,11 +32,11 @@ form.addEventListener('submit', async (event) => {
     await api.post('/api/v1/tasks', { title });
     input.value = '';
     input.focus();
-    showBanner(banner, 'captured', 'success');
+    showBanner(banner, 'captured', BANNER_SUCCESS);
     await refreshInboxCount();
     window.setTimeout(() => hideBanner(banner), 2200);
   } catch (error) {
-    showBanner(banner, error.message, 'warn');
+    showBanner(banner, error.message, BANNER_WARN);
   }
 });
 

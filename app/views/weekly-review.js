@@ -1,6 +1,11 @@
 import { api } from '../api.js';
 import { clearElement, cloneTemplate, initPage, taskMetaFragments } from '../base.js';
 
+const STEP_CLEAR = 'clear';
+const STEP_CURRENT = 'current';
+const STEP_STORAGE_KEY = 'weekly-review-step';
+const EMPTY_MESSAGE = 'Nothing flagged here.';
+
 initPage();
 
 const clearStep = document.querySelector('.js-clear-step');
@@ -8,21 +13,25 @@ const currentStep = document.querySelector('.js-current-step');
 const stepButtons = document.querySelectorAll('.js-step-button');
 
 function setStep(step) {
-  clearStep.classList.toggle('hidden', step !== 'clear');
-  currentStep.classList.toggle('hidden', step !== 'current');
+  clearStep.classList.toggle('hidden', step !== STEP_CLEAR);
+  currentStep.classList.toggle('hidden', step !== STEP_CURRENT);
   stepButtons.forEach((button) => {
     button.classList.toggle('active', button.dataset.step === step);
   });
-  window.localStorage.setItem('weekly-review-step', step);
+  window.localStorage.setItem(STEP_STORAGE_KEY, step);
+}
+
+function renderEmptyState(container) {
+  const empty = document.createElement('div');
+  empty.className = 'empty-state';
+  empty.textContent = EMPTY_MESSAGE;
+  container.appendChild(empty);
 }
 
 function renderTaskRows(container, tasks) {
   clearElement(container);
   if (!tasks.length) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.textContent = 'Nothing flagged here.';
-    container.appendChild(empty);
+    renderEmptyState(container);
     return;
   }
 
@@ -43,10 +52,7 @@ function renderTaskRows(container, tasks) {
 function renderProjects(container, projects) {
   clearElement(container);
   if (!projects.length) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.textContent = 'Nothing flagged here.';
-    container.appendChild(empty);
+    renderEmptyState(container);
     return;
   }
 
@@ -79,5 +85,5 @@ stepButtons.forEach((button) => {
   });
 });
 
-setStep(window.localStorage.getItem('weekly-review-step') || 'clear');
+setStep(window.localStorage.getItem(STEP_STORAGE_KEY) || STEP_CLEAR);
 void load();

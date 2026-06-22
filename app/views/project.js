@@ -13,6 +13,10 @@ import { editTask } from './task-editor.js';
 
 initPage();
 
+const BANNER_WARN = 'warn';
+const PROJECTS_PATH = '/api/v1/projects';
+const CONTEXTS_PATH = '/api/v1/contexts';
+
 const params = new URLSearchParams(window.location.search);
 const projectId = params.get('id');
 const banner = document.querySelector('.js-banner');
@@ -23,6 +27,25 @@ const taskList = document.querySelector('.js-task-list');
 let contexts = [];
 let projects = [];
 let currentProject = null;
+
+async function load() {
+  if (!projectId) {
+    showBanner(banner, 'Missing project id.', BANNER_WARN);
+    return;
+  }
+
+  const [project, loadedContexts, loadedProjects] = await Promise.all([
+    api.get(`${PROJECTS_PATH}/${projectId}`),
+    api.get(CONTEXTS_PATH, { include_archived: true }),
+    api.get(PROJECTS_PATH),
+  ]);
+  currentProject = project;
+  contexts = loadedContexts;
+  projects = loadedProjects;
+  projectName.textContent = project.name;
+  fillProjectForm(project);
+  renderTasks(project.tasks);
+}
 
 function fillProjectForm(project) {
   settingsForm.elements.name.value = project.name;
@@ -35,69 +58,64 @@ function renderTasks(tasks) {
   clearElement(taskList);
 
   if (!tasks.length) {
-    const empty = document.createElement('div');
-    empty.className = 'empty-state';
-    empty.textContent = 'No tasks are linked to this project yet.';
-    taskList.appendChild(empty);
+    taskList.appendChild(emptyState('No tasks are linked to this project yet.'));
     return;
   }
 
-  tasks.forEach((task) => {
-    const node = cloneTemplate('project-task-template');
-    node.querySelector('.js-title').textContent = task.title;
-    node.querySelector('.js-status').textContent = task.status;
+  tasks.forEach((task) => taskList.appendChild(renderTaskCard(task)));
+}
 
-    const notes = node.querySelector('.js-notes');
-    if (task.notes) {
-      notes.textContent = task.notes;
-      notes.classList.remove('hidden');
-    }
+function emptyState(message) {
+  const empty = document.createElement('div');
+  empty.className = 'empty-state';
+  empty.textContent = message;
+  return empty;
+}
 
-    const meta = node.querySelector('.js-meta');
-    taskMetaFragments(task).forEach((fragment) => {
-      const tag = document.createElement('span');
-      tag.className = 'tag';
-      tag.textContent = fragment;
-      meta.appendChild(tag);
-    });
+function renderTaskCard(task) {
+  const node = cloneTemplate('project-task-template');
+  node.querySelector('.js-title').textContent = task.title;
+  node.querySelector('.js-status').textContent = task.status;
+  fillTaskNotes(node, task);
+  fillTaskMeta(node, task);
+  wireTaskActions(node, task);
+  node.appendChild(rowActions(task, ROW_ACTIONS.move, load));
+  return node;
+}
 
-    node.querySelector('.js-complete').addEventListener('click', async () => {
-      await api.post(`/api/v1/tasks/${task.id}/complete`, {});
-      await load();
-    });
-    node.querySelector('.js-drop').addEventListener('click', async () => {
-      await api.post(`/api/v1/tasks/${task.id}/drop`, {});
-      await load();
-    });
-    node.querySelector('.js-edit').addEventListener('click', async () => {
-      const changed = await editTask(task, { projects, contexts });
-      if (changed) {
-        await load();
-      }
-    });
+function fillTaskNotes(node, task) {
+  const notes = node.querySelector('.js-notes');
+  if (task.notes) {
+    notes.textContent = task.notes;
+    notes.classList.remove('hidden');
+  }
+}
 
-    node.appendChild(rowActions(task, ROW_ACTIONS.move, load));
-    taskList.appendChild(node);
+function fillTaskMeta(node, task) {
+  const meta = node.querySelector('.js-meta');
+  taskMetaFragments(task).forEach((fragment) => {
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.textContent = fragment;
+    meta.appendChild(tag);
   });
 }
 
-async function load() {
-  if (!projectId) {
-    showBanner(banner, 'Missing project id.', 'warn');
-    return;
-  }
-
-  const [project, loadedContexts, loadedProjects] = await Promise.all([
-    api.get(`/api/v1/projects/${projectId}`),
-    api.get('/api/v1/contexts', { include_archived: true }),
-    api.get('/api/v1/projects'),
-  ]);
-  currentProject = project;
-  contexts = loadedContexts;
-  projects = loadedProjects;
-  projectName.textContent = project.name;
-  fillProjectForm(project);
-  renderTasks(project.tasks);
+function wireTaskActions(node, task) {
+  node.querySelector('.js-complete').addEventListener('click', async () => {
+    await api.post(`/api/v1/tasks/${task.id}/complete`, {});
+    await load();
+  });
+  node.querySelector('.js-drop').addEventListener('click', async () => {
+    await api.post(`/api/v1/tasks/${task.id}/drop`, {});
+    await load();
+  });
+  node.querySelector('.js-edit').addEventListener('click', async () => {
+    const changed = await editTask(task, { projects, contexts });
+    if (changed) {
+      await load();
+    }
+  });
 }
 
 settingsForm.addEventListener('submit', async (event) => {
@@ -107,7 +125,7 @@ settingsForm.addEventListener('submit', async (event) => {
   }
 
   try {
-    await api.patch(`/api/v1/projects/${projectId}`, {
+    await api.patch(`${PROJECTS_PATH}/${projectId}`, {
       name: settingsForm.elements.name.value,
       outcome: settingsForm.elements.outcome.value || null,
       status: settingsForm.elements.status.value,
@@ -116,7 +134,7 @@ settingsForm.addEventListener('submit', async (event) => {
     hideBanner(banner);
     await load();
   } catch (error) {
-    showBanner(banner, error.message, 'warn');
+    showBanner(banner, error.message, BANNER_WARN);
   }
 });
 
