@@ -1,9 +1,8 @@
 import { api } from '../api.js';
-import { clearElement, cloneTemplate, hideBanner, initPage, showBanner } from '../base.js';
+import { BANNER, clearElement, cloneTemplate, hideBanner, initPage, showBanner } from '../base.js';
 
 initPage();
 
-const BANNER_WARN = 'warn';
 const CONTEXTS_PATH = '/api/v1/contexts';
 const SETTINGS_PATH = '/api/v1/settings';
 
@@ -102,7 +101,7 @@ settingsForm.addEventListener('submit', async (event) => {
     hideBanner(banner);
     await load();
   } catch (error) {
-    showBanner(banner, error.message, BANNER_WARN);
+    showBanner(banner, error.message, BANNER.WARN);
   }
 });
 
@@ -110,7 +109,7 @@ contextForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   const label = contextForm.elements.label.value.trim();
   if (!label) {
-    showBanner(banner, 'Enter a context label.', BANNER_WARN);
+    showBanner(banner, 'Enter a context label.', BANNER.WARN);
     return;
   }
 
@@ -120,7 +119,7 @@ contextForm.addEventListener('submit', async (event) => {
     hideBanner(banner);
     await load();
   } catch (error) {
-    showBanner(banner, error.message, BANNER_WARN);
+    showBanner(banner, error.message, BANNER.WARN);
   }
 });
 

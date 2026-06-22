@@ -4,6 +4,7 @@ import express from 'express';
 import { engine } from 'express-handlebars';
 import { registerMcp } from '@tasks/mcp';
 import { TaskService } from '@tasks/mcp/service';
+import { TAG, TW_STATUS } from '@tasks/shared/vocab';
 import { registerGtdApi } from './gtd/api.mjs';
 import { Sidecar } from './gtd/sidecar.mjs';
 
@@ -13,15 +14,9 @@ const REPO_ROOT = resolve(HERE, '..', '..');
 const HTML_DIR = resolve(REPO_ROOT, 'html');
 // The app now lives inside the workspace, alongside this package.
 const GTD_PUBLIC = resolve(HERE, '..', 'app');
+const SHARED_DIR = resolve(HERE, '..', 'shared');
 const SIDECAR_PATH = resolve(REPO_ROOT, '.task', 'gtd-sidecar.json');
 const PORT = Number(process.env.PORT || 4173);
-
-// GTD-state tags Taskwarrior carries on each task.
-const TAG_IN = 'in';
-const TAG_NEXT = 'next';
-const TAG_WAITING = 'waiting';
-const TAG_SOMEDAY = 'someday';
-const TAG_LEGACY = 'legacy';
 
 // Card variant marking an in-progress (started) task.
 const VARIANT_IN_PROGRESS = 'in-progress';
@@ -38,7 +33,7 @@ const DUE_SOON = 'soon';
 const DUE_LATER = 'later';
 
 // Taskwarrior export filter for pending tasks.
-const FILTER_PENDING = 'status:pending';
+const FILTER_PENDING = `status:${TW_STATUS.PENDING}`;
 
 // HTTP status codes used by the write routes.
 const HTTP_BAD_REQUEST = 400;
@@ -116,15 +111,15 @@ function buildPills(t, extras) {
   const pills = [...extras];
   if (t.project) pills.push({ cls: 'project', text: t.project });
   const tags = (t.tags || []).filter(Boolean);
-  const reserved = new Set([TAG_NEXT, TAG_WAITING, TAG_SOMEDAY, TAG_IN, TAG_LEGACY]);
+  const reserved = new Set([TAG.NEXT, TAG.WAITING, TAG.SOMEDAY, TAG.IN, TAG.LEGACY]);
   for (const tag of tags) {
     if (reserved.has(tag)) continue;
     pills.push({ cls: '', text: tag });
   }
   for (const tag of tags) {
-    if (tag === TAG_WAITING) pills.push({ cls: 'warning', text: 'waiting' });
-    else if (tag === TAG_SOMEDAY) pills.push({ cls: '', text: 'someday' });
-    else if (tag === TAG_NEXT) pills.push({ cls: '', text: 'next' });
+    if (tag === TAG.WAITING) pills.push({ cls: 'warning', text: 'waiting' });
+    else if (tag === TAG.SOMEDAY) pills.push({ cls: '', text: 'someday' });
+    else if (tag === TAG.NEXT) pills.push({ cls: '', text: 'next' });
   }
   return pills;
 }
@@ -215,10 +210,10 @@ async function partition(tasks) {
   for (const t of allPending) {
     if (activeUuids.has(t.uuid)) continue;
     const tags = new Set(t.tags || []);
-    if (tags.has(TAG_IN)) inbox.push(t);
-    else if (tags.has(TAG_WAITING)) waiting.push(t);
-    else if (tags.has(TAG_SOMEDAY)) someday.push(t);
-    else if (tags.has(TAG_NEXT)) next.push(t);
+    if (tags.has(TAG.IN)) inbox.push(t);
+    else if (tags.has(TAG.WAITING)) waiting.push(t);
+    else if (tags.has(TAG.SOMEDAY)) someday.push(t);
+    else if (tags.has(TAG.NEXT)) next.push(t);
   }
   return { active, next, inbox, waiting, someday };
 }
@@ -285,6 +280,7 @@ app.set('views', join(HERE, 'views'));
 // (express.static calls next() on a miss) to coder_c's bundled assets.
 app.use('/assets', express.static(join(HTML_DIR, 'assets')));
 app.use('/assets', express.static(join(GTD_PUBLIC, 'assets')));
+app.use('/shared', express.static(SHARED_DIR));
 
 // One TaskService instance backs both surfaces. The MCP tools get the full
 // read/write service; the page gets a frozen read-only view of the same

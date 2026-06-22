@@ -1,5 +1,6 @@
 import { api } from '../api.js';
 import {
+  BANNER,
   ROW_ACTIONS,
   clearElement,
   cloneTemplate,
@@ -12,8 +13,6 @@ import {
 import { editTask } from './task-editor.js';
 
 initPage();
-
-const BANNER_WARN = 'warn';
 
 const form = document.querySelector('.js-filters');
 const contextFilter = document.querySelector('.js-context-filter');
@@ -58,7 +57,7 @@ async function loadTasks() {
     const tasks = await api.get('/api/v1/tasks/ready', params);
     renderTasks(tasks);
   } catch (error) {
-    showBanner(banner, error.message, BANNER_WARN);
+    showBanner(banner, error.message, BANNER.WARN);
   }
 }
 
