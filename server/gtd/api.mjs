@@ -13,7 +13,47 @@ import {
 // see serialize.mjs for the field-by-field justification.
 
 const GTD_STATE_TAGS = ['in', 'next', 'waiting', 'someday'];
-const STATUS_TO_TAG = { inbox: 'in', next: 'next', waiting: 'waiting', someday: 'someday' };
+
+// GTD task statuses (the frontend's vocabulary; STATUS_TO_TAG maps the
+// bucket statuses onto the Taskwarrior tags above).
+const STATUS_INBOX = 'inbox';
+const STATUS_NEXT = 'next';
+const STATUS_WAITING = 'waiting';
+const STATUS_SOMEDAY = 'someday';
+const STATUS_DONE = 'done';
+const STATUS_DROPPED = 'dropped';
+
+const STATUS_TO_TAG = {
+  [STATUS_INBOX]: 'in',
+  [STATUS_NEXT]: 'next',
+  [STATUS_WAITING]: 'waiting',
+  [STATUS_SOMEDAY]: 'someday',
+};
+
+// Taskwarrior export flags / filters.
+const TW_CONTEXT_NONE = 'rc.context=none';
+const TW_PENDING = 'status:pending';
+
+// Event-log types appended to the sidecar.
+const EVENT_CREATED = 'created';
+const EVENT_COMPLETED = 'completed';
+const EVENT_DROPPED = 'dropped';
+const EVENT_CLARIFIED = 'clarified';
+const EVENT_STATUS_CHANGED = 'status_changed';
+const EVENT_DEFERRED = 'deferred';
+const EVENT_TASK_EDITED = 'task_edited';
+
+// Default project metadata.
+const DEFAULT_REVIEW_CADENCE_DAYS = 7;
+const PROJECT_STATUS_ACTIVE = 'active';
+const MS_PER_DAY = 86400000;
+
+// HTTP status codes.
+const HTTP_CREATED = 201;
+const HTTP_BAD_REQUEST = 400;
+const HTTP_NOT_FOUND = 404;
+const HTTP_CONFLICT = 409;
+const HTTP_SERVER_ERROR = 500;
 
 function httpError(status, message) {
   const err = new Error(message);
@@ -37,9 +77,9 @@ function buildModifySpec(body, current) {
     addTags.push(STATUS_TO_TAG[body.status]);
   }
 
-  if (body.status === 'waiting') {
+  if (body.status === STATUS_WAITING) {
     const who = (body.waitingOn ?? '').trim();
-    if (!who) throw httpError(400, 'waitingOn is required when status is waiting');
+    if (!who) throw httpError(HTTP_BAD_REQUEST, 'waitingOn is required when status is waiting');
   }
 
   const set = (key, value) => {
@@ -93,12 +133,12 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   // rc.context=none makes the API deterministic regardless of the CLI's active
   // Taskwarrior context.
   const exportRecords = async (filter = []) =>
-    (await tasks.export(['rc.context=none', ...filter])).map(toTaskRecord);
+    (await tasks.export([TW_CONTEXT_NONE, ...filter])).map(toTaskRecord);
 
-  const pendingRecords = async () => exportRecords(['status:pending']);
+  const pendingRecords = async () => exportRecords([TW_PENDING]);
 
   const getOne = async (id) => {
-    const [tw] = await tasks.export(['rc.context=none', id]);
+    const [tw] = await tasks.export([TW_CONTEXT_NONE, id]);
     return tw ? toTaskRecord(tw) : null;
   };
 
@@ -106,7 +146,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     if (value == null || value === '') return;
     const active = store.contexts.filter((c) => !c.archivedAt).map((c) => c.label);
     if (active.length && !active.includes(value)) {
-      throw httpError(400, `unknown context: ${value}`);
+      throw httpError(HTTP_BAD_REQUEST, `unknown context: ${value}`);
     }
   };
 
@@ -117,9 +157,12 @@ export function registerGtdApi(app, { tasks, sidecar }) {
 
   const asyncRoute = (fn) => (req, res) => {
     Promise.resolve(fn(req, res)).catch((err) => {
-      const status = err.status || 500;
-      if (status >= 500) console.error('gtd api error:', err);
-      res.status(status).json({ title: status >= 500 ? 'Internal error' : 'Bad request', detail: String(err.message || err) });
+      const status = err.status || HTTP_SERVER_ERROR;
+      if (status >= HTTP_SERVER_ERROR) console.error('gtd api error:', err);
+      res.status(status).json({
+        title: status >= HTTP_SERVER_ERROR ? 'Internal error' : 'Bad request',
+        detail: String(err.message || err),
+      });
     });
   };
 
@@ -128,14 +171,14 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   // =========================================================================
   r.get('/tasks/inbox', asyncRoute(async (_req, res) => {
     const now = Date.now();
-    const items = (await pendingRecords()).filter((t) => t.status === 'inbox' && !isDeferredFuture(t, now));
+    const items = (await pendingRecords()).filter((t) => t.status === STATUS_INBOX && !isDeferredFuture(t, now));
     res.json({ count: items.length, items });
   }));
 
   const readyTasks = (records, now, context) =>
     records.filter(
       (t) =>
-        t.status === 'next' &&
+        t.status === STATUS_NEXT &&
         !isDeferredFuture(t, now) &&
         (!context || t.context === context),
     );
@@ -150,12 +193,12 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     const now = Date.now();
     const store = await sidecar.read();
     const records = await pendingRecords();
-    const inboxCount = records.filter((t) => t.status === 'inbox' && !isDeferredFuture(t, now)).length;
+    const inboxCount = records.filter((t) => t.status === STATUS_INBOX && !isDeferredFuture(t, now)).length;
     const ready = readyTasks(records, now, store.settings.defaultContext || undefined);
     const overdue = records
       .filter(
         (t) =>
-          t.status !== 'inbox' &&
+          t.status !== STATUS_INBOX &&
           !isDeferredFuture(t, now) &&
           t.dueAt &&
           new Date(t.dueAt).getTime() < now,
@@ -167,7 +210,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   r.get('/tasks/waiting', asyncRoute(async (_req, res) => {
     const now = Date.now();
     const items = (await pendingRecords())
-      .filter((t) => t.status === 'waiting' && !isDeferredFuture(t, now))
+      .filter((t) => t.status === STATUS_WAITING && !isDeferredFuture(t, now))
       .map((t) => withAgeDays(t, now));
     res.json(items);
   }));
@@ -175,7 +218,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   r.get('/tasks/someday', asyncRoute(async (_req, res) => {
     const now = Date.now();
     const items = (await pendingRecords())
-      .filter((t) => t.status === 'someday' && !isDeferredFuture(t, now))
+      .filter((t) => t.status === STATUS_SOMEDAY && !isDeferredFuture(t, now))
       .map((t) => withAgeDays(t, now));
     res.json(items);
   }));
@@ -209,16 +252,33 @@ export function registerGtdApi(app, { tasks, sidecar }) {
 
   r.post('/tasks', json, asyncRoute(async (req, res) => {
     const title = (req.body?.title || '').trim();
-    if (!title) throw httpError(400, 'title is required');
+    if (!title) throw httpError(HTTP_BAD_REQUEST, 'title is required');
     const tw = await tasks.add(title, { tags: ['in'] });
     const record = toTaskRecord(tw);
-    await appendEvent(record.id, null, 'created', { title });
-    res.status(201).json(record);
+    await appendEvent(record.id, null, EVENT_CREATED, { title });
+    res.status(HTTP_CREATED).json(record);
   }));
 
+  // Record the event that best describes a PATCH: a completion, a re-bucket
+  // (clarified out of the inbox vs a plain status change), a defer, or a
+  // catch-all edit.
+  const recordPatchEvent = async (id, body, current) => {
+    if (body.status === STATUS_DONE) {
+      await appendEvent(id, null, EVENT_COMPLETED, {});
+    } else if (body.status && body.status !== current.status) {
+      const type = current.status === STATUS_INBOX ? EVENT_CLARIFIED : EVENT_STATUS_CHANGED;
+      await appendEvent(id, null, type, { from: current.status, to: body.status });
+    } else if (body.deferUntil) {
+      await appendEvent(id, null, EVENT_DEFERRED, { deferUntil: body.deferUntil });
+    } else {
+      await appendEvent(id, null, EVENT_TASK_EDITED, {});
+    }
+  };
+
   r.patch('/tasks/:id', json, asyncRoute(async (req, res) => {
-    const current = await getOne(req.params.id);
-    if (!current) throw httpError(404, 'task not found');
+    const id = req.params.id;
+    const current = await getOne(id);
+    if (!current) throw httpError(HTTP_NOT_FOUND, 'task not found');
     const body = req.body || {};
 
     if (body.context !== undefined) {
@@ -226,42 +286,29 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     }
 
     // Terminal transitions bypass the modify spec.
-    if (body.status === 'dropped') {
-      const tw = await tasks.delete(req.params.id);
-      await appendEvent(req.params.id, null, 'dropped', {});
+    if (body.status === STATUS_DROPPED) {
+      const tw = await tasks.delete(id);
+      await appendEvent(id, null, EVENT_DROPPED, {});
       return res.json(toTaskRecord(tw));
     }
 
-    const spec = buildModifySpec(body, current);
-    let tw = await tasks.modify(req.params.id, spec);
-
-    if (body.status === 'done') {
-      tw = await tasks.done(req.params.id);
-      await appendEvent(req.params.id, null, 'completed', {});
-    } else if (body.status && body.status !== current.status) {
-      await appendEvent(req.params.id, null, current.status === 'inbox' ? 'clarified' : 'status_changed', {
-        from: current.status,
-        to: body.status,
-      });
-    } else if (body.deferUntil) {
-      await appendEvent(req.params.id, null, 'deferred', { deferUntil: body.deferUntil });
-    } else {
-      await appendEvent(req.params.id, null, 'task_edited', {});
-    }
+    let tw = await tasks.modify(id, buildModifySpec(body, current));
+    if (body.status === STATUS_DONE) tw = await tasks.done(id);
+    await recordPatchEvent(id, body, current);
     res.json(toTaskRecord(tw));
   }));
 
   r.post('/tasks/:id/complete', json, asyncRoute(async (req, res) => {
     const tw = await tasks.done(req.params.id);
-    if (!tw) throw httpError(404, 'task not found');
-    await appendEvent(req.params.id, null, 'completed', {});
+    if (!tw) throw httpError(HTTP_NOT_FOUND, 'task not found');
+    await appendEvent(req.params.id, null, EVENT_COMPLETED, {});
     res.json(toTaskRecord(tw));
   }));
 
   r.post('/tasks/:id/drop', json, asyncRoute(async (req, res) => {
     const tw = await tasks.delete(req.params.id);
-    if (!tw) throw httpError(404, 'task not found');
-    await appendEvent(req.params.id, null, 'dropped', {});
+    if (!tw) throw httpError(HTTP_NOT_FOUND, 'task not found');
+    await appendEvent(req.params.id, null, EVENT_DROPPED, {});
     res.json(toTaskRecord(tw));
   }));
 
@@ -271,16 +318,16 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   const buildProject = (slug, store, records, now) => {
     const meta = store.projects[slug] || {};
     const projectTasks = records.filter((t) => t.projectId === slug && !isDeferredFuture(t, now));
-    const next = projectTasks.find((t) => t.status === 'next') || null;
-    const status = meta.status || 'active';
+    const next = projectTasks.find((t) => t.status === STATUS_NEXT) || null;
+    const status = meta.status || PROJECT_STATUS_ACTIVE;
     return {
       id: slug,
       name: meta.name || slug,
       outcome: meta.outcome ?? null,
       status,
-      reviewCadenceDays: meta.reviewCadenceDays ?? 7,
+      reviewCadenceDays: meta.reviewCadenceDays ?? DEFAULT_REVIEW_CADENCE_DAYS,
       lastReviewedAt: meta.lastReviewedAt ?? null,
-      stuck: status === 'active' && !next,
+      stuck: status === PROJECT_STATUS_ACTIVE && !next,
       nextAction: next ? { id: next.id, title: next.title } : null,
       tasks: projectTasks,
     };
@@ -312,16 +359,16 @@ export function registerGtdApi(app, { tasks, sidecar }) {
 
   r.post('/projects', json, asyncRoute(async (req, res) => {
     const name = (req.body?.name || '').trim();
-    if (!name) throw httpError(400, 'name is required');
+    if (!name) throw httpError(HTTP_BAD_REQUEST, 'name is required');
     const outcome = req.body?.outcome ?? null;
     const created = await sidecar.mutate((store) => {
       if (!store.projects[name]) {
-        store.projects[name] = { name, outcome, status: 'active', reviewCadenceDays: 7, lastReviewedAt: null };
+        store.projects[name] = { name, outcome, status: PROJECT_STATUS_ACTIVE, reviewCadenceDays: DEFAULT_REVIEW_CADENCE_DAYS, lastReviewedAt: null };
         store.events.push({ id: randomUUID(), taskId: null, projectId: name, type: 'project_created', payload: { name }, at: new Date().toISOString() });
       }
       return store.projects[name];
     });
-    res.status(201).json({ id: name, name: created.name, outcome: created.outcome, status: created.status, reviewCadenceDays: created.reviewCadenceDays });
+    res.status(HTTP_CREATED).json({ id: name, name: created.name, outcome: created.outcome, status: created.status, reviewCadenceDays: created.reviewCadenceDays });
   }));
 
   r.patch('/projects/:id', json, asyncRoute(async (req, res) => {
@@ -330,12 +377,12 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     // A rename cascades onto every task carrying the old project name.
     let renamedTo = null;
     if (body.name && body.name !== slug) {
-      const affected = await tasks.export(['rc.context=none', 'status:pending', `project:${slug}`]);
+      const affected = await tasks.export([TW_CONTEXT_NONE, TW_PENDING, `project:${slug}`]);
       for (const tw of affected) await tasks.modify(tw.uuid, { project: body.name });
       renamedTo = body.name;
     }
     const updated = await sidecar.mutate((store) => {
-      const meta = store.projects[slug] || { name: slug, outcome: null, status: 'active', reviewCadenceDays: 7, lastReviewedAt: null };
+      const meta = store.projects[slug] || { name: slug, outcome: null, status: PROJECT_STATUS_ACTIVE, reviewCadenceDays: DEFAULT_REVIEW_CADENCE_DAYS, lastReviewedAt: null };
       if (body.outcome !== undefined) meta.outcome = body.outcome;
       if (body.status !== undefined) meta.status = body.status;
       if (body.reviewCadenceDays !== undefined) meta.reviewCadenceDays = body.reviewCadenceDays;
@@ -372,24 +419,24 @@ export function registerGtdApi(app, { tasks, sidecar }) {
 
   r.post('/contexts', json, asyncRoute(async (req, res) => {
     const label = (req.body?.label || '').trim();
-    if (!label) throw httpError(400, 'label is required');
+    if (!label) throw httpError(HTTP_BAD_REQUEST, 'label is required');
     const created = await sidecar.mutate((store) => {
       if (store.contexts.some((c) => !c.archivedAt && c.label === label)) {
-        throw httpError(409, `context already exists: ${label}`);
+        throw httpError(HTTP_CONFLICT, `context already exists: ${label}`);
       }
       const sortOrder = store.contexts.reduce((max, c) => Math.max(max, c.sortOrder), 0) + 1;
       const ctx = { id: randomUUID(), label, sortOrder, archivedAt: null };
       store.contexts.push(ctx);
       return ctx;
     });
-    res.status(201).json(contextView(created));
+    res.status(HTTP_CREATED).json(contextView(created));
   }));
 
   r.patch('/contexts/:id', json, asyncRoute(async (req, res) => {
     const body = req.body || {};
     const updated = await sidecar.mutate((store) => {
       const ctx = store.contexts.find((c) => c.id === req.params.id);
-      if (!ctx) throw httpError(404, 'context not found');
+      if (!ctx) throw httpError(HTTP_NOT_FOUND, 'context not found');
       if (body.label !== undefined) ctx.label = body.label;
       if (body.sortOrder !== undefined) ctx.sortOrder = body.sortOrder;
       if (body.archived !== undefined) ctx.archivedAt = body.archived ? new Date().toISOString() : null;
@@ -433,25 +480,25 @@ export function registerGtdApi(app, { tasks, sidecar }) {
         .map((t) => withAgeDays(t, now))
         .filter((t) => t.ageDays >= thresholdDays);
 
-    const inbox = visible.filter((t) => t.status === 'inbox');
-    const agingInbox = agingOf('inbox', s.inboxAgeThresholdDays);
-    const agingWaiting = agingOf('waiting', s.waitingAgeThresholdDays);
-    const agingSomeday = agingOf('someday', s.somedayAgeThresholdDays);
+    const inbox = visible.filter((t) => t.status === STATUS_INBOX);
+    const agingInbox = agingOf(STATUS_INBOX, s.inboxAgeThresholdDays);
+    const agingWaiting = agingOf(STATUS_WAITING, s.waitingAgeThresholdDays);
+    const agingSomeday = agingOf(STATUS_SOMEDAY, s.somedayAgeThresholdDays);
 
     const projects = allProjectSlugs(store, records).map((slug) => buildProject(slug, store, records, now));
     const projectView = (p) => ({ id: p.id, name: p.name, status: p.status, outcome: p.outcome });
     const stuckProjects = projects.filter((p) => p.stuck).map(projectView);
     const overdueProjects = projects
       .filter((p) => {
-        if (p.status !== 'active' || !p.reviewCadenceDays) return false;
+        if (p.status !== PROJECT_STATUS_ACTIVE || !p.reviewCadenceDays) return false;
         if (!p.lastReviewedAt) return true;
-        return new Date(p.lastReviewedAt).getTime() + p.reviewCadenceDays * 86400000 < now;
+        return new Date(p.lastReviewedAt).getTime() + p.reviewCadenceDays * MS_PER_DAY < now;
       })
       .map(projectView);
 
-    const nextActions = visible.filter((t) => t.status === 'next');
-    const waiting = visible.filter((t) => t.status === 'waiting');
-    const someday = visible.filter((t) => t.status === 'someday');
+    const nextActions = visible.filter((t) => t.status === STATUS_NEXT);
+    const waiting = visible.filter((t) => t.status === STATUS_WAITING);
+    const someday = visible.filter((t) => t.status === STATUS_SOMEDAY);
 
     res.json({
       steps: ['clear', 'current'],
