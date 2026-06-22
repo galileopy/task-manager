@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Settings</title>
+    <link rel="stylesheet" href="/assets/index.css" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <main class="main-column">
+        <header class="page-header">
+          <div class="stack-tight">
+            <p class="eyebrow">Task manager</p>
+            <h1>Settings</h1>
+            <p class="subtitle">Contexts, aging thresholds, and the default context.</p>
+          </div>
+          <div class="page-header-actions">
+            <button class="btn ghost js-open-palette" type="button">Open palette <span data-hotkey></span></button>
+          </div>
+        </header>
+
+        <section class="panel">
+          <header><span class="who">Thresholds</span></header>
+          <div class="body">
+            <form class="form-grid js-settings-form">
+              <div class="form-grid columns-2">
+                <div class="field">
+                  <label for="defaultContext">Default context</label>
+                  <select class="input js-default-context" id="defaultContext" name="defaultContext"></select>
+                </div>
+                <div class="field">
+                  <label for="inboxAgeThresholdDays">Inbox age threshold (days)</label>
+                  <input class="input" id="inboxAgeThresholdDays" name="inboxAgeThresholdDays" type="number" min="1" />
+                </div>
+              </div>
+              <div class="form-grid columns-2">
+                <div class="field">
+                  <label for="waitingAgeThresholdDays">Waiting age threshold (days)</label>
+                  <input class="input" id="waitingAgeThresholdDays" name="waitingAgeThresholdDays" type="number" min="1" />
+                </div>
+                <div class="field">
+                  <label for="somedayAgeThresholdDays">Someday age threshold (days)</label>
+                  <input class="input" id="somedayAgeThresholdDays" name="somedayAgeThresholdDays" type="number" min="1" />
+                </div>
+              </div>
+              <div class="actions">
+                <button class="btn" type="submit">Save settings</button>
+              </div>
+            </form>
+          </div>
+        </section>
+
+        <section class="panel">
+          <header><span class="who">Contexts</span></header>
+          <div class="body stack">
+            <form class="toolbar js-context-form">
+              <input class="input" name="label" type="text" placeholder="@laptop" />
+              <button class="btn" type="submit">Add context</button>
+            </form>
+            <div class="banner js-banner" hidden></div>
+            <div class="list js-context-list"></div>
+          </div>
+        </section>
+
+        <template id="context-template">
+          <article class="comment">
+            <header>
+              <span class="who js-label"></span>
+              <span class="pill js-archived hidden">archived</span>
+            </header>
+            <div class="body stack-tight">
+              <div class="inline-actions">
+                <input class="input js-rename" type="text" />
+              </div>
+              <div class="actions">
+                <button class="btn ghost js-move-up" type="button">Move up</button>
+                <button class="btn ghost js-move-down" type="button">Move down</button>
+                <button class="btn ghost js-save" type="button">Rename</button>
+                <button class="btn danger js-archive" type="button">Archive</button>
+              </div>
+            </div>
+          </article>
+        </template>
+      </main>
+
+      <aside class="aside-column stack">
+        <section class="callout">Archived contexts stay visible on existing tasks but disappear from new clarify choices.</section>
+      </aside>
+    </div>
+
+    <script type="module" src="/views/settings.js"></script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "@tasks/mcp",
+  "private": true,
+  "type": "module",
+  "version": "0.1.0",
+  "bin": { "tasks-mcp": "./bin.mjs" },
+  "exports": {
+    ".": "./server.mjs",
+    "./service": "./services/TaskService.mjs"
+  },
+  "scripts": { "start": "node bin.mjs", "setup": "node setup.mjs" },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "express": "^4.21.0",
+    "zod": "^4.4.3"
+  }
+}

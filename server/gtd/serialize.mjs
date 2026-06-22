@@ -1,0 +1,105 @@
+// The single boundary between a Taskwarrior export record and the TaskRecord
+// shape the coder_c frontend consumes over /api/v1. Every field name here is
+// load-bearing — the frontend reads them directly (see gtd-app/public/base.js
+// `taskMetaFragments` and the view files), so renaming one breaks the UI.
+
+const DAY_MS = 24 * 3600 * 1000;
+
+// Tags that encode GTD state (or migration bookkeeping) rather than being
+// user-facing labels. Stripped from the TaskRecord.tags array.
+const RESERVED_TAGS = new Set(['in', 'next', 'waiting', 'someday', 'tick', 'legacy']);
+
+const PRIORITY_TW_TO_RECORD = { H: 'high', M: 'normal', L: 'low' };
+
+// Taskwarrior stamps: 20260622T073516Z -> 2026-06-22T07:35:16Z (ISO-8601).
+export function parseTwDate(s) {
+  if (!s) return null;
+  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(s);
+  if (!m) return null;
+  return new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z`);
+}
+
+export function twToIso(s) {
+  const d = parseTwDate(s);
+  return d ? d.toISOString() : null;
+}
+
+// ISO-8601 (or a bare date) -> the compact UTC stamp Taskwarrior always
+// accepts regardless of the configured dateformat. Used when writing due/wait.
+export function isoToTw(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
+}
+
+const PRIORITY_RECORD_TO_TW = { high: 'H', normal: 'M', low: 'L' };
+
+// Record priority (high/normal/low) -> TW (H/M/L). null/'' clears it.
+export function priorityToTw(p) {
+  if (p == null || p === '') return null;
+  return PRIORITY_RECORD_TO_TW[p] ?? null;
+}
+
+function statusOf(tw) {
+  if (tw.status === 'completed') return 'done';
+  if (tw.status === 'deleted') return 'dropped';
+  const tags = new Set(tw.tags || []);
+  if (tags.has('in')) return 'inbox';
+  if (tags.has('waiting')) return 'waiting';
+  if (tags.has('someday')) return 'someday';
+  if (tags.has('next')) return 'next';
+  return 'inbox';
+}
+
+function userTags(tw) {
+  return (tw.tags || []).filter((t) => !RESERVED_TAGS.has(t));
+}
+
+// Mirror server.mjs stripPrefix: dashed Linear refs leak into the description
+// in this repo (see CLAUDE.md), so keep the title clean.
+function stripPrefix(desc) {
+  return String(desc ?? '')
+    .replace(/^\+SA-\d+\s+/, '')
+    .replace(/\s+\+SA-\d+$/, '');
+}
+
+export function toTaskRecord(tw) {
+  const status = statusOf(tw);
+  return {
+    id: tw.uuid,
+    title: stripPrefix(tw.description),
+    status,
+    projectId: tw.project ?? null,
+    context: tw.context ?? null,
+    energy: tw.energy ?? null,
+    timeEstimateMinutes: tw.estimate != null ? Number(tw.estimate) : null,
+    waitingOn: tw.waitingon ?? null,
+    notes: tw.gtdnote ?? null,
+    deferUntil: twToIso(tw.wait),
+    dueAt: twToIso(tw.due),
+    // `end` is set on both done and delete — only surface it as completion.
+    doneAt: tw.status === 'completed' ? twToIso(tw.end) : null,
+    priority: PRIORITY_TW_TO_RECORD[tw.priority] ?? null,
+    tags: userTags(tw),
+    parentTaskId: tw.gtdparent ?? null,
+    createdAt: twToIso(tw.entry),
+    updatedAt: twToIso(tw.modified),
+  };
+}
+
+// ageDays measured from creation (entry), matching the NestJS original.
+export function ageDays(record, nowMs) {
+  if (!record.createdAt) return 0;
+  return Math.max(0, Math.floor((nowMs - new Date(record.createdAt).getTime()) / DAY_MS));
+}
+
+export function withAgeDays(record, nowMs) {
+  return { ...record, ageDays: ageDays(record, nowMs) };
+}
+
+// A future `wait` date means the task is sleeping in the tickler and should be
+// hidden from every list except the tickler itself.
+export function isDeferredFuture(record, nowMs) {
+  return record.deferUntil != null && new Date(record.deferUntil).getTime() > nowMs;
+}

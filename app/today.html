@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Today</title>
+    <link rel="stylesheet" href="/assets/index.css" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <main class="main-column">
+        <header class="page-header">
+          <div class="stack-tight">
+            <p class="eyebrow">Task manager</p>
+            <h1>Today</h1>
+            <p class="subtitle">Inbox load, ready actions, and overdue work.</p>
+          </div>
+          <div class="page-header-actions">
+            <button class="btn ghost js-open-palette" type="button">Open palette <span data-hotkey></span></button>
+          </div>
+        </header>
+
+        <section class="metric-grid">
+          <article class="metric-card">
+            <p class="eyebrow">Inbox</p>
+            <strong class="js-inbox-count">0</strong>
+          </article>
+          <article class="metric-card">
+            <p class="eyebrow">Ready</p>
+            <strong class="js-ready-count">0</strong>
+          </article>
+          <article class="metric-card">
+            <p class="eyebrow">Overdue</p>
+            <strong class="js-overdue-count">0</strong>
+          </article>
+        </section>
+
+        <section class="stack">
+          <div class="panel">
+            <header><span class="who">Ready in the default context</span></header>
+            <div class="body list js-ready-list"></div>
+          </div>
+          <div class="panel">
+            <header><span class="who">Overdue</span></header>
+            <div class="body list js-overdue-list"></div>
+          </div>
+        </section>
+
+        <template id="today-task-template">
+          <article class="stack-tight">
+            <div class="task-title js-title"></div>
+            <div class="task-meta js-meta"></div>
+          </article>
+        </template>
+      </main>
+
+      <aside class="aside-column stack">
+        <section class="callout">
+          Daily check-in reads the default context from Settings.
+        </section>
+      </aside>
+    </div>
+
+    <script type="module" src="/views/today.js"></script>
+  </body>
+</html>

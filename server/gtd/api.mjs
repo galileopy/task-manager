@@ -1,0 +1,489 @@
+import { randomUUID } from 'node:crypto';
+import express from 'express';
+import {
+  toTaskRecord,
+  withAgeDays,
+  isDeferredFuture,
+  isoToTw,
+  priorityToTw,
+} from './serialize.mjs';
+
+// The /api/v1 contract reimplemented on TaskService + the JSON sidecar. Every
+// response field name is dictated by the coder_c frontend (gtd-app/public);
+// see serialize.mjs for the field-by-field justification.
+
+const GTD_STATE_TAGS = ['in', 'next', 'waiting', 'someday'];
+const STATUS_TO_TAG = { inbox: 'in', next: 'next', waiting: 'waiting', someday: 'someday' };
+
+function httpError(status, message) {
+  const err = new Error(message);
+  err.status = status;
+  return err;
+}
+
+// ---------------------------------------------------------------------------
+// PATCH /tasks/:id body (UpdateTaskDto) -> a TaskService.modify spec.
+// Returns { spec } or throws an httpError(400). `current` is the record before
+// the change (needed to reconcile the `tags` set and to know the prior state).
+// ---------------------------------------------------------------------------
+function buildModifySpec(body, current) {
+  const spec = {};
+  const addTags = [];
+  const removeTags = [];
+
+  if (body.status !== undefined && STATUS_TO_TAG[body.status]) {
+    // Re-bucket: clear every GTD-state tag, then set the target one.
+    removeTags.push(...GTD_STATE_TAGS);
+    addTags.push(STATUS_TO_TAG[body.status]);
+  }
+
+  if (body.status === 'waiting') {
+    const who = (body.waitingOn ?? '').trim();
+    if (!who) throw httpError(400, 'waitingOn is required when status is waiting');
+  }
+
+  const set = (key, value) => {
+    if (value === undefined) return;
+    spec[key] = value;
+  };
+
+  set('project', body.projectId);
+  set('context', body.context);
+  set('energy', body.energy);
+  set('estimate', body.timeEstimateMinutes);
+  set('waitingon', body.waitingOn);
+  set('gtdnote', body.notes);
+  set('gtdparent', body.parentTaskId);
+  if (body.dueAt !== undefined) spec.due = body.dueAt ? isoToTw(body.dueAt) : null;
+  if (body.priority !== undefined) spec.priority = priorityToTw(body.priority);
+
+  // Defer: a wait date parks the task in the tickler (tagged `tick`); clearing
+  // it pulls the task back out.
+  if (body.deferUntil !== undefined) {
+    if (body.deferUntil) {
+      spec.wait = isoToTw(body.deferUntil);
+      addTags.push('tick');
+    } else {
+      spec.wait = null;
+      removeTags.push('tick');
+    }
+  }
+
+  // `tags` replaces the user-facing tag set; reconcile against the current one.
+  if (Array.isArray(body.tags)) {
+    const currentUser = new Set(current.tags);
+    const desired = new Set(body.tags);
+    for (const t of desired) if (!currentUser.has(t)) addTags.push(t);
+    for (const t of currentUser) if (!desired.has(t)) removeTags.push(t);
+  }
+
+  // A tag must never be in both lists — the target state tag is also a member
+  // of GTD_STATE_TAGS, so without this the removal would cancel the add.
+  const finalRemove = removeTags.filter((t) => !addTags.includes(t));
+  if (addTags.length) spec.addTags = addTags;
+  if (finalRemove.length) spec.removeTags = finalRemove;
+  return spec;
+}
+
+export function registerGtdApi(app, { tasks, sidecar }) {
+  const json = express.json();
+  const r = express.Router();
+
+  // --- shared helpers ------------------------------------------------------
+  // rc.context=none makes the API deterministic regardless of the CLI's active
+  // Taskwarrior context.
+  const exportRecords = async (filter = []) =>
+    (await tasks.export(['rc.context=none', ...filter])).map(toTaskRecord);
+
+  const pendingRecords = async () => exportRecords(['status:pending']);
+
+  const getOne = async (id) => {
+    const [tw] = await tasks.export(['rc.context=none', id]);
+    return tw ? toTaskRecord(tw) : null;
+  };
+
+  const validateContext = (store, value) => {
+    if (value == null || value === '') return;
+    const active = store.contexts.filter((c) => !c.archivedAt).map((c) => c.label);
+    if (active.length && !active.includes(value)) {
+      throw httpError(400, `unknown context: ${value}`);
+    }
+  };
+
+  const appendEvent = (taskId, projectId, type, payload = {}) =>
+    sidecar.mutate((store) => {
+      store.events.push({ id: randomUUID(), taskId, projectId, type, payload, at: new Date().toISOString() });
+    });
+
+  const asyncRoute = (fn) => (req, res) => {
+    Promise.resolve(fn(req, res)).catch((err) => {
+      const status = err.status || 500;
+      if (status >= 500) console.error('gtd api error:', err);
+      res.status(status).json({ title: status >= 500 ? 'Internal error' : 'Bad request', detail: String(err.message || err) });
+    });
+  };
+
+  // =========================================================================
+  // TASKS — literal sub-routes BEFORE :id
+  // =========================================================================
+  r.get('/tasks/inbox', asyncRoute(async (_req, res) => {
+    const now = Date.now();
+    const items = (await pendingRecords()).filter((t) => t.status === 'inbox' && !isDeferredFuture(t, now));
+    res.json({ count: items.length, items });
+  }));
+
+  const readyTasks = (records, now, context) =>
+    records.filter(
+      (t) =>
+        t.status === 'next' &&
+        !isDeferredFuture(t, now) &&
+        (!context || t.context === context),
+    );
+
+  r.get('/tasks/ready', asyncRoute(async (req, res) => {
+    const now = Date.now();
+    const context = req.query.context || undefined;
+    res.json(readyTasks(await pendingRecords(), now, context));
+  }));
+
+  r.get('/tasks/today', asyncRoute(async (_req, res) => {
+    const now = Date.now();
+    const store = await sidecar.read();
+    const records = await pendingRecords();
+    const inboxCount = records.filter((t) => t.status === 'inbox' && !isDeferredFuture(t, now)).length;
+    const ready = readyTasks(records, now, store.settings.defaultContext || undefined);
+    const overdue = records
+      .filter(
+        (t) =>
+          t.status !== 'inbox' &&
+          !isDeferredFuture(t, now) &&
+          t.dueAt &&
+          new Date(t.dueAt).getTime() < now,
+      )
+      .map((t) => withAgeDays(t, now));
+    res.json({ inboxCount, ready, overdue });
+  }));
+
+  r.get('/tasks/waiting', asyncRoute(async (_req, res) => {
+    const now = Date.now();
+    const items = (await pendingRecords())
+      .filter((t) => t.status === 'waiting' && !isDeferredFuture(t, now))
+      .map((t) => withAgeDays(t, now));
+    res.json(items);
+  }));
+
+  r.get('/tasks/someday', asyncRoute(async (_req, res) => {
+    const now = Date.now();
+    const items = (await pendingRecords())
+      .filter((t) => t.status === 'someday' && !isDeferredFuture(t, now))
+      .map((t) => withAgeDays(t, now));
+    res.json(items);
+  }));
+
+  r.get('/tasks/tickler', asyncRoute(async (_req, res) => {
+    // In TW 3.x a future `wait` flips the task's status to `waiting` (it is no
+    // longer `pending`), which is exactly the tickler set. rc.gc=off keeps
+    // those rows from being un-waited mid-read.
+    res.json(await exportRecords(['rc.gc=off', 'status:waiting']));
+  }));
+
+  r.get('/tasks', asyncRoute(async (req, res) => {
+    const now = Date.now();
+    const q = req.query;
+    let items = (await pendingRecords()).filter((t) => !isDeferredFuture(t, now));
+    if (q.status) items = items.filter((t) => t.status === q.status);
+    if (q.context) items = items.filter((t) => t.context === q.context);
+    if (q.project_id) items = items.filter((t) => t.projectId === q.project_id);
+    else if (q.include_unscoped === 'true') items = items.filter((t) => !t.projectId);
+    if (q.due_before) items = items.filter((t) => t.dueAt && t.dueAt < q.due_before);
+    if (q.max_minutes) items = items.filter((t) => t.timeEstimateMinutes != null && t.timeEstimateMinutes <= Number(q.max_minutes));
+    if (q.max_energy) {
+      const rank = { low: 1, medium: 2, high: 3 };
+      const cap = rank[q.max_energy];
+      if (cap) items = items.filter((t) => !t.energy || rank[t.energy] <= cap);
+    }
+    const tagFilter = [].concat(q.tag || []);
+    if (tagFilter.length) items = items.filter((t) => tagFilter.every((tag) => t.tags.includes(tag)));
+    res.json(items);
+  }));
+
+  r.post('/tasks', json, asyncRoute(async (req, res) => {
+    const title = (req.body?.title || '').trim();
+    if (!title) throw httpError(400, 'title is required');
+    const tw = await tasks.add(title, { tags: ['in'] });
+    const record = toTaskRecord(tw);
+    await appendEvent(record.id, null, 'created', { title });
+    res.status(201).json(record);
+  }));
+
+  r.patch('/tasks/:id', json, asyncRoute(async (req, res) => {
+    const current = await getOne(req.params.id);
+    if (!current) throw httpError(404, 'task not found');
+    const body = req.body || {};
+
+    if (body.context !== undefined) {
+      validateContext(await sidecar.read(), body.context);
+    }
+
+    // Terminal transitions bypass the modify spec.
+    if (body.status === 'dropped') {
+      const tw = await tasks.delete(req.params.id);
+      await appendEvent(req.params.id, null, 'dropped', {});
+      return res.json(toTaskRecord(tw));
+    }
+
+    const spec = buildModifySpec(body, current);
+    let tw = await tasks.modify(req.params.id, spec);
+
+    if (body.status === 'done') {
+      tw = await tasks.done(req.params.id);
+      await appendEvent(req.params.id, null, 'completed', {});
+    } else if (body.status && body.status !== current.status) {
+      await appendEvent(req.params.id, null, current.status === 'inbox' ? 'clarified' : 'status_changed', {
+        from: current.status,
+        to: body.status,
+      });
+    } else if (body.deferUntil) {
+      await appendEvent(req.params.id, null, 'deferred', { deferUntil: body.deferUntil });
+    } else {
+      await appendEvent(req.params.id, null, 'task_edited', {});
+    }
+    res.json(toTaskRecord(tw));
+  }));
+
+  r.post('/tasks/:id/complete', json, asyncRoute(async (req, res) => {
+    const tw = await tasks.done(req.params.id);
+    if (!tw) throw httpError(404, 'task not found');
+    await appendEvent(req.params.id, null, 'completed', {});
+    res.json(toTaskRecord(tw));
+  }));
+
+  r.post('/tasks/:id/drop', json, asyncRoute(async (req, res) => {
+    const tw = await tasks.delete(req.params.id);
+    if (!tw) throw httpError(404, 'task not found');
+    await appendEvent(req.params.id, null, 'dropped', {});
+    res.json(toTaskRecord(tw));
+  }));
+
+  // =========================================================================
+  // PROJECTS — id == slug == the TW `project:` string
+  // =========================================================================
+  const buildProject = (slug, store, records, now) => {
+    const meta = store.projects[slug] || {};
+    const projectTasks = records.filter((t) => t.projectId === slug && !isDeferredFuture(t, now));
+    const next = projectTasks.find((t) => t.status === 'next') || null;
+    const status = meta.status || 'active';
+    return {
+      id: slug,
+      name: meta.name || slug,
+      outcome: meta.outcome ?? null,
+      status,
+      reviewCadenceDays: meta.reviewCadenceDays ?? 7,
+      lastReviewedAt: meta.lastReviewedAt ?? null,
+      stuck: status === 'active' && !next,
+      nextAction: next ? { id: next.id, title: next.title } : null,
+      tasks: projectTasks,
+    };
+  };
+
+  const allProjectSlugs = (store, records) => {
+    const slugs = new Set(Object.keys(store.projects));
+    for (const t of records) if (t.projectId) slugs.add(t.projectId);
+    return [...slugs].sort((a, b) => a.localeCompare(b));
+  };
+
+  r.get('/projects', asyncRoute(async (_req, res) => {
+    const now = Date.now();
+    const store = await sidecar.read();
+    const records = await pendingRecords();
+    const projects = allProjectSlugs(store, records).map((slug) => {
+      const { tasks: _omit, ...rest } = buildProject(slug, store, records, now);
+      return rest;
+    });
+    res.json(projects);
+  }));
+
+  r.get('/projects/:id', asyncRoute(async (req, res) => {
+    const now = Date.now();
+    const store = await sidecar.read();
+    const records = await pendingRecords();
+    res.json(buildProject(req.params.id, store, records, now));
+  }));
+
+  r.post('/projects', json, asyncRoute(async (req, res) => {
+    const name = (req.body?.name || '').trim();
+    if (!name) throw httpError(400, 'name is required');
+    const outcome = req.body?.outcome ?? null;
+    const created = await sidecar.mutate((store) => {
+      if (!store.projects[name]) {
+        store.projects[name] = { name, outcome, status: 'active', reviewCadenceDays: 7, lastReviewedAt: null };
+        store.events.push({ id: randomUUID(), taskId: null, projectId: name, type: 'project_created', payload: { name }, at: new Date().toISOString() });
+      }
+      return store.projects[name];
+    });
+    res.status(201).json({ id: name, name: created.name, outcome: created.outcome, status: created.status, reviewCadenceDays: created.reviewCadenceDays });
+  }));
+
+  r.patch('/projects/:id', json, asyncRoute(async (req, res) => {
+    const slug = req.params.id;
+    const body = req.body || {};
+    // A rename cascades onto every task carrying the old project name.
+    let renamedTo = null;
+    if (body.name && body.name !== slug) {
+      const affected = await tasks.export(['rc.context=none', 'status:pending', `project:${slug}`]);
+      for (const tw of affected) await tasks.modify(tw.uuid, { project: body.name });
+      renamedTo = body.name;
+    }
+    const updated = await sidecar.mutate((store) => {
+      const meta = store.projects[slug] || { name: slug, outcome: null, status: 'active', reviewCadenceDays: 7, lastReviewedAt: null };
+      if (body.outcome !== undefined) meta.outcome = body.outcome;
+      if (body.status !== undefined) meta.status = body.status;
+      if (body.reviewCadenceDays !== undefined) meta.reviewCadenceDays = body.reviewCadenceDays;
+      if (body.markReviewedNow) meta.lastReviewedAt = new Date().toISOString();
+      if (renamedTo) {
+        meta.name = renamedTo;
+        delete store.projects[slug];
+        store.projects[renamedTo] = meta;
+      } else {
+        store.projects[slug] = meta;
+      }
+      const finalSlug = renamedTo || slug;
+      const type = body.markReviewedNow ? 'project_reviewed' : 'project_edited';
+      store.events.push({ id: randomUUID(), taskId: null, projectId: finalSlug, type, payload: {}, at: new Date().toISOString() });
+      return { id: finalSlug, ...meta };
+    });
+    res.json(updated);
+  }));
+
+  // =========================================================================
+  // CONTEXTS — sidecar only
+  // =========================================================================
+  const contextView = (c) => ({ id: c.id, label: c.label, sortOrder: c.sortOrder, archivedAt: c.archivedAt ?? null });
+
+  r.get('/contexts', asyncRoute(async (req, res) => {
+    const includeArchived = req.query.include_archived === 'true';
+    const store = await sidecar.read();
+    const list = store.contexts
+      .filter((c) => includeArchived || !c.archivedAt)
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map(contextView);
+    res.json(list);
+  }));
+
+  r.post('/contexts', json, asyncRoute(async (req, res) => {
+    const label = (req.body?.label || '').trim();
+    if (!label) throw httpError(400, 'label is required');
+    const created = await sidecar.mutate((store) => {
+      if (store.contexts.some((c) => !c.archivedAt && c.label === label)) {
+        throw httpError(409, `context already exists: ${label}`);
+      }
+      const sortOrder = store.contexts.reduce((max, c) => Math.max(max, c.sortOrder), 0) + 1;
+      const ctx = { id: randomUUID(), label, sortOrder, archivedAt: null };
+      store.contexts.push(ctx);
+      return ctx;
+    });
+    res.status(201).json(contextView(created));
+  }));
+
+  r.patch('/contexts/:id', json, asyncRoute(async (req, res) => {
+    const body = req.body || {};
+    const updated = await sidecar.mutate((store) => {
+      const ctx = store.contexts.find((c) => c.id === req.params.id);
+      if (!ctx) throw httpError(404, 'context not found');
+      if (body.label !== undefined) ctx.label = body.label;
+      if (body.sortOrder !== undefined) ctx.sortOrder = body.sortOrder;
+      if (body.archived !== undefined) ctx.archivedAt = body.archived ? new Date().toISOString() : null;
+      return ctx;
+    });
+    res.json(contextView(updated));
+  }));
+
+  // =========================================================================
+  // SETTINGS
+  // =========================================================================
+  r.get('/settings', asyncRoute(async (_req, res) => {
+    const store = await sidecar.read();
+    res.json(store.settings);
+  }));
+
+  r.patch('/settings', json, asyncRoute(async (req, res) => {
+    const body = req.body || {};
+    const allowed = ['defaultContext', 'inboxAgeThresholdDays', 'waitingAgeThresholdDays', 'somedayAgeThresholdDays'];
+    const updated = await sidecar.mutate((store) => {
+      for (const key of allowed) if (body[key] !== undefined) store.settings[key] = body[key];
+      return store.settings;
+    });
+    res.json(updated);
+  }));
+
+  // =========================================================================
+  // REVIEWS — weekly. Frontend reads report.{inboxCount, agingInbox,
+  // agingWaiting, agingSomeday, stuckProjects, overdueProjects}.
+  // =========================================================================
+  r.get('/reviews/weekly', asyncRoute(async (_req, res) => {
+    const now = Date.now();
+    const store = await sidecar.read();
+    const records = await pendingRecords();
+    const visible = records.filter((t) => !isDeferredFuture(t, now));
+    const s = store.settings;
+
+    const agingOf = (status, thresholdDays) =>
+      visible
+        .filter((t) => t.status === status)
+        .map((t) => withAgeDays(t, now))
+        .filter((t) => t.ageDays >= thresholdDays);
+
+    const inbox = visible.filter((t) => t.status === 'inbox');
+    const agingInbox = agingOf('inbox', s.inboxAgeThresholdDays);
+    const agingWaiting = agingOf('waiting', s.waitingAgeThresholdDays);
+    const agingSomeday = agingOf('someday', s.somedayAgeThresholdDays);
+
+    const projects = allProjectSlugs(store, records).map((slug) => buildProject(slug, store, records, now));
+    const projectView = (p) => ({ id: p.id, name: p.name, status: p.status, outcome: p.outcome });
+    const stuckProjects = projects.filter((p) => p.stuck).map(projectView);
+    const overdueProjects = projects
+      .filter((p) => {
+        if (p.status !== 'active' || !p.reviewCadenceDays) return false;
+        if (!p.lastReviewedAt) return true;
+        return new Date(p.lastReviewedAt).getTime() + p.reviewCadenceDays * 86400000 < now;
+      })
+      .map(projectView);
+
+    const nextActions = visible.filter((t) => t.status === 'next');
+    const waiting = visible.filter((t) => t.status === 'waiting');
+    const someday = visible.filter((t) => t.status === 'someday');
+
+    res.json({
+      steps: ['clear', 'current'],
+      report: {
+        inboxCount: inbox.length,
+        agingInbox,
+        agingWaiting,
+        agingSomeday,
+        stuckProjects,
+        overdueProjects,
+      },
+      current: {
+        nextActions,
+        waiting,
+        someday,
+        projects: projects.map(({ tasks: _t, ...rest }) => rest),
+      },
+    });
+  }));
+
+  // =========================================================================
+  // EVENTS
+  // =========================================================================
+  r.get('/events', asyncRoute(async (req, res) => {
+    const { task_id, project_id } = req.query;
+    const store = await sidecar.read();
+    let events = store.events;
+    if (task_id) events = events.filter((e) => e.taskId === task_id);
+    if (project_id) events = events.filter((e) => e.projectId === project_id);
+    events = [...events].sort((a, b) => (a.at < b.at ? 1 : -1));
+    res.json(events);
+  }));
+
+  app.use('/api/v1', r);
+}
