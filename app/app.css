@@ -57,9 +57,13 @@ a {
 }
 
 .main-column {
-  max-width: 920px;
-  margin: 0 auto; /* center the content column like the dashboard's centered main */
-  padding: 24px 40px 80px;
+  /* Match the dashboard's centered main exactly (1280 cap, same padding) so the
+     content geometry doesn't jump when navigating between the dashboard and the
+     views. width:100% keeps the column from shrinking to content width. */
+  width: 100%;
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 32px 56px 80px;
 }
 
 .aside-column {
