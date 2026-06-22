@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Current Tasks — GTD State</title>
+    <link rel="stylesheet" href="/assets/index.css" />
+    <link rel="stylesheet" href="/assets/current-tasks.css" />
+    <style>
+      /* Command-palette chrome only — copied from gtd-app/public/app.css so the
+         shared palette renders here without pulling in app.css's global element
+         rules (which would override this page's headings). The .theme-toggle,
+         .input and .btn styles already ship in /assets/index.css. */
+      .command-palette[hidden] { display: none; }
+      .command-palette {
+        position: fixed; inset: 0;
+        background: rgba(7, 54, 66, 0.28);
+        display: grid; place-items: center;
+        padding: var(--sp-7); z-index: 100;
+      }
+      .palette-panel {
+        width: min(680px, 100%);
+        border: 1px solid var(--rule); border-radius: var(--r-3);
+        background: var(--bg); box-shadow: var(--shadow-lg); overflow: hidden;
+      }
+      .palette-panel .toolbar {
+        display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center;
+        padding: var(--sp-3); border-bottom: 1px solid var(--rule); background: var(--bg-2);
+      }
+      .palette-panel .toolbar.grow > *:first-child { flex: 1 1 auto; }
+      .palette-list { max-height: 360px; overflow: auto; }
+      .palette-item {
+        width: 100%; text-align: left; border: none; background: transparent;
+        padding: 10px 14px; border-bottom: 1px solid var(--rule);
+        color: var(--fg); cursor: pointer; font: inherit;
+      }
+      .palette-item.active { background: color-mix(in srgb, var(--accent) 12%, var(--bg)); }
+      .palette-empty { padding: var(--sp-5); color: var(--fg-2); }
+      .hidden { display: none !important; }
+    </style>
+  </head>
+  <body>
+    {{{body}}}
+    <script>
+      // --- helpers --------------------------------------------------------
+      async function postJSON(url, body) {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: body ? JSON.stringify(body) : undefined,
+        });
+        if (!res.ok) {
+          let msg = res.statusText;
+          try { msg = (await res.json()).error || msg; } catch (_) {}
+          throw new Error(msg);
+        }
+        return res.json();
+      }
+
+      function applyTab(id) {
+        if (!id) return;
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.toggle('active', b.dataset.tab === id));
+        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.toggle('active', p.dataset.panel === id));
+      }
+
+      // Re-fetch the <main> fragment and swap it in, keeping the open tab.
+      // The server stays the source of truth for grouping, counts and sort.
+      async function refresh() {
+        const active = document.querySelector('.tab-btn.active');
+        const keep = active ? active.dataset.tab : null;
+        const html = await (await fetch('/fragment')).text();
+        const tmp = document.createElement('div');
+        tmp.innerHTML = html;
+        const fresh = tmp.querySelector('main');
+        if (fresh) {
+          document.querySelector('main').replaceWith(fresh);
+          applyTab(keep);
+        }
+      }
+
+      async function runWrite(trigger, fn) {
+        if (trigger) trigger.disabled = true;
+        try {
+          await fn();
+          await refresh();
+        } catch (err) {
+          alert('Failed: ' + err.message);
+          if (trigger) trigger.disabled = false;
+        }
+      }
+
+      // --- delegated handlers (survive fragment swaps) --------------------
+      document.addEventListener('click', (e) => {
+        const tab = e.target.closest('.tab-btn');
+        if (tab) { applyTab(tab.dataset.tab); return; }
+
+        const copy = e.target.closest('.copy-btn');
+        if (copy) {
+          navigator.clipboard.writeText(copy.dataset.uuid).then(() => {
+            const original = copy.textContent;
+            copy.textContent = 'copied';
+            copy.classList.add('copied');
+            setTimeout(() => { copy.textContent = original; copy.classList.remove('copied'); }, 1200);
+          });
+          return;
+        }
+
+        const note = e.target.closest('.annot-toggle');
+        if (note) {
+          const form = note.parentElement.querySelector('.annot-form');
+          if (form) {
+            form.hidden = !form.hidden;
+            if (!form.hidden) form.querySelector('.annot-input').focus();
+          }
+          return;
+        }
+
+        const act = e.target.closest('.act-btn[data-action]');
+        if (act) {
+          runWrite(act, () => postJSON('/tasks/' + act.dataset.uuid + '/' + act.dataset.action));
+        }
+      });
+
+      document.addEventListener('submit', (e) => {
+        const capture = e.target.closest('#capture');
+        if (capture) {
+          e.preventDefault();
+          const d = new FormData(capture);
+          const description = (d.get('description') || '').trim();
+          if (!description) return;
+          const tags = (d.get('tags') || '').split(/\s+/).filter(Boolean);
+          runWrite(capture.querySelector('button[type="submit"]'), () => postJSON('/tasks', {
+            description,
+            project: (d.get('project') || '').trim() || undefined,
+            priority: d.get('priority') || undefined,
+            due: (d.get('due') || '').trim() || undefined,
+            tags,
+          }));
+          return;
+        }
+
+        const annot = e.target.closest('.annot-form');
+        if (annot) {
+          e.preventDefault();
+          const input = annot.querySelector('.annot-input');
+          const note = input.value.trim();
+          if (!note) return;
+          runWrite(input, () => postJSON('/tasks/' + annot.dataset.uuid + '/annotate', { note }));
+        }
+      });
+    </script>
+    <!-- Fold the dashboard into the GTD app: shared theme toggle + Cmd+. palette. -->
+    <script type="module">
+      import { initPage } from '/base.js';
+      initPage();
+    </script>
+  </body>
+</html>

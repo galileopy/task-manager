@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Tickler</title>
+    <link rel="stylesheet" href="/assets/index.css" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <main class="main-column">
+        <header class="page-header">
+          <div class="stack-tight">
+            <p class="eyebrow">Task manager</p>
+            <h1>Tickler</h1>
+            <p class="subtitle">Deferred work and return dates.</p>
+          </div>
+          <div class="page-header-actions">
+            <button class="btn ghost js-open-palette" type="button">Open palette <span data-hotkey></span></button>
+          </div>
+        </header>
+
+        <section class="list js-tickler-list"></section>
+        <div class="empty-state js-empty" hidden>No tasks are deferred right now.</div>
+
+        <template id="tickler-task-template">
+          <article class="comment">
+            <header>
+              <span class="who js-title"></span>
+              <span class="meta-text js-defer-date"></span>
+            </header>
+            <div class="body stack-tight">
+              <div class="task-meta js-meta"></div>
+            </div>
+          </article>
+        </template>
+      </main>
+
+      <aside class="aside-column stack">
+        <section class="callout">Deferred items leave active views until their return date passes.</section>
+      </aside>
+    </div>
+
+    <script type="module" src="/views/tickler.js"></script>
+  </body>
+</html>

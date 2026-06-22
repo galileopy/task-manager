@@ -1,0 +1,68 @@
+    <main>
+    <header class="page-head">
+      <h1>Current Tasks</h1>
+      <p class="sub">GTD snapshot for {{dateStr}} — pulled from Taskwarrior <code style="color:var(--muted);">claude-tasks</code>. In-progress on top, then next, then Inbox / Waiting / Someday tabs.</p>
+      <p class="app-entry">
+        <a class="btn ghost" href="/today.html">Open the GTD app · Today →</a>
+        <span class="sub" style="margin-left:10px;">or press <strong data-hotkey></strong> for the command palette</span>
+      </p>
+    </header>
+
+    <form id="capture" class="capture">
+      <input class="input cap-desc" name="description" placeholder="Capture a task…" autocomplete="off" required />
+      <input class="input cap-project" name="project" placeholder="project" autocomplete="off" />
+      <select class="input cap-priority" name="priority">
+        <option value="">prio</option>
+        <option value="H">H</option>
+        <option value="M">M</option>
+        <option value="L">L</option>
+      </select>
+      <input class="input cap-due" name="due" placeholder="due (eod, friday…)" autocomplete="off" />
+      <input class="input cap-tags" name="tags" placeholder="tags (space-sep)" autocomplete="off" />
+      <button class="btn" type="submit">add</button>
+    </form>
+
+    {{#if inProgress.count}}
+    <!-- ============= IN PROGRESS ============= -->
+    <section>
+      <h2>In progress <span class="count">{{inProgress.count}}</span></h2>
+      <table class="task-table">
+        <tbody>
+          {{#each inProgress.tasks}}
+          {{> task-card}}
+          {{/each}}
+        </tbody>
+      </table>
+    </section>
+    {{/if}}
+
+    {{#if next.count}}
+    <!-- ============= NEXT ============= -->
+    <section>
+      <h2>Next <span class="count">{{next.count}}</span></h2>
+      {{#each next.groups}}
+      {{> project-group}}
+      {{/each}}
+    </section>
+    {{/if}}
+
+    <!-- ============= TABS ============= -->
+    <section>
+      <div class="tabs">
+        {{#each tabs}}
+        <button class="tab-btn{{#if isActive}} active{{/if}}" data-tab="{{id}}">{{label}} <span class="count">{{count}}</span></button>
+        {{/each}}
+      </div>
+      {{#each tabs}}
+      <div class="tab-panel{{#if isActive}} active{{/if}}" data-panel="{{id}}">
+        {{#if isEmpty}}
+        <div class="tab-empty">{{label}} is empty.</div>
+        {{else}}
+        {{#each groups}}
+        {{> project-group}}
+        {{/each}}
+        {{/if}}
+      </div>
+      {{/each}}
+    </section>
+    </main>

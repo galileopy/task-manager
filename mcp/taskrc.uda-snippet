@@ -1,0 +1,35 @@
+# UDAs required by tasks-mcp / tasks-server — installed by `npm run setup`.
+#
+# These back TaskService.modify() and the tasks-server /api/v1 layer. On a
+# machine WITHOUT the full gtd:init config, declaring them is the minimum
+# Taskwarrior needs so that
+#   task modify gtdparent:.. gtdnote:.. context:.. waitingon:..
+# does not error on an unknown attribute. The seven core MCP tools
+# (list/add/done/start/stop/annotate/projects) need none of this — only the
+# modify/PATCH path does.
+#
+# Note: gtdparent, NOT parent — `parent` is a reserved core Taskwarrior attribute.
+
+# No uda.context.values: the managed-contexts list is dynamic, validated in the
+# API layer. A fixed enum would make Taskwarrior reject new contexts.
+uda.context.type=string
+uda.context.label=Context
+
+uda.waitingon.type=string
+uda.waitingon.label=WaitingOn
+
+uda.gtdnote.type=string
+uda.gtdnote.label=Notes
+
+uda.gtdparent.type=string
+uda.gtdparent.label=ParentTask
+
+# Optional GTD attributes also accepted by TaskService.modify()
+uda.estimate.type=numeric
+uda.estimate.label=Estimate
+uda.estimate.default=30
+
+uda.energy.type=string
+uda.energy.label=Energy
+uda.energy.values=high,medium,low
+uda.energy.default=medium

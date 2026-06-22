@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Waiting on</title>
+    <link rel="stylesheet" href="/assets/index.css" />
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <main class="main-column">
+        <header class="page-header">
+          <div class="stack-tight">
+            <p class="eyebrow">Task manager</p>
+            <h1>Waiting on</h1>
+            <p class="subtitle">Everything blocked elsewhere.</p>
+          </div>
+          <div class="page-header-actions">
+            <button class="btn ghost js-open-palette" type="button">Open palette <span data-hotkey></span></button>
+          </div>
+        </header>
+
+        <section class="list js-waiting-list"></section>
+        <div class="empty-state js-empty" hidden>Nothing is waiting right now.</div>
+
+        <template id="waiting-task-template">
+          <article class="comment">
+            <header>
+              <span class="who js-title"></span>
+              <span class="meta-text js-age"></span>
+            </header>
+            <div class="body stack-tight">
+              <div class="task-meta js-meta"></div>
+              <p class="task-notes js-waiting-on"></p>
+            </div>
+          </article>
+        </template>
+      </main>
+
+      <aside class="aside-column stack">
+        <section class="callout">Waiting items show their blocker and how long they have been open.</section>
+      </aside>
+    </div>
+
+    <script type="module" src="/views/waiting.js"></script>
+  </body>
+</html>
