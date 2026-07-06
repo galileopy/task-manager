@@ -1,0 +1,102 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Overview
+
+A single Node/Express app (`server.mjs`) that serves two surfaces from the same Taskwarrior data:
+
+1. **`GET /`** — a static single-page app (`../app/dashboard.html` + `../app/views/dashboard.js`, plain ESM, no bundler) hydrated by **`GET /api/v1/dashboard`** (JSON view model). The server no longer renders HTML for the homepage.
+2. **`POST /mcp`** — an MCP server exposing the task manager as tools (Streamable HTTP). See `MCP-HANDOFF.md` for the full build record and the tool list.
+
+ESM throughout (`.mjs`, `"type": "module"`). Part of the `tasks-workspace` **pnpm workspace** under `../` (`@tasks/mcp`, `@tasks/shared`, `@tasks/app`, plus the design-stage `orchestrator/`) — see `../CLAUDE.md`. No TypeScript, no test runner, no linter configured.
+
+> **Stale templates:** `views/*.hbs` + the express-handlebars engine registration in `server.mjs` are **dormant** — no route calls `res.render`; `GET /` serves the static SPA. They describe the pre-SPA server-rendered shape and are kept only as rotting reference. Don't wire new behaviour through them.
+
+## Architecture
+
+**One service layer backs every surface.** The MCP core (`TaskService`, the tools, and the `registerMcp` wiring) lives in the sibling workspace package `@tasks/mcp` (`../mcp/`) — also installed as a stdio MCP (`claude mcp` server `tasks`). This app imports `registerMcp` from `@tasks/mcp` and `TaskService` from `@tasks/mcp/service`. `../mcp/services/TaskService.mjs` is the single wrapper around the Taskwarrior CLI (async `execFile`, read + write — `export/list/add/done/start/stop/annotate/projects`). `server.mjs` constructs exactly one `TaskService` (`const tasks = new TaskService()`) and shares it three ways: the MCP tools get the full instance (`registerMcp(app, { tasks })`), the dashboard **read** path gets a frozen **read-only view** (`const view = tasks.readOnly()` — exposes only `export/list/projects`), and the **write** routes (below) use the full instance directly. So the read path structurally cannot mutate tasks, while everything funnels through one source of truth for how the `task` binary is invoked (the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags and JSON parsing all live in `TaskService`).
+
+**Dashboard data pipeline** (`server.mjs`, async): `GET /api/v1/dashboard` → `buildViewModel(view)` → `partition(view)` runs the two pending-task exports in parallel (`Promise.all`) and splits them into `active / next / inbox / waiting / someday` by the `start.any:` filter and the tags `in`, `waiting`, `someday`, `next` — **a pending task with no tags at all falls into `inbox`** so an untagged capture is never dropped → `decorateTask()` computes due/started labels, pills, urgency, and the sort fields `project`/`urgency`/`dueISO`. The view model is **flat, not project-grouped**:
+
+```
+{ dateStr,
+  inProgress: { count, tasks: [decorated] },              // started tasks, pinned on top
+  states:  { next:[…], inbox:[…], waiting:[…], someday:[…] },  // one flat list per bucket
+  counts:  { next, inbox, waiting, someday } }             // full per-bucket totals (chip badges)
+```
+
+The client (`../app/views/dashboard.js`) renders one unified table: In-progress on top, then a single list driven by three querystring-persisted controls — a single-select **state** chip (`next|inbox|waiting|someday`), an independent composable **project** filter, and a **sort** (`due` default / `project` / `urgency`). Grouping and per-list sort are now the client's job; the server just supplies the flat lists + sort fields. (Grouping-by-project was removed; `groupByProject` is gone.)
+
+**Write API** (`server.mjs`): the SPA is interactive. Rows carry start/stop/done/someday buttons and an inline annotate form; a capture form sits at the top. They POST JSON to routes on the **full** `tasks` service — `POST /tasks` (add), `POST /tasks/:uuid/{done,start,stop}` (a small loop), `POST /tasks/:uuid/someday` (adds `someday`, strips `next`/`in`; barred for started tasks), `POST /tasks/:uuid/annotate` — each returning `{ ok, task }` (or 400/500 JSON). Mutations are POST-only (a GET could be prefetched) with JSON bodies, which forces a CORS preflight cross-origin pages can't satisfy — CSRF cover for a loopback service. `express.json()` is scoped to these routes (and separately inside `registerMcp` for `/mcp`). After any write the client refetches **`GET /api/v1/dashboard`** and re-renders, honoring the current querystring view (state/project/sort read from the URL, not from DOM). All page JS is a module (`dashboard.js`) with **delegated** handlers on `document`, so they survive each re-render.
+
+**MCP pipeline**: `registerMcp(app, { tasks })` (`../mcp/server.mjs`) mounts `POST /mcp` as **stateless** Streamable HTTP — a fresh `McpServer` + transport per request (`sessionIdGenerator: undefined`), so there's no session map and no request-id collisions. Each tool is one class (stencil pattern): constructor takes `(tasks)`, exposes a zod `inputSchema` + `execute`, and the root passes `inputSchema.shape` to `server.tool(...)` with `execute.bind(tool)`. Tasks are referenced by **uuid** (full or last-4), never integer id.
+
+## Setup on a fresh machine
+
+The seven core MCP tools run against any stock Taskwarrior. The **modify / `/api/v1` PATCH** path additionally needs six UDAs declared (`context`, `waitingon`, `gtdnote`, `gtdparent`, `estimate`, `energy`) — without them `task modify gtdparent:..` errors. On a box that has Taskwarrior but **not** the full `gtd:init` config, install just those UDAs:
+
+```bash
+npm run setup --prefix ../mcp        # idempotent; honours TASKRC / TASK_BIN
+TASKRC=$HOME/.taskrc npm run setup --prefix ../mcp
+```
+
+`../mcp/setup.mjs` mirrors `gtd:init` (check `task`, resolve the same `TASKRC`/`TASK_BIN` as `TaskService`, create a minimal `.taskrc` if missing, back up + append a marker-wrapped block from `../mcp/taskrc.uda-snippet`, verify). It no-ops if the UDAs are already present (e.g. `gtd:init` already ran). For the full GTD reports/urgency config, run `/gtd:init` instead — this setup is the minimal subset the service requires.
+
+## Commands
+
+Normally the app runs as a launchd service (see below), not by hand. For local iteration:
+
+```bash
+npm run dev      # node --watch server.mjs  (auto-reload on server.mjs changes)
+npm start        # node server.mjs
+```
+
+Run by hand it defaults to `PORT=4173`; the launchd service overrides to `1024`. Env vars: `PORT`, `TASK_BIN` (default `task`), `TASKRC` (default `.taskrc` at the tasks-repo root).
+
+MCP smoke test (the endpoint speaks JSON-RPC over HTTP, not plain GET):
+
+```bash
+curl -s http://localhost:1024/mcp \
+  -H 'Content-Type: application/json' \
+  -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
+```
+
+Expect a result naming `taskwarrior-mcp`; then `tools/list` returns the seven tools.
+
+## Auto-start: launchd service
+
+The app runs continuously as a per-user LaunchAgent on **`http://localhost:1024`** (page at `/`, MCP at `/mcp`).
+
+- **plist:** `~/Library/LaunchAgents/com.galileo.current-tasks.plist`
+- **label:** `com.galileo.current-tasks`
+- **what it runs:** `node --watch --watch-path=server.mjs --watch-path=views server.mjs`, `WorkingDirectory` = this dir.
+- **env:** `PORT=1024`, `TASK_BIN=/opt/homebrew/bin/task`, `TASKRC=<tasks-repo>/.taskrc`, plus a fixed `PATH`.
+- **lifecycle:** `RunAtLoad` + `KeepAlive` are both true — it starts at login and launchd relaunches it **if the process exits**.
+- **logs:** `launchd.out.log` and `launchd.err.log` in this directory.
+
+### Fixing it during development
+
+The watch config and `KeepAlive` interact in a way that bites:
+
+- `--watch` only watches **`server.mjs` and `views/`** — *not* `../mcp/` and *not* `node_modules/`. Editing a tool in `../mcp/` or installing a dependency will **not** reload the service.
+- Editing `server.mjs` triggers a reload. If it now imports something not yet installed, the watcher crashes into "Failed running… waiting for file changes" — and because the **node process is still alive** (just idle), `KeepAlive` does *not* relaunch it. The service looks healthy to launchd while port 1024 is dead. (Order matters: install deps *before* adding the import that uses them.)
+
+So after any change in `../mcp/`, any dependency install, or a watcher crash, restart manually:
+
+```bash
+launchctl kickstart -k gui/$(id -u)/com.galileo.current-tasks
+tail -f launchd.err.log         # watch for a clean start / catch crashes
+```
+
+Reload the plist itself after editing it (port, env, watch paths):
+
+```bash
+launchctl bootout  gui/$(id -u) ~/Library/LaunchAgents/com.galileo.current-tasks.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.galileo.current-tasks.plist
+```
+
+## Spec ↔ implementation
+
+The sibling `../html/` directory holds the design spec and prototype for this task manager (`task-ui-spec.html`, `prototype.html`). When changing task-rendering behaviour here, keep it consistent with that spec — see `../html/CLAUDE.md`.
