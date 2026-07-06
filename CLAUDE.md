@@ -1,0 +1,57 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Overview
+
+`tasks-workspace` — a **pnpm workspace** (private, ESM throughout, Node ≥ 22) implementing a
+local-first GTD task manager on top of **Taskwarrior**. One Taskwarrior data store (via
+`TASKRC` = `<tasks-repo>/.taskrc`) backs a local web app, an MCP server, and a set of
+GTD skills. No TypeScript, no bundler, no test runner configured.
+
+The app runs continuously as a launchd service on **`http://localhost:1024`** (dashboard at
+`/`, MCP at `/mcp`). See `server/CLAUDE.md` for the service, its render/data pipeline, and
+launchd lifecycle.
+
+## Packages
+
+| Dir | Package | Role |
+|-----|---------|------|
+| `server/` | `@tasks/server` | Express app. Hosts the static SPA (`GET /` → `app/dashboard.html`), the `GET /api/v1/dashboard` view model, the task **write** routes (`POST /tasks…`), the GTD REST API (`server/gtd/api.mjs`, `/api/v1/*` PATCH etc.), and mounts the MCP at `/mcp` via `registerMcp`. **Has its own `CLAUDE.md`** + `MCP-HANDOFF.md`. |
+| `app/` | `@tasks/app` | The static single-page app — plain ESM, **no build step**. Multi-page (dashboard, inbox, waiting, someday, today, project(s), ready, tickler, weekly-review, settings, capture) sharing `base.js` (router-less nav, theme, command palette, shared row actions) and `api.js`. Served by `@tasks/server`; also links the shared design tokens from `../../html/assets`. |
+| `mcp/` | `@tasks/mcp` | The Taskwarrior MCP core. `services/TaskService.mjs` is the single wrapper around the `task` CLI (async `execFile`; the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags + JSON parsing live here). `tools/` are the MCP tools; `server.mjs`/`registerMcp` mount them; `bin.mjs` is the standalone stdio MCP (`claude mcp` server `tasks`); `setup.mjs` installs the required UDAs. |
+| `shared/` | `@tasks/shared` | Cross-package constants — `vocab.js` exports `TAG`, `TW_STATUS`/`STATUS` (the GTD tag + status vocabulary). Imported by both server and app (`@tasks/shared/vocab`). |
+| `orchestrator/` | — | **Design-stage only** (`DESIGN.md`, no code yet): a queue-driven system for dispatching coding work to autonomous Claude workers in tmux panes via the `tasks` MCP. Read `DESIGN.md` before assuming anything here is implemented. |
+
+## How the pieces connect
+
+- **One Taskwarrior store, one service wrapper.** Every surface goes through `@tasks/mcp`'s
+  `TaskService` — the web app's read/write routes, the MCP tools, and the stdio MCP all
+  invoke the `task` binary the same way. `@tasks/server` constructs exactly one instance and
+  shares it: a read-only view (`tasks.readOnly()`) for the dashboard read path, the full
+  instance for write routes and `registerMcp`.
+- **The SPA is static; the server computes the model.** `GET /` serves `app/dashboard.html`;
+  the browser hydrates it from `GET /api/v1/dashboard` and re-renders after each write. The
+  dashboard is a single filterable list (state chip + project filter + sort, persisted in the
+  querystring). Details in `server/CLAUDE.md`.
+- **Vocabulary is shared, not duplicated.** GTD tags/statuses come from `@tasks/shared/vocab`;
+  don't re-declare them per package.
+
+## Commands (run from this workspace root)
+
+```bash
+pnpm dev      # @tasks/server in watch mode (node --watch server.mjs)
+pnpm start    # @tasks/server once
+pnpm mcp      # @tasks/mcp stdio server
+pnpm setup    # @tasks/mcp — install the required Taskwarrior UDAs (idempotent)
+```
+
+Normally you don't run these — the server is a launchd service (`server/CLAUDE.md`).
+
+## Where to look
+
+- Running the service, the dashboard data/write pipeline, launchd fixing → **`server/CLAUDE.md`**.
+- The MCP tool list + build record → **`server/MCP-HANDOFF.md`**.
+- The (unbuilt) agent-orchestration contract → **`orchestrator/DESIGN.md`**.
+- Design spec / prototype / shared CSS tokens for the task UI → **`../html/CLAUDE.md`**.
+- Taskwarrior workflow, `claude-tasks`, review tracking → the repo-root **`../CLAUDE.md`**.
