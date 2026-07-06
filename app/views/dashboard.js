@@ -1,15 +1,17 @@
 import { initPage } from '../base.js';
 
-// The homepage, ported off server handlebars. It fetches the same view model
-// the server used to render (GET /api/v1/dashboard — still computed by
-// buildViewModel, so grouping/sort/labels/pills are unchanged) and rebuilds the
-// DOM client-side. Markup mirrors the old views/partials/{task-card,project-group}
-// and the styling is reused verbatim from /assets/current-tasks.css.
+// The homepage. Fetches the view model (GET /api/v1/dashboard — computed by
+// buildViewModel) and renders it as: a pinned "In progress" section on top,
+// then ONE unified task list. The list is driven by three view controls whose
+// state lives in the querystring (so it survives a refresh):
+//   ?state=<next|inbox|waiting|someday>   single-select bucket (the filter chips)
+//   ?project=<name|__none__>              independent, composable project filter
+//   ?sort=<due|project|urgency>           client-side sort (default due)
+// state+project compose (e.g. Next + acme). The server no longer groups
+// by project; the client filters and sorts the flat per-state lists.
 
 initPage();
 
-const SEL_TAB_BTN = '.tab-btn';
-const SEL_TAB_PANEL = '.tab-panel';
 const SEL_ANNOT_FORM = '.annot-form';
 const SEL_ANNOT_INPUT = '.annot-input';
 const ACTIVE_CLASS = 'active';
@@ -17,7 +19,26 @@ const ACTIVE_CLASS = 'active';
 const DASHBOARD_PATH = '/api/v1/dashboard';
 const tasksPath = (uuid) => '/tasks/' + uuid;
 
+// Frontend contract with buildViewModel's `states`/`counts` keys.
+const STATES = ['next', 'inbox', 'waiting', 'someday'];
+const STATE_LABELS = { next: 'Next', inbox: 'Inbox', waiting: 'Waiting', someday: 'Someday' };
+const DEFAULT_STATE = 'next';
+
+const SORTS = ['due', 'project', 'urgency'];
+const SORT_LABELS = { due: 'Due', project: 'Project', urgency: 'Urgency' };
+const DEFAULT_SORT = 'due';
+
+// Sentinel for the "(no project)" dropdown option — URL-safe and can't collide
+// with a real project name. Maps to a task whose project is null.
+const NO_PROJECT = '__none__';
+const NO_PROJECT_LABEL = '(no project)';
+
 const root = document.querySelector('.js-dashboard');
+
+// Module-scoped cache of the last-fetched model. load() reassigns it on every
+// fetch (initial + after each write); the control handlers re-render from it
+// without refetching, so switching chip/project/sort is instant.
+let model = null;
 
 function esc(value) {
   return String(value == null ? '' : value)
@@ -27,8 +48,33 @@ function esc(value) {
     .replace(/"/g, '&quot;');
 }
 
-// task-card.hbs. metaBits + annotations are server-built HTML (escaped within),
-// so they go in raw — matching the old {{{...}}} triple-stache.
+// --- querystring view state ------------------------------------------------
+
+function oneOf(value, allowed, fallback) {
+  return allowed.includes(value) ? value : fallback;
+}
+
+function readView() {
+  const qs = new URLSearchParams(window.location.search);
+  return {
+    state: oneOf(qs.get('state'), STATES, DEFAULT_STATE),
+    project: qs.get('project') || null, // validated against the model at render
+    sort: oneOf(qs.get('sort'), SORTS, DEFAULT_SORT),
+  };
+}
+
+function writeView(patch) {
+  const next = { ...readView(), ...patch };
+  const params = new URLSearchParams();
+  if (next.state !== DEFAULT_STATE) params.set('state', next.state);
+  if (next.project) params.set('project', next.project);
+  if (next.sort !== DEFAULT_SORT) params.set('sort', next.sort);
+  const q = params.toString();
+  window.history.replaceState(null, '', window.location.pathname + (q ? '?' + q : ''));
+}
+
+// --- task row (unchanged markup) -------------------------------------------
+// metaBits + annotations are server-built HTML (escaped within), so raw.
 function taskCardRow(t) {
   const pills = t.pills.length
     ? `<span class="tags">${t.pills
@@ -40,6 +86,10 @@ function taskCardRow(t) {
   const startStop = t.isActive
     ? `<button class="act-btn" data-action="stop" data-uuid="${t.uuid}">stop</button>`
     : `<button class="act-btn" data-action="start" data-uuid="${t.uuid}">start</button>`;
+  // Someday is barred for started tasks; keep the cell so columns line up.
+  const someday = t.isActive
+    ? ''
+    : `<button class="act-btn" data-action="someday" data-uuid="${t.uuid}">someday</button>`;
   return `<tr class="${esc(t.cardClass)}" data-uuid="${t.uuid}">
     <td class="c-desc">
       <div class="desc-line"><span class="desc">${esc(t.desc)}</span>${pills}</div>
@@ -48,6 +98,7 @@ function taskCardRow(t) {
     <td class="c-meta">${meta}</td>
     <td class="c-id"><span class="uuid">${esc(t.shortUuid)}</span><button class="copy-btn" data-uuid="${t.uuid}">copy</button></td>
     <td class="c-start">${startStop}</td>
+    <td class="c-someday">${someday}</td>
     <td class="c-done"><button class="act-btn done" data-action="done" data-uuid="${t.uuid}">done</button></td>
     <td class="c-note">
       <button class="act-btn annot-toggle" type="button" data-uuid="${t.uuid}">note</button>
@@ -58,28 +109,63 @@ function taskCardRow(t) {
   </tr>`;
 }
 
-// project-group.hbs
-function projectGroup(g) {
-  return `<details class="project-group">
-    <summary class="proj-label">${esc(g.name)} <span class="pcount">(${g.count})</span></summary>
-    <table class="task-table"><tbody>${g.tasks.map(taskCardRow).join('')}</tbody></table>
-  </details>`;
+// --- filtering + sorting ----------------------------------------------------
+
+// Distinct projects across all four buckets, sorted; plus whether any task has
+// no project (so the dropdown offers the "(no project)" option only when real).
+function projectOptions() {
+  const names = new Set();
+  let hasNone = false;
+  for (const state of STATES) {
+    for (const t of model.states[state] || []) {
+      if (t.project) names.add(t.project);
+      else hasNone = true;
+    }
+  }
+  return { names: [...names].sort((a, b) => a.localeCompare(b)), hasNone };
 }
 
-function render(model) {
-  document.querySelector('.js-date').textContent = model.dateStr;
-
-  let html = '';
-  if (model.inProgress.count) {
-    html += inProgressSection(model.inProgress);
-  }
-  if (model.next.count) {
-    html += nextSection(model.next);
-  }
-  html += tabsSection(model.tabs);
-
-  root.innerHTML = html;
+// The chosen project value is valid only if it's a real present project or the
+// no-project sentinel (when some task actually has no project); otherwise treat
+// as "All" so a stale ?project= from a refresh doesn't strand an empty list.
+function effectiveProject(view, opts) {
+  if (view.project === NO_PROJECT) return opts.hasNone ? NO_PROJECT : null;
+  if (view.project && opts.names.includes(view.project)) return view.project;
+  return null;
 }
+
+const SORTERS = {
+  // due asc, nulls last; urgency desc tiebreak.
+  due: (a, b) => {
+    if (a.dueISO !== b.dueISO) {
+      if (a.dueISO == null) return 1;
+      if (b.dueISO == null) return -1;
+      return a.dueISO < b.dueISO ? -1 : 1;
+    }
+    return (b.urgency ?? 0) - (a.urgency ?? 0);
+  },
+  // project name asc, no-project last; urgency desc tiebreak.
+  project: (a, b) => {
+    const pa = a.project;
+    const pb = b.project;
+    if (pa !== pb) {
+      if (pa == null) return 1;
+      if (pb == null) return -1;
+      return pa.localeCompare(pb);
+    }
+    return (b.urgency ?? 0) - (a.urgency ?? 0);
+  },
+  urgency: (a, b) => (b.urgency ?? 0) - (a.urgency ?? 0),
+};
+
+function selectRows(view, project) {
+  let rows = (model.states[view.state] || []).slice();
+  if (project === NO_PROJECT) rows = rows.filter((t) => t.project == null);
+  else if (project) rows = rows.filter((t) => t.project === project);
+  return rows.sort(SORTERS[view.sort]);
+}
+
+// --- render -----------------------------------------------------------------
 
 function inProgressSection(inProgress) {
   return `<section>
@@ -88,39 +174,65 @@ function inProgressSection(inProgress) {
     </section>`;
 }
 
-function nextSection(next) {
+// Chip badge counts are full per-bucket totals (state totals), independent of
+// the active project filter.
+function filterBar(view) {
+  const chips = STATES.map(
+    (s) =>
+      `<button class="tab-btn${s === view.state ? ` ${ACTIVE_CLASS}` : ''}" data-state="${s}">${STATE_LABELS[s]} <span class="count">${model.counts[s] ?? 0}</span></button>`,
+  ).join('');
+  return `<div class="filter-bar tabs">${chips}</div>`;
+}
+
+function projectControl(view, opts) {
+  const optionEls = [`<option value=""${!view.project ? ' selected' : ''}>All projects</option>`];
+  for (const name of opts.names) {
+    optionEls.push(`<option value="${esc(name)}"${view.project === name ? ' selected' : ''}>${esc(name)}</option>`);
+  }
+  if (opts.hasNone) {
+    optionEls.push(`<option value="${NO_PROJECT}"${view.project === NO_PROJECT ? ' selected' : ''}>${NO_PROJECT_LABEL}</option>`);
+  }
+  return `<label class="ctl">project <select class="input js-project">${optionEls.join('')}</select></label>`;
+}
+
+function sortControl(view) {
+  const optionEls = SORTS.map(
+    (s) => `<option value="${s}"${s === view.sort ? ' selected' : ''}>${SORT_LABELS[s]}</option>`,
+  ).join('');
+  return `<label class="ctl">sort <select class="input js-sort">${optionEls}</select></label>`;
+}
+
+function listSection(view, opts) {
+  const project = effectiveProject(view, opts);
+  const rows = selectRows(view, project);
+  const body = rows.length
+    ? `<table class="task-table"><tbody>${rows.map(taskCardRow).join('')}</tbody></table>`
+    : `<div class="tab-empty">No ${esc(STATE_LABELS[view.state])} tasks${project ? ` in ${esc(project === NO_PROJECT ? NO_PROJECT_LABEL : project)}` : ''}.</div>`;
   return `<section>
-      <h2>Next <span class="count">${next.count}</span></h2>
-      ${next.groups.map(projectGroup).join('')}
+      <div class="list-controls">${filterBar(view)}<div class="list-controls-right">${projectControl(view, opts)}${sortControl(view)}</div></div>
+      ${body}
     </section>`;
 }
 
-function tabsSection(tabs) {
-  const tabBtns = tabs.map(tabButton).join('');
-  const panels = tabs.map(tabPanel).join('');
-  return `<section><div class="tabs">${tabBtns}</div>${panels}</section>`;
+function render() {
+  document.querySelector('.js-date').textContent = model.dateStr;
+  const view = readView();
+  const opts = projectOptions();
+
+  // Reconcile a stale ?project= against what's actually present, so the URL and
+  // the dropdown never disagree with the rendered list.
+  const project = effectiveProject(view, opts);
+  const urlProject = view.project || null;
+  const wanted = project || null;
+  if (urlProject !== wanted) writeView({ project: wanted });
+
+  let html = '';
+  if (model.inProgress.count) html += inProgressSection(model.inProgress);
+  html += listSection(view, opts);
+  root.innerHTML = html;
 }
 
-function tabButton(t) {
-  return `<button class="tab-btn${t.isActive ? ` ${ACTIVE_CLASS}` : ''}" data-tab="${t.id}">${esc(t.label)} <span class="count">${t.count}</span></button>`;
-}
-
-function tabPanel(t) {
-  const body = t.isEmpty
-    ? `<div class="tab-empty">${esc(t.label)} is empty.</div>`
-    : t.groups.map(projectGroup).join('');
-  return `<div class="tab-panel${t.isActive ? ` ${ACTIVE_CLASS}` : ''}" data-panel="${t.id}">${body}</div>`;
-}
-
-function applyTab(id) {
-  if (!id) return;
-  document
-    .querySelectorAll(SEL_TAB_BTN)
-    .forEach((b) => b.classList.toggle(ACTIVE_CLASS, b.dataset.tab === id));
-  document
-    .querySelectorAll(SEL_TAB_PANEL)
-    .forEach((p) => p.classList.toggle(ACTIVE_CLASS, p.dataset.panel === id));
-}
+// --- data + writes ----------------------------------------------------------
 
 async function postJSON(url, body) {
   const res = await fetch(url, {
@@ -136,13 +248,10 @@ async function postJSON(url, body) {
   return res.json();
 }
 
-// Re-fetch the model and re-render, keeping the open tab — the server stays the
-// source of truth for grouping, counts and sort (as it was with /fragment).
+// Refetch the model and re-render, honoring the current querystring view.
 async function load() {
-  const keep = document.querySelector(`${SEL_TAB_BTN}.${ACTIVE_CLASS}`)?.dataset.tab;
-  const model = await (await fetch(DASHBOARD_PATH)).json();
-  render(model);
-  applyTab(keep);
+  model = await (await fetch(DASHBOARD_PATH)).json();
+  render();
 }
 
 async function runWrite(trigger, fn) {
@@ -156,10 +265,15 @@ async function runWrite(trigger, fn) {
   }
 }
 
-// Delegated handlers — attached once, survive re-renders.
+// --- delegated handlers (attached once, survive re-renders) -----------------
+
 document.addEventListener('click', (e) => {
-  const tab = e.target.closest('.tab-btn');
-  if (tab) { applyTab(tab.dataset.tab); return; }
+  const chip = e.target.closest('.tab-btn[data-state]');
+  if (chip) {
+    writeView({ state: chip.dataset.state });
+    render();
+    return;
+  }
 
   const copy = e.target.closest('.copy-btn');
   if (copy) {
@@ -185,6 +299,20 @@ document.addEventListener('click', (e) => {
   const act = e.target.closest('.act-btn[data-action]');
   if (act) {
     runWrite(act, () => postJSON(tasksPath(act.dataset.uuid) + '/' + act.dataset.action));
+  }
+});
+
+document.addEventListener('change', (e) => {
+  const proj = e.target.closest('.js-project');
+  if (proj) {
+    writeView({ project: proj.value || null });
+    render();
+    return;
+  }
+  const sort = e.target.closest('.js-sort');
+  if (sort) {
+    writeView({ sort: sort.value });
+    render();
   }
 });
 
