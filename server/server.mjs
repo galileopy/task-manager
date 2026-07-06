@@ -1,7 +1,6 @@
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { engine } from 'express-handlebars';
 import { registerMcp } from '@tasks/mcp';
 import { TaskService } from '@tasks/mcp/service';
 import { TAG, TW_STATUS } from '@tasks/shared/vocab';
@@ -21,7 +20,8 @@ const PORT = Number(process.env.PORT || 4173);
 // Card variant marking an in-progress (started) task.
 const VARIANT_IN_PROGRESS = 'in-progress';
 
-// Dashboard tab ids (frontend contract).
+// Dashboard state ids (frontend contract): the single-select filter buckets.
+const STATE_NEXT = 'next';
 const TAB_INBOX = 'inbox';
 const TAB_WAITING = 'waiting';
 const TAB_SOMEDAY = 'someday';
@@ -141,6 +141,10 @@ function decorateTask(t, todayISO, variant = '') {
     isActive,
     pills: pills.map((p) => ({ cls: p.cls, text: p.text })),
     annotations,
+    // Sort/label fields for the single-list dashboard (client sorts by these).
+    project: t.project || null,
+    urgency: t.urgency ?? 0,
+    dueISO: parseTwDate(t.due)?.toISOString() ?? null,
   };
 }
 
@@ -166,24 +170,6 @@ function statusPills(t, due, isActive) {
   if (due?.cls === DUE_OVERDUE) extras.push({ cls: 'danger', text: 'overdue' });
   if (due?.cls === DUE_TODAY) extras.push({ cls: 'warning', text: 'today' });
   return extras;
-}
-
-function groupByProject(tasks, todayISO, variant = '') {
-  const groups = new Map();
-  for (const t of tasks) {
-    const key = t.project || '(no project)';
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(t);
-  }
-  return [...groups.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([name, list]) => ({
-      name,
-      count: list.length,
-      tasks: list
-        .sort((a, b) => (b.urgency ?? 0) - (a.urgency ?? 0))
-        .map((t) => decorateTask(t, todayISO, variant)),
-    }));
 }
 
 function sortInProgress(active, todayISO) {
@@ -214,6 +200,9 @@ async function partition(tasks) {
     else if (tags.has(TAG.WAITING)) waiting.push(t);
     else if (tags.has(TAG.SOMEDAY)) someday.push(t);
     else if (tags.has(TAG.NEXT)) next.push(t);
+    // A pending task with no tags at all is treated as inbox, so an untagged
+    // capture is never silently dropped from the dashboard.
+    else if (tags.size === 0) inbox.push(t);
   }
   return { active, next, inbox, waiting, someday };
 }
@@ -231,19 +220,11 @@ async function buildViewModel(tasks) {
   const { active, next, inbox, waiting, someday } = await partition(tasks);
   const activeSorted = sortInProgress(active, todayISO);
 
-  const activeTab = waiting.length > 0 ? TAB_WAITING : inbox.length > 0 ? TAB_INBOX : TAB_SOMEDAY;
-  const tabs = [
-    { id: TAB_INBOX, label: 'Inbox', list: inbox },
-    { id: TAB_WAITING, label: 'Waiting', list: waiting },
-    { id: TAB_SOMEDAY, label: 'Someday', list: someday },
-  ].map((t) => ({
-    id: t.id,
-    label: t.label,
-    count: t.list.length,
-    isActive: t.id === activeTab,
-    isEmpty: t.list.length === 0,
-    groups: groupByProject(t.list, todayISO),
-  }));
+  // The four filterable buckets as flat decorated lists (no project grouping —
+  // the client renders one table and sorts/filters it). Each row carries
+  // project/urgency/dueISO so the client can sort by due/project/urgency and
+  // filter by project, composably with the single-select state.
+  const decorate = (list) => list.map((t) => decorateTask(t, todayISO));
 
   return {
     dateStr,
@@ -251,30 +232,22 @@ async function buildViewModel(tasks) {
       count: activeSorted.length,
       tasks: activeSorted.map((t) => decorateTask(t, todayISO, VARIANT_IN_PROGRESS)),
     },
-    next: {
-      count: next.length,
-      groups: groupByProject(next, todayISO),
+    states: {
+      [STATE_NEXT]: decorate(next),
+      [TAB_INBOX]: decorate(inbox),
+      [TAB_WAITING]: decorate(waiting),
+      [TAB_SOMEDAY]: decorate(someday),
     },
-    tabs,
+    counts: {
+      [STATE_NEXT]: next.length,
+      [TAB_INBOX]: inbox.length,
+      [TAB_WAITING]: waiting.length,
+      [TAB_SOMEDAY]: someday.length,
+    },
   };
 }
 
 const app = express();
-app.engine(
-  'hbs',
-  engine({
-    extname: '.hbs',
-    defaultLayout: 'main',
-    layoutsDir: join(HERE, 'views', 'layouts'),
-    partialsDir: join(HERE, 'views', 'partials'),
-    helpers: {
-      join: (arr, sep) => (Array.isArray(arr) ? arr.join(sep) : ''),
-      gt: (a, b) => a > b,
-    },
-  }),
-);
-app.set('view engine', 'hbs');
-app.set('views', join(HERE, 'views'));
 
 // The dashboard's own assets win; anything not found there falls through
 // (express.static calls next() on a miss) to coder_c's bundled assets.
@@ -360,6 +333,28 @@ for (const action of ['done', 'start', 'stop']) {
     }
   });
 }
+
+// Move a task to the Someday bucket: add the `someday` tag and strip the tags
+// that keep it in the working view (`next`/`in`). partition() then files it in
+// the Someday tab, out of In progress / Next / Inbox. Started tasks are barred
+// (the UI hides the button); guard here too so a stale card can't do it.
+app.post('/tasks/:uuid/someday', async (req, res) => {
+  try {
+    const [current] = await view.export([req.params.uuid]);
+    if (current?.start) {
+      return res
+        .status(HTTP_BAD_REQUEST)
+        .json({ ok: false, error: 'stop the task before moving it to someday' });
+    }
+    const task = await tasks.modify(req.params.uuid, {
+      addTags: [TAG.SOMEDAY],
+      removeTags: [TAG.NEXT, TAG.IN],
+    });
+    res.json({ ok: true, task });
+  } catch (err) {
+    sendWriteError(res, err);
+  }
+});
 
 // coder_c GTD frontend contract, backed by TaskService + the sidecar. Mounted
 // after the explicit routes (/, /api/v1/dashboard, /tasks writes) so none are

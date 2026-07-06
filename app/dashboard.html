@@ -14,10 +14,16 @@
   <body>
     <div class="shell">
       <aside class="aside-column stack"></aside>
-      <main>
-        <header class="page-head">
-          <h1>Current Tasks</h1>
-          <p class="sub">GTD snapshot for <span class="js-date">…</span> — pulled from Taskwarrior <code style="color:var(--muted);">claude-tasks</code>. In-progress on top, then next, then Inbox / Waiting / Someday tabs.</p>
+      <main class="main-column">
+        <header class="page-header">
+          <div class="stack-tight">
+            <p class="eyebrow">Task manager</p>
+            <h1>Current Tasks</h1>
+            <p class="subtitle">GTD snapshot for <span class="js-date">…</span> — pulled from Taskwarrior <code>claude-tasks</code>. In-progress on top, then one list filtered by state (Next / Inbox / Waiting / Someday) and project, sortable.</p>
+          </div>
+          <div class="page-header-actions">
+            <button class="btn ghost js-open-palette" type="button">Open palette <span data-hotkey></span></button>
+          </div>
         </header>
 
         <form id="capture" class="capture">
