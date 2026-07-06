@@ -49,6 +49,7 @@ a {
 .shell {
   display: grid;
   grid-template-columns: 360px minmax(0, 1fr); /* sidebar on the left */
+  gap: var(--sp-7); /* column gutter: content never butts against the divider */
   min-height: 100vh;
 }
 
@@ -57,13 +58,14 @@ a {
 }
 
 .main-column {
-  /* Match the dashboard's centered main exactly (1280 cap, same padding) so the
-     content geometry doesn't jump when navigating between the dashboard and the
-     views. width:100% keeps the column from shrinking to content width. */
+  /* The single content frame, identical on every page (dashboard included):
+     1280 cap, centered, full-width track. width:100% keeps the column from
+     shrinking to content width. Page gutter is one set of tokens everywhere —
+     horizontal --sp-7, top --sp-6, bottom --sp-8. */
   width: 100%;
   max-width: 1280px;
   margin: 0 auto;
-  padding: 32px 56px 80px;
+  padding: var(--sp-6) var(--sp-7) var(--sp-8);
 }
 
 .aside-column {
@@ -72,7 +74,7 @@ a {
   top: 0;
   align-self: start;
   min-height: 100vh;
-  padding: 24px 22px;
+  padding: var(--sp-6) var(--sp-5);
   background: var(--bg-2);
   border-right: 1px solid var(--rule); /* divider sits at the content boundary */
 }
@@ -82,7 +84,7 @@ a {
   justify-content: space-between;
   gap: var(--sp-6);
   align-items: flex-start;
-  margin-bottom: var(--sp-8);
+  /* spacing to the next block is owned by `.main-column > * + *` */
 }
 
 .page-header-actions {
@@ -138,6 +140,12 @@ a {
   box-shadow: var(--shadow-md);
 }
 
+/* Inside a gap-spaced .stack (e.g. settings' "Add context" form) the parent
+   gap already separates the toolbar; its own margin would double that gap. */
+.stack > .toolbar {
+  margin-bottom: 0;
+}
+
 .toolbar.grow > *:first-child {
   flex: 1 1 auto;
 }
@@ -156,7 +164,7 @@ a {
   justify-content: space-between;
   align-items: center;
   gap: var(--sp-3);
-  padding: 8px 12px;
+  padding: var(--sp-3) var(--sp-5);
   border-bottom: 1px solid var(--rule);
   background: var(--bg-2);
   color: var(--muted);
@@ -171,7 +179,7 @@ a {
 
 .comment .body,
 .panel .body {
-  padding: 12px 16px;
+  padding: var(--sp-5);
 }
 
 .list {
@@ -187,7 +195,7 @@ a {
   background: var(--accent);
   border: none;
   color: var(--on-accent);
-  padding: 6px 12px;
+  padding: var(--sp-2) var(--sp-4);
   border-radius: var(--r-1);
   cursor: pointer;
   font-size: 13px;
@@ -204,7 +212,7 @@ a {
 
 .btn.danger {
   background: var(--warn);
-  color: var(--strong);
+  color: var(--on-accent);
 }
 
 .btn:disabled {
@@ -218,7 +226,7 @@ a {
   color: var(--on-accent);
   font-size: 10px;
   font-weight: 700;
-  padding: 2px 8px;
+  padding: 2px var(--sp-3);
   border-radius: var(--r-4);
 }
 
@@ -228,7 +236,7 @@ a {
   background: var(--code-bg);
   border: 1px solid var(--accent-2);
   color: var(--label-fg);
-  padding: 1px 8px;
+  padding: 1px var(--sp-3);
   border-radius: var(--r-4);
 }
 
@@ -255,12 +263,12 @@ a {
 
 .tag {
   display: inline-block;
-  padding: 1px 7px;
+  padding: 1px var(--sp-2);
   border-radius: var(--r-0);
   background: var(--bg-2);
   color: var(--fg-2);
   font-size: 12px;
-  margin-right: 4px;
+  margin-right: var(--sp-1);
 }
 
 .input,
@@ -271,7 +279,7 @@ select.input {
   color: var(--fg);
   border: 1px solid var(--rule);
   border-radius: var(--r-1);
-  padding: 8px 10px;
+  padding: var(--sp-3) var(--sp-4);
   font-family: inherit;
   font-size: 13px;
 }
@@ -328,7 +336,7 @@ textarea.input {
 }
 
 .row-actions .btn {
-  padding: 3px 10px;
+  padding: var(--sp-1) var(--sp-3);
   font-size: 12px;
 }
 
@@ -350,12 +358,12 @@ textarea.input {
 }
 
 .aside-nav li {
-  margin: 1px 0;
+  margin: 0;
 }
 
 .aside-nav a {
   display: block;
-  padding: 6px 10px;
+  padding: var(--sp-2) var(--sp-3);
   border-radius: var(--r-1);
   color: var(--fg);
   text-decoration: none;
@@ -376,16 +384,18 @@ textarea.input {
 
 .capture-input {
   font-size: 20px;
-  padding: 16px 18px;
+  padding: var(--sp-5);
   border-radius: var(--r-2);
 }
 
 .callout {
   border-left: 3px solid var(--accent);
   background: var(--bg-2);
-  padding: 10px 14px;
+  padding: var(--sp-4) var(--sp-5);
   border-radius: 0 var(--r-1) var(--r-1) 0;
-  margin: 14px 0;
+  /* In this app every callout lives inside a gap-spaced container (.stack /
+     .aside-column); its own flow margin would double the gap, so drop it. */
+  margin: 0;
   font-size: 14px;
 }
 
@@ -394,7 +404,7 @@ textarea.input {
 }
 
 .banner {
-  padding: 10px 14px;
+  padding: var(--sp-3) var(--sp-4);
   border-radius: var(--r-1);
   border: 1px solid var(--rule);
   background: var(--bg-2);
@@ -468,14 +478,14 @@ textarea.input {
   z-index: 9;
   display: flex;
   gap: var(--sp-1);
-  padding: 18px 0 0;
+  padding: var(--sp-5) 0 0;
   margin-bottom: var(--sp-7);
   border-bottom: 1px solid var(--rule);
   background: var(--bg);
 }
 
 .tab {
-  padding: 8px 14px;
+  padding: var(--sp-3) var(--sp-5);
   border: 1px solid transparent;
   border-bottom: 0;
   border-radius: var(--r-1) var(--r-1) 0 0;
@@ -508,7 +518,7 @@ textarea.input {
 .command-palette {
   position: fixed;
   inset: 0;
-  background: rgba(7, 54, 66, 0.28);
+  background: var(--scrim);
   display: grid;
   place-items: center;
   padding: var(--sp-7);
@@ -559,7 +569,7 @@ textarea.input {
   text-align: left;
   border: none;
   background: transparent;
-  padding: 10px 14px;
+  padding: var(--sp-3) var(--sp-5);
   border-bottom: 1px solid var(--rule);
   color: var(--fg);
   cursor: pointer;
@@ -580,7 +590,7 @@ textarea.input {
 
 table {
   width: 100%;
-  margin: 8px 0 12px;
+  margin: var(--sp-3) 0 var(--sp-4);
   border-collapse: collapse;
   font-size: 13.5px;
 }
@@ -588,7 +598,7 @@ table {
 th,
 td {
   text-align: left;
-  padding: 6px 10px;
+  padding: var(--sp-2) var(--sp-3);
   border-bottom: 1px solid var(--rule);
   vertical-align: top;
 }
@@ -597,6 +607,32 @@ th {
   color: var(--fg-2);
   font-weight: 600;
   background: var(--bg-2);
+}
+
+/* One vertical rhythm for the top-level blocks of a page. Reset any component's
+   own margins when it sits directly in the frame, then space siblings by a
+   single major-section step (--sp-8). Without this, bare <section>/<article>
+   panels (settings, project, today) butt together with no gap. Placed after the
+   component rules so it wins the specificity tie for direct frame children only
+   (components keep their own margins elsewhere — e.g. the command palette). */
+.main-column > * {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.main-column > * + * {
+  margin-top: var(--sp-8);
+}
+
+/* Action rows read primary → secondary left-to-right, with meta text pushed to
+   the far edge (e.g. capture's "Inbox waiting: N"). */
+.inline-actions > .meta-text:last-child {
+  margin-left: auto;
+}
+
+/* Long notes and pasted URLs wrap instead of forcing horizontal scroll. */
+.task-notes {
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 1120px) {
@@ -612,8 +648,11 @@ th {
     border-bottom: 1px solid var(--rule);
   }
 
+  /* Single column: drop the horizontal gutter to --sp-5, kept symmetric
+     (the old rule only shrank padding-right, leaving a 56px left edge). */
   .main-column {
     max-width: none;
-    padding-right: 24px;
+    padding-left: var(--sp-5);
+    padding-right: var(--sp-5);
   }
 }

@@ -1,8 +1,21 @@
+/* ============================================================
+   Design tokens — the only spacing/color/type vocabulary the app uses.
+   Mirrors html/assets/index.css (the shared design language); component and
+   base styles live in app.css. Light by default; Solarized dark via
+   prefers-color-scheme OR [data-theme="dark"].
+   NOTE: the dev server currently serves html/assets/index.css at
+   /assets/index.css (this file is a parity copy). Keep the two in sync.
+   ============================================================ */
+
 :root {
   --bg: #fdf6e3;
   --bg-2: #eee8d5;
   --code-bg: #eee8d5;
   --rule: #d5cfb6;
+  /* modal/palette dimming overlay. A scrim must read as "darker" in BOTH
+     themes, so it can't derive from --fg/--bg/--strong (those invert); it is
+     its own token holding a fixed dark wash per theme. */
+  --scrim: rgba(7, 54, 66, 0.32);
   --fg: #073642;
   --fg-2: #586e75;
   --muted: #93a1a1;
@@ -33,4 +46,53 @@
   --shadow-lg: 0 6px 20px rgba(7, 54, 66, 0.18);
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   --font-mono: "SF Mono", Menlo, Consolas, ui-monospace, monospace;
+}
+
+/* ---------- dark theme (auto + manual) ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #2f4c76;
+    --bg-2: #3a5a89;
+    --code-bg: #3a5a89;
+    --rule: #4f6f9f;
+    --scrim: rgba(0, 0, 0, 0.55);
+    --fg: #eee8d5;
+    --fg-2: #b7c2d6;
+    --muted: #9aabc8;
+    --strong: #ffffff;
+    --em: #8fa0bd;
+    --accent: #e16994;
+    --accent-2: #ec92b2;
+    --label-fg: #f3d9e3;
+    --on-accent: #2b1019;
+    --warn: #e98e58;
+    --success: #7fd99b;
+    --warning: #ffd479;
+    --info: #a899f0;
+    --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
+    --shadow-lg: 0 6px 20px rgba(0, 0, 0, 0.5);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #2f4c76;
+  --bg-2: #3a5a89;
+  --code-bg: #3a5a89;
+  --rule: #4f6f9f;
+  --scrim: rgba(0, 0, 0, 0.55);
+  --fg: #eee8d5;
+  --fg-2: #b7c2d6;
+  --muted: #9aabc8;
+  --strong: #ffffff;
+  --em: #8fa0bd;
+  --accent: #e16994;
+  --accent-2: #ec92b2;
+  --label-fg: #f3d9e3;
+  --on-accent: #2b1019;
+  --warn: #e98e58;
+  --success: #7fd99b;
+  --warning: #ffd479;
+  --info: #a899f0;
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 6px 20px rgba(0, 0, 0, 0.5);
 }
