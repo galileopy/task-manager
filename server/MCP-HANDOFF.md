@@ -6,6 +6,11 @@
 > names `taskwarrior-mcp`, `tools/list` returns 7, read + write tools exercised
 > against real Taskwarrior data). The sections below are kept as the build record.
 >
+> **Update (2026-07-07):** added `modify_task` (set/clear description, project,
+> priority, due, wait; add/remove tags) and `delete_task` (GTD drop → status
+> "deleted"), both backed by existing `TaskService.modify`/`delete`. `tools/list`
+> now returns **9**. Verified create→modify→clear→delete on a throwaway task.
+>
 > **Relocation (2026-06-19):** the MCP core moved out of this app into the sibling
 > `../tasks-mcp/` (`server.mjs` = `buildServer`/`registerMcp`, `bin.mjs` = stdio
 > entry, plus `services/`, `tools/`, `types/`). This dashboard now imports

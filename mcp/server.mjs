@@ -8,6 +8,8 @@ import { CompleteTaskTool } from './tools/CompleteTaskTool.mjs';
 import { StartTaskTool } from './tools/StartTaskTool.mjs';
 import { StopTaskTool } from './tools/StopTaskTool.mjs';
 import { AnnotateTaskTool } from './tools/AnnotateTaskTool.mjs';
+import { ModifyTaskTool } from './tools/ModifyTaskTool.mjs';
+import { DeleteTaskTool } from './tools/DeleteTaskTool.mjs';
 import { ListProjectsTool } from './tools/ListProjectsTool.mjs';
 
 const SERVER_NAME = 'taskwarrior-mcp';
@@ -21,6 +23,8 @@ function buildTools(tasks) {
     new StartTaskTool(tasks),
     new StopTaskTool(tasks),
     new AnnotateTaskTool(tasks),
+    new ModifyTaskTool(tasks),
+    new DeleteTaskTool(tasks),
     new ListProjectsTool(tasks),
   ];
 }
