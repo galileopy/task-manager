@@ -141,8 +141,11 @@ function decorateTask(t, todayISO, variant = '') {
     isActive,
     pills: pills.map((p) => ({ cls: p.cls, text: p.text })),
     annotations,
-    // Sort/label fields for the single-list dashboard (client sorts by these).
+    // Sort/label/filter fields for the single-list dashboard (client sorts and
+    // filters by these). `tags` is the raw tag set so the client can offer a
+    // tag filter; it excludes the tab-state tags itself.
     project: t.project || null,
+    tags: (t.tags || []).filter(Boolean),
     urgency: t.urgency ?? 0,
     dueISO: parseTwDate(t.due)?.toISOString() ?? null,
   };
@@ -247,51 +250,6 @@ async function buildViewModel(tasks) {
   };
 }
 
-const app = express();
-
-// The dashboard's own assets win; anything not found there falls through
-// (express.static calls next() on a miss) to coder_c's bundled assets.
-app.use('/assets', express.static(join(HTML_DIR, 'assets')));
-app.use('/assets', express.static(join(GTD_PUBLIC, 'assets')));
-app.use('/shared', express.static(SHARED_DIR));
-
-// One TaskService instance backs both surfaces. The MCP tools get the full
-// read/write service; the page gets a frozen read-only view of the same
-// instance, so the render path structurally cannot mutate tasks.
-const tasks = new TaskService();
-const view = tasks.readOnly();
-
-// JSON sidecar for GTD state Taskwarrior can't model (managed contexts,
-// settings thresholds, project metadata, event log). Backs the /api/v1 layer.
-const sidecar = new Sidecar(SIDECAR_PATH);
-
-// MCP endpoint at POST /mcp. express.json() is scoped to that route inside
-// registerMcp, so it doesn't touch the '/' task-page render.
-registerMcp(app, { tasks });
-
-// Homepage data: the same view model the dashboard once rendered server-side
-// (buildViewModel — grouping/sort/labels/pills unchanged). views/dashboard.js
-// fetches this and rebuilds the DOM client-side, so the homepage is now a
-// static app page (GET / below) instead of a handlebars surface.
-app.get('/api/v1/dashboard', async (_req, res) => {
-  try {
-    res.json(await buildViewModel(view));
-  } catch (err) {
-    console.error(err);
-    res.status(HTTP_SERVER_ERROR).json({ error: errMessage(err) });
-  }
-});
-
-// Homepage, folded into the app: the static dashboard page (app shell + left
-// sidebar + theme + palette), hydrated by /api/v1/dashboard above.
-app.get('/', (_req, res) => res.sendFile(join(GTD_PUBLIC, 'dashboard.html')));
-
-// --- Write API (full read/write `tasks`, not the read-only view) ---------
-// Mutations are POST-only (a GET could be prefetched) and take JSON bodies,
-// which forces a CORS preflight cross-origin clients can't satisfy — enough
-// CSRF cover for a loopback-only service. json() is scoped to these routes.
-const taskBody = express.json();
-
 const errMessage = (err) => String(err?.message || err);
 
 function sendWriteError(res, err) {
@@ -299,73 +257,150 @@ function sendWriteError(res, err) {
   res.status(HTTP_SERVER_ERROR).json({ ok: false, error: errMessage(err) });
 }
 
-app.post('/tasks', taskBody, async (req, res) => {
-  const { description, project, priority, due, tags } = req.body || {};
-  if (!description || !description.trim()) {
-    return res.status(HTTP_BAD_REQUEST).json({ ok: false, error: 'description is required' });
-  }
-  try {
-    const task = await tasks.add(description.trim(), { project, priority, due, tags });
-    res.json({ ok: true, task });
-  } catch (err) {
-    sendWriteError(res, err);
-  }
-});
+// Build the Express app around an injected TaskService + Sidecar, and return
+// it WITHOUT listening — the caller decides how to bind (the entrypoint below
+// on PORT; the service-test harness on an ephemeral port). This is what lets a
+// test boot one real instance in-process against a disposable Taskwarrior store.
+export function createApp({ tasks, sidecar }) {
+  const app = express();
 
-app.post('/tasks/:uuid/annotate', taskBody, async (req, res) => {
-  const note = (req.body?.note || '').trim();
-  if (!note) return res.status(HTTP_BAD_REQUEST).json({ ok: false, error: 'note is required' });
-  try {
-    const task = await tasks.annotate(req.params.uuid, note);
-    res.json({ ok: true, task });
-  } catch (err) {
-    sendWriteError(res, err);
-  }
-});
+  // The full `tasks` service backs the MCP + write routes; the read path gets a
+  // frozen read-only view of the same instance, so it structurally cannot
+  // mutate tasks.
+  const view = tasks.readOnly();
 
-for (const action of ['done', 'start', 'stop']) {
-  app.post(`/tasks/:uuid/${action}`, async (req, res) => {
+  // The dashboard's own assets win; anything not found there falls through
+  // (express.static calls next() on a miss) to coder_c's bundled assets.
+  app.use('/assets', express.static(join(HTML_DIR, 'assets')));
+  app.use('/assets', express.static(join(GTD_PUBLIC, 'assets')));
+  app.use('/shared', express.static(SHARED_DIR));
+
+  // MCP endpoint at POST /mcp. express.json() is scoped to that route inside
+  // registerMcp, so it doesn't touch the '/' task-page render.
+  registerMcp(app, { tasks });
+
+  // Homepage data: the same view model the dashboard once rendered server-side
+  // (buildViewModel — grouping/sort/labels/pills unchanged). views/dashboard.js
+  // fetches this and rebuilds the DOM client-side, so the homepage is now a
+  // static app page (GET / below) instead of a handlebars surface.
+  app.get('/api/v1/dashboard', async (_req, res) => {
     try {
-      const task = await tasks[action](req.params.uuid);
+      res.json(await buildViewModel(view));
+    } catch (err) {
+      console.error(err);
+      res.status(HTTP_SERVER_ERROR).json({ error: errMessage(err) });
+    }
+  });
+
+  // Homepage, folded into the app: the static dashboard page (app shell + left
+  // sidebar + theme + palette), hydrated by /api/v1/dashboard above.
+  app.get('/', (_req, res) => res.sendFile(join(GTD_PUBLIC, 'dashboard.html')));
+
+  // --- Write API (full read/write `tasks`, not the read-only view) ---------
+  // Mutations are POST-only (a GET could be prefetched) and take JSON bodies,
+  // which forces a CORS preflight cross-origin clients can't satisfy — enough
+  // CSRF cover for a loopback-only service. json() is scoped to these routes.
+  const taskBody = express.json();
+
+  app.post('/tasks', taskBody, async (req, res) => {
+    const { description, project, priority, due, tags } = req.body || {};
+    if (!description || !description.trim()) {
+      return res.status(HTTP_BAD_REQUEST).json({ ok: false, error: 'description is required' });
+    }
+    try {
+      const task = await tasks.add(description.trim(), { project, priority, due, tags });
       res.json({ ok: true, task });
     } catch (err) {
       sendWriteError(res, err);
     }
   });
+
+  app.post('/tasks/:uuid/annotate', taskBody, async (req, res) => {
+    const note = (req.body?.note || '').trim();
+    if (!note) return res.status(HTTP_BAD_REQUEST).json({ ok: false, error: 'note is required' });
+    try {
+      const task = await tasks.annotate(req.params.uuid, note);
+      res.json({ ok: true, task });
+    } catch (err) {
+      sendWriteError(res, err);
+    }
+  });
+
+  for (const action of ['done', 'start', 'stop']) {
+    app.post(`/tasks/:uuid/${action}`, async (req, res) => {
+      try {
+        const task = await tasks[action](req.params.uuid);
+        res.json({ ok: true, task });
+      } catch (err) {
+        sendWriteError(res, err);
+      }
+    });
+  }
+
+  // Move a task to the Someday bucket: add the `someday` tag and strip the tags
+  // that keep it in the working view (`next`/`in`). partition() then files it in
+  // the Someday tab, out of In progress / Next / Inbox. Started tasks are barred
+  // (the UI hides the button); guard here too so a stale card can't do it.
+  app.post('/tasks/:uuid/someday', async (req, res) => {
+    try {
+      const [current] = await view.export([req.params.uuid]);
+      if (current?.start) {
+        return res
+          .status(HTTP_BAD_REQUEST)
+          .json({ ok: false, error: 'stop the task before moving it to someday' });
+      }
+      const task = await tasks.modify(req.params.uuid, {
+        addTags: [TAG.SOMEDAY],
+        removeTags: [TAG.NEXT, TAG.IN],
+      });
+      res.json({ ok: true, task });
+    } catch (err) {
+      sendWriteError(res, err);
+    }
+  });
+
+  // Promote a task to the Next bucket: add the `next` tag and strip the tags that
+  // file it elsewhere (`in`/`waiting`/`someday`). partition() then lists it under
+  // Next. Works from Inbox, Waiting, or Someday.
+  app.post('/tasks/:uuid/next', async (req, res) => {
+    try {
+      const task = await tasks.modify(req.params.uuid, {
+        addTags: [TAG.NEXT],
+        removeTags: [TAG.IN, TAG.WAITING, TAG.SOMEDAY],
+      });
+      res.json({ ok: true, task });
+    } catch (err) {
+      sendWriteError(res, err);
+    }
+  });
+
+  // coder_c GTD frontend contract, backed by TaskService + the sidecar. Mounted
+  // after the explicit routes (/, /api/v1/dashboard, /tasks writes) so none are
+  // shadowed.
+  registerGtdApi(app, { tasks, sidecar });
+
+  // LAST: serve the static frontend (dashboard.html, inbox.html, views/*, base.js…).
+  // index:false keeps GET / on the explicit dashboard route above rather than
+  // auto-serving the dormant index.html.
+  app.use(express.static(GTD_PUBLIC, { index: false }));
+
+  return app;
 }
 
-// Move a task to the Someday bucket: add the `someday` tag and strip the tags
-// that keep it in the working view (`next`/`in`). partition() then files it in
-// the Someday tab, out of In progress / Next / Inbox. Started tasks are barred
-// (the UI hides the button); guard here too so a stale card can't do it.
-app.post('/tasks/:uuid/someday', async (req, res) => {
-  try {
-    const [current] = await view.export([req.params.uuid]);
-    if (current?.start) {
-      return res
-        .status(HTTP_BAD_REQUEST)
-        .json({ ok: false, error: 'stop the task before moving it to someday' });
-    }
-    const task = await tasks.modify(req.params.uuid, {
-      addTags: [TAG.SOMEDAY],
-      removeTags: [TAG.NEXT, TAG.IN],
-    });
-    res.json({ ok: true, task });
-  } catch (err) {
-    sendWriteError(res, err);
-  }
-});
+// Entrypoint: only when run directly (`node server.mjs`, incl. the launchd
+// service) do we build the real store-backed services and start listening.
+// Importing this module — the service-test harness — does neither, so tests can
+// construct their own store-scoped app and listen on an ephemeral port.
+const isEntrypoint =
+  process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
-// coder_c GTD frontend contract, backed by TaskService + the sidecar. Mounted
-// after the explicit routes (/, /api/v1/dashboard, /tasks writes) so none are
-// shadowed.
-registerGtdApi(app, { tasks, sidecar });
-
-// LAST: serve the static frontend (dashboard.html, inbox.html, views/*, base.js…).
-// index:false keeps GET / on the explicit dashboard route above rather than
-// auto-serving the dormant index.html.
-app.use(express.static(GTD_PUBLIC, { index: false }));
-
-app.listen(PORT, () => {
-  console.log(`current-tasks server on http://localhost:${PORT}`);
-});
+if (isEntrypoint) {
+  const tasks = new TaskService();
+  // JSON sidecar for GTD state Taskwarrior can't model (managed contexts,
+  // settings thresholds, project metadata, event log). Backs the /api/v1 layer.
+  const sidecar = new Sidecar(SIDECAR_PATH);
+  const app = createApp({ tasks, sidecar });
+  app.listen(PORT, () => {
+    console.log(`current-tasks server on http://localhost:${PORT}`);
+  });
+}

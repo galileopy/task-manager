@@ -1,0 +1,51 @@
+// createTestContext() — boots ONE real instance of the app for a spec file and
+// returns the handles a spec needs. It:
+//   1. creates a disposable Taskwarrior store (temp .taskrc + data dir),
+//   2. constructs a TaskService pointed at it + a temp Sidecar,
+//   3. builds the real Express app via createApp() and listens on an ephemeral
+//      port (so files run parallel-safe, each on its own port + store),
+//   4. connects a real MCP client over that server's /mcp transport.
+//
+// Returns { api, mcp, config, reset, close }. `reset()` truncates the store
+// between tests; `close()` tears everything down.
+
+import { TaskService } from '@tasks/mcp/service';
+import { createApp } from '../server.mjs';
+import { Sidecar } from '../gtd/sidecar.mjs';
+import { loadConfig } from './service-test.config.mjs';
+import { createTestStore } from './test-store.mjs';
+import { TestApiService } from './test-api-service.mjs';
+import { TestMcpClient } from './test-mcp-client.mjs';
+
+function listen(app) {
+  return new Promise((resolveListen) => {
+    const server = app.listen(0, () => resolveListen(server));
+  });
+}
+
+export async function createTestContext() {
+  const config = loadConfig();
+  const store = await createTestStore();
+
+  const tasks = new TaskService({ taskBin: config.taskBin, taskrc: store.taskrc });
+  const sidecar = new Sidecar(store.sidecarPath);
+
+  const app = createApp({ tasks, sidecar });
+  const server = await listen(app);
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+
+  const api = new TestApiService(baseUrl);
+  const mcp = await TestMcpClient.connect(baseUrl);
+
+  return {
+    api,
+    mcp,
+    config,
+    reset: () => store.reset(),
+    async close() {
+      await mcp.close();
+      await new Promise((res) => server.close(res));
+      await store.destroy();
+    },
+  };
+}

@@ -75,7 +75,10 @@ export class TaskService {
   async add(description, { project, tags = [], priority, due } = {}) {
     const args = ['add', description];
     if (project) args.push(`project:${project}`);
-    for (const t of tags) args.push(`+${t}`);
+    // Tags via the `tags:` attribute (comma list), NOT positional `+tag` args.
+    // A hyphenated `+gc-refine` is parsed as replacement description text here,
+    // clobbering the description and dropping the tag (same quirk as modify()).
+    if (tags.length) args.push(`tags:${tags.join(',')}`);
     if (priority) args.push(`priority:${priority}`);
     if (due) args.push(`due:${due}`);
     const out = await this.#run(args);
@@ -124,8 +127,19 @@ export class TaskService {
       if (!MODIFY_ATTRS.has(key)) continue;
       extra.push(value === null || value === '' ? `${key}:` : `${key}:${value}`);
     }
-    for (const t of addTags) extra.push(`+${t}`);
-    for (const t of removeTags) extra.push(`-${t}`);
+    // Tag edits go through the `tags:` attribute (full-set replacement), NOT
+    // `+t`/`-t` tokens. In this Taskwarrior a hyphenated `+gc-refine` token is
+    // parsed as replacement description text rather than a tag, so it silently
+    // clobbers the description and never adds the tag. Read the current tags,
+    // apply add/remove as a set, and write the whole list back — the `tags:`
+    // form handles hyphenated tags correctly. `tags:` (empty) clears them all.
+    if (addTags.length || removeTags.length) {
+      const [current] = await this.export([uuid]);
+      const remove = new Set(removeTags);
+      const tags = new Set((current?.tags || []).filter((t) => !remove.has(t)));
+      for (const t of addTags) if (!remove.has(t)) tags.add(t);
+      extra.push(`tags:${[...tags].join(',')}`);
+    }
     // `task <uuid> modify` with no mods is an error; treat an empty spec as a
     // no-op read so callers can PATCH with nothing and still get the task back.
     if (extra.length === 0) {
