@@ -19,8 +19,9 @@ const ACTIVE_CLASS = 'active';
 const DASHBOARD_PATH = '/api/v1/dashboard';
 const tasksPath = (uuid) => '/tasks/' + uuid;
 
-// Frontend contract with buildViewModel's `states`/`counts` keys.
-const STATES = ['next', 'inbox', 'waiting', 'someday'];
+// Frontend contract with buildViewModel's `states`/`counts` keys. Tab order is
+// display-only (Inbox first); DEFAULT_STATE is what loads without a ?state=.
+const STATES = ['inbox', 'next', 'waiting', 'someday'];
 const STATE_LABELS = { next: 'Next', inbox: 'Inbox', waiting: 'Waiting', someday: 'Someday' };
 const DEFAULT_STATE = 'next';
 
@@ -32,6 +33,10 @@ const DEFAULT_SORT = 'due';
 // with a real project name. Maps to a task whose project is null.
 const NO_PROJECT = '__none__';
 const NO_PROJECT_LABEL = '(no project)';
+
+// Tags that already have their own tab (the GTD state tags). The tag filter
+// lists every OTHER tag, so it never duplicates a tab.
+const TAB_TAGS = new Set(['in', 'next', 'waiting', 'someday']);
 
 const root = document.querySelector('.js-dashboard');
 
@@ -59,6 +64,7 @@ function readView() {
   return {
     state: oneOf(qs.get('state'), STATES, DEFAULT_STATE),
     project: qs.get('project') || null, // validated against the model at render
+    tag: qs.get('tag') || null, // validated against the model at render
     sort: oneOf(qs.get('sort'), SORTS, DEFAULT_SORT),
   };
 }
@@ -68,6 +74,7 @@ function writeView(patch) {
   const params = new URLSearchParams();
   if (next.state !== DEFAULT_STATE) params.set('state', next.state);
   if (next.project) params.set('project', next.project);
+  if (next.tag) params.set('tag', next.tag);
   if (next.sort !== DEFAULT_SORT) params.set('sort', next.sort);
   const q = params.toString();
   window.history.replaceState(null, '', window.location.pathname + (q ? '?' + q : ''));
@@ -75,7 +82,7 @@ function writeView(patch) {
 
 // --- task row (unchanged markup) -------------------------------------------
 // metaBits + annotations are server-built HTML (escaped within), so raw.
-function taskCardRow(t) {
+function taskCardRow(t, opts = {}) {
   const pills = t.pills.length
     ? `<span class="tags">${t.pills
         .map((p) => `<span class="pill${p.cls ? ` ${esc(p.cls)}` : ''}">${esc(p.text)}</span>`)
@@ -86,10 +93,17 @@ function taskCardRow(t) {
   const startStop = t.isActive
     ? `<button class="act-btn" data-action="stop" data-uuid="${t.uuid}">stop</button>`
     : `<button class="act-btn" data-action="start" data-uuid="${t.uuid}">start</button>`;
-  // Someday is barred for started tasks; keep the cell so columns line up.
-  const someday = t.isActive
-    ? ''
-    : `<button class="act-btn" data-action="someday" data-uuid="${t.uuid}">someday</button>`;
+  // Someday is barred for started tasks, and redundant on the Someday bucket
+  // itself (opts.hideSomeday); keep the cell either way so columns line up.
+  const someday =
+    t.isActive || opts.hideSomeday
+      ? ''
+      : `<button class="act-btn" data-action="someday" data-uuid="${t.uuid}">someday</button>`;
+  // "next" promotes a task from Inbox/Waiting/Someday into the Next bucket; only
+  // shown when the row isn't already in Next (opts.showNext, set per bucket).
+  const next = opts.showNext
+    ? `<button class="act-btn" data-action="next" data-uuid="${t.uuid}">next</button>`
+    : '';
   return `<tr class="${esc(t.cardClass)}" data-uuid="${t.uuid}">
     <td class="c-desc">
       <div class="desc-line"><span class="desc">${esc(t.desc)}</span>${pills}</div>
@@ -97,6 +111,7 @@ function taskCardRow(t) {
     </td>
     <td class="c-meta">${meta}</td>
     <td class="c-id"><span class="uuid">${esc(t.shortUuid)}</span><button class="copy-btn" data-uuid="${t.uuid}">copy</button></td>
+    <td class="c-next">${next}</td>
     <td class="c-start">${startStop}</td>
     <td class="c-someday">${someday}</td>
     <td class="c-done"><button class="act-btn done" data-action="done" data-uuid="${t.uuid}">done</button></td>
@@ -134,6 +149,23 @@ function effectiveProject(view, opts) {
   return null;
 }
 
+// Distinct tags across all buckets, minus the tab-state tags (which already
+// have a tab) — so the tag filter never lists a duplicate of a tab.
+function tagOptions() {
+  const names = new Set();
+  for (const state of STATES) {
+    for (const t of model.states[state] || []) {
+      for (const tag of t.tags || []) if (!TAB_TAGS.has(tag)) names.add(tag);
+    }
+  }
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+// A stale ?tag= that no longer matches any present tag falls back to "All".
+function effectiveTag(view, tags) {
+  return view.tag && tags.includes(view.tag) ? view.tag : null;
+}
+
 const SORTERS = {
   // due asc, nulls last; urgency desc tiebreak.
   due: (a, b) => {
@@ -158,10 +190,11 @@ const SORTERS = {
   urgency: (a, b) => (b.urgency ?? 0) - (a.urgency ?? 0),
 };
 
-function selectRows(view, project) {
+function selectRows(view, project, tag) {
   let rows = (model.states[view.state] || []).slice();
   if (project === NO_PROJECT) rows = rows.filter((t) => t.project == null);
   else if (project) rows = rows.filter((t) => t.project === project);
+  if (tag) rows = rows.filter((t) => (t.tags || []).includes(tag));
   return rows.sort(SORTERS[view.sort]);
 }
 
@@ -170,7 +203,7 @@ function selectRows(view, project) {
 function inProgressSection(inProgress) {
   return `<section>
       <h2>In progress <span class="count">${inProgress.count}</span></h2>
-      <table class="task-table"><tbody>${inProgress.tasks.map(taskCardRow).join('')}</tbody></table>
+      <table class="task-table"><tbody>${inProgress.tasks.map((t) => taskCardRow(t)).join('')}</tbody></table>
     </section>`;
 }
 
@@ -195,6 +228,14 @@ function projectControl(view, opts) {
   return `<label class="ctl">project <select class="input js-project">${optionEls.join('')}</select></label>`;
 }
 
+function tagControl(view, tags) {
+  const optionEls = [`<option value=""${!view.tag ? ' selected' : ''}>All tags</option>`];
+  for (const name of tags) {
+    optionEls.push(`<option value="${esc(name)}"${view.tag === name ? ' selected' : ''}>${esc(name)}</option>`);
+  }
+  return `<label class="ctl">tag <select class="input js-tag">${optionEls.join('')}</select></label>`;
+}
+
 function sortControl(view) {
   const optionEls = SORTS.map(
     (s) => `<option value="${s}"${s === view.sort ? ' selected' : ''}>${SORT_LABELS[s]}</option>`,
@@ -202,14 +243,22 @@ function sortControl(view) {
   return `<label class="ctl">sort <select class="input js-sort">${optionEls}</select></label>`;
 }
 
-function listSection(view, opts) {
+function listSection(view, opts, tags) {
   const project = effectiveProject(view, opts);
-  const rows = selectRows(view, project);
+  const tag = effectiveTag(view, tags);
+  const rows = selectRows(view, project, tag);
+  // Offer "next" on every bucket except Next itself; hide "someday" on Someday.
+  const showNext = view.state !== 'next';
+  const hideSomeday = view.state === 'someday';
+  const filters = [
+    project ? `in ${esc(project === NO_PROJECT ? NO_PROJECT_LABEL : project)}` : '',
+    tag ? `tagged ${esc(tag)}` : '',
+  ].filter(Boolean).join(', ');
   const body = rows.length
-    ? `<table class="task-table"><tbody>${rows.map(taskCardRow).join('')}</tbody></table>`
-    : `<div class="tab-empty">No ${esc(STATE_LABELS[view.state])} tasks${project ? ` in ${esc(project === NO_PROJECT ? NO_PROJECT_LABEL : project)}` : ''}.</div>`;
+    ? `<table class="task-table"><tbody>${rows.map((t) => taskCardRow(t, { showNext, hideSomeday })).join('')}</tbody></table>`
+    : `<div class="tab-empty">No ${esc(STATE_LABELS[view.state])} tasks${filters ? ` ${filters}` : ''}.</div>`;
   return `<section>
-      <div class="list-controls">${filterBar(view)}<div class="list-controls-right">${projectControl(view, opts)}${sortControl(view)}</div></div>
+      <div class="list-controls">${filterBar(view)}<div class="list-controls-right">${projectControl(view, opts)}${tagControl(view, tags)}${sortControl(view)}</div></div>
       ${body}
     </section>`;
 }
@@ -218,17 +267,18 @@ function render() {
   document.querySelector('.js-date').textContent = model.dateStr;
   const view = readView();
   const opts = projectOptions();
+  const tags = tagOptions();
 
-  // Reconcile a stale ?project= against what's actually present, so the URL and
-  // the dropdown never disagree with the rendered list.
+  // Reconcile a stale ?project=/?tag= against what's actually present, so the
+  // URL and the dropdowns never disagree with the rendered list.
   const project = effectiveProject(view, opts);
-  const urlProject = view.project || null;
-  const wanted = project || null;
-  if (urlProject !== wanted) writeView({ project: wanted });
+  if ((view.project || null) !== (project || null)) writeView({ project: project || null });
+  const tag = effectiveTag(view, tags);
+  if ((view.tag || null) !== (tag || null)) writeView({ tag: tag || null });
 
   let html = '';
   if (model.inProgress.count) html += inProgressSection(model.inProgress);
-  html += listSection(view, opts);
+  html += listSection(view, opts, tags);
   root.innerHTML = html;
 }
 
@@ -306,6 +356,12 @@ document.addEventListener('change', (e) => {
   const proj = e.target.closest('.js-project');
   if (proj) {
     writeView({ project: proj.value || null });
+    render();
+    return;
+  }
+  const tag = e.target.closest('.js-tag');
+  if (tag) {
+    writeView({ tag: tag.value || null });
     render();
     return;
   }
