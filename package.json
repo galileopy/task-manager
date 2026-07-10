@@ -8,6 +8,7 @@
     "dev": "pnpm --filter @tasks/server dev",
     "start": "pnpm --filter @tasks/server start",
     "mcp": "pnpm --filter @tasks/mcp start",
-    "setup": "pnpm --filter @tasks/mcp setup"
+    "setup": "pnpm --filter @tasks/mcp setup",
+    "test": "pnpm --filter @tasks/server test"
   }
 }

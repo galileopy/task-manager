@@ -1,0 +1,54 @@
+// Request primitives over the REST surface — one typed method per endpoint,
+// each fires a single request and returns { status, body }. No composition, no
+// assertions (that's the spec's job). Specs arrange and act through these.
+
+export class TestApiService {
+  #baseUrl;
+
+  constructor(baseUrl) {
+    this.#baseUrl = baseUrl;
+  }
+
+  async #json(method, path, body) {
+    const res = await fetch(this.#baseUrl + path, {
+      method,
+      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    return { status: res.status, body: text ? JSON.parse(text) : null };
+  }
+
+  // --- write routes (POST /tasks…) ---
+  addTask(body) {
+    return this.#json('POST', '/tasks', body);
+  }
+  start(uuid) {
+    return this.#json('POST', `/tasks/${uuid}/start`);
+  }
+  stop(uuid) {
+    return this.#json('POST', `/tasks/${uuid}/stop`);
+  }
+  done(uuid) {
+    return this.#json('POST', `/tasks/${uuid}/done`);
+  }
+  someday(uuid) {
+    return this.#json('POST', `/tasks/${uuid}/someday`);
+  }
+  next(uuid) {
+    return this.#json('POST', `/tasks/${uuid}/next`);
+  }
+  annotate(uuid, note) {
+    return this.#json('POST', `/tasks/${uuid}/annotate`, { note });
+  }
+
+  // --- read surface ---
+  dashboard() {
+    return this.#json('GET', '/api/v1/dashboard');
+  }
+
+  // --- /api/v1 GTD contract (the PATCH tag/attribute path) ---
+  patchTask(id, body) {
+    return this.#json('PATCH', `/api/v1/tasks/${id}`, body);
+  }
+}

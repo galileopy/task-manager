@@ -1,0 +1,59 @@
+// GET /api/v1/dashboard partition contract: pending tasks are filed into
+// inProgress / next / inbox / waiting / someday by their GTD tags and started
+// state, and the chip counts match the bucket sizes.
+
+import { describe, it, before, beforeEach, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createTestContext } from './test-context.mjs';
+
+describe('dashboard partition', () => {
+  let ctx;
+  before(async () => {
+    ctx = await createTestContext();
+  });
+  beforeEach(() => ctx.reset());
+  after(() => ctx.close());
+
+  it('files each task into the bucket its tag names', async () => {
+    const inbox = await ctx.mcp.addTask({ description: 'inbox item', tags: ['in'] });
+    const next = await ctx.mcp.addTask({ description: 'next item', tags: ['next'] });
+    const waiting = await ctx.mcp.addTask({ description: 'waiting item', tags: ['waiting'] });
+    const someday = await ctx.mcp.addTask({ description: 'someday item', tags: ['someday'] });
+
+    const dash = (await ctx.api.dashboard()).body;
+    assert.equal(dash.states.inbox.some((t) => t.uuid === inbox.uuid), true);
+    assert.equal(dash.states.next.some((t) => t.uuid === next.uuid), true);
+    assert.equal(dash.states.waiting.some((t) => t.uuid === waiting.uuid), true);
+    assert.equal(dash.states.someday.some((t) => t.uuid === someday.uuid), true);
+
+    assert.equal(dash.counts.inbox, 1);
+    assert.equal(dash.counts.next, 1);
+    assert.equal(dash.counts.waiting, 1);
+    assert.equal(dash.counts.someday, 1);
+  });
+
+  it('pins a started task under In progress, out of its tag bucket', async () => {
+    const { uuid } = await ctx.mcp.addTask({ description: 'work in progress', tags: ['next'] });
+    await ctx.mcp.startTask(uuid);
+
+    const dash = (await ctx.api.dashboard()).body;
+    assert.equal(dash.inProgress.tasks.some((t) => t.uuid === uuid), true);
+    assert.equal(dash.states.next.some((t) => t.uuid === uuid), false);
+  });
+
+  it('treats an untagged capture as inbox so it is never dropped', async () => {
+    const { uuid } = await ctx.mcp.addTask({ description: 'no tags at all' });
+
+    const dash = (await ctx.api.dashboard()).body;
+    assert.equal(dash.states.inbox.some((t) => t.uuid === uuid), true);
+  });
+
+  it('exposes each task\'s tags so the client can filter by tag', async () => {
+    const { uuid } = await ctx.mcp.addTask({ description: 'tagged task', tags: ['next', 'gc-refine'] });
+
+    const dash = (await ctx.api.dashboard()).body;
+    const row = dash.states.next.find((t) => t.uuid === uuid);
+    assert.ok(row, 'task should be in the next bucket');
+    assert.deepEqual([...row.tags].sort(), ['gc-refine', 'next']);
+  });
+});
