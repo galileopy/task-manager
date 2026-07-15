@@ -307,13 +307,11 @@
   }
 
   .stack {
-    display: grid;
-    gap: var(--sp-6);
+    @apply grid gap-6;
   }
 
   .stack-tight {
-    display: grid;
-    gap: var(--sp-4);
+    @apply grid gap-4;
   }
 
   .toolbar {
