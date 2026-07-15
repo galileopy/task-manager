@@ -360,31 +360,22 @@
 
   .input,
   select.input {
-    width: 100%;
-    box-sizing: border-box;
-    background: var(--bg);
-    color: var(--fg);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-1);
-    padding: var(--sp-3) var(--sp-4);
+    @apply w-full box-border bg-bg text-fg border border-solid border-rule rounded-[var(--r-1)] py-3 px-4 text-[13px];
     font-family: inherit;
-    font-size: 13px;
   }
 
   .input:focus,
   select.input:focus {
+    @apply border-accent;
     outline: none;
-    border-color: var(--accent);
   }
 
   .input::placeholder {
-    color: var(--em);
-    opacity: 1;
+    @apply text-em opacity-100;
   }
 
   textarea.input {
-    min-height: 96px;
-    resize: vertical;
+    @apply min-h-[96px] resize-y;
   }
 
   .actions,
