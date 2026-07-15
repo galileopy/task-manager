@@ -19,12 +19,6 @@
      read as "darker" in BOTH themes, so it can't derive from fg/bg/strong
      (those invert) — it holds its own fixed dark wash per theme. */
 
-  /* accent */
-  --accent:    #268bd2;         /* blue */
-  --accent-2:  #2aa198;         /* cyan — hover outline, soft fills */
-  --label-fg:  #586e75;
-  --on-accent: #fdf6e3;
-
   /* semantic */
   --warn:    #cb4b16;           /* orange — primary warning hue */
   --success: #859900;           /* green */
@@ -72,10 +66,10 @@
     --color-strong: #ffffff;
     --color-em: #8fa0bd;
 
-    --accent:    #e16994;   /* pink */
-    --accent-2:  #ec92b2;   /* soft pink */
-    --label-fg:  #f3d9e3;
-    --on-accent: #2b1019;   /* dark plum — text on pink fills */
+    --color-accent: #e16994;   /* pink */
+    --color-accent-2: #ec92b2;   /* soft pink */
+    --color-label-fg: #f3d9e3;
+    --color-on-accent: #2b1019;   /* dark plum — text on pink fills */
 
     --warn:    #e98e58;
     --success: #7fd99b;
@@ -100,10 +94,10 @@
   --color-strong: #ffffff;
   --color-em: #8fa0bd;
 
-  --accent:    #e16994;   /* pink */
-  --accent-2:  #ec92b2;   /* soft pink */
-  --label-fg:  #f3d9e3;
-  --on-accent: #2b1019;   /* dark plum — text on pink fills */
+  --color-accent: #e16994;   /* pink */
+  --color-accent-2: #ec92b2;   /* soft pink */
+  --color-label-fg: #f3d9e3;
+  --color-on-accent: #2b1019;   /* dark plum — text on pink fills */
 
   --warn:    #e98e58;
   --success: #7fd99b;
@@ -130,10 +124,10 @@
   --color-muted: #93a1a1;
   --color-strong: #002b36;
   --color-em: #93a1a1;
-  --color-accent: var(--accent);
-  --color-accent-2: var(--accent-2);
-  --color-label-fg: var(--label-fg);
-  --color-on-accent: var(--on-accent);
+  --color-accent: #268bd2;
+  --color-accent-2: #2aa198;
+  --color-label-fg: #586e75;
+  --color-on-accent: #fdf6e3;
   --color-rule: #d5cfb6;
   --color-scrim: rgba(7, 54, 66, 0.32);
   --color-warn: var(--warn);
@@ -185,7 +179,7 @@
     border: 1px solid var(--color-rule);
     padding: 1px 5px;
     border-radius: var(--r-0);
-    color: var(--label-fg);
+    color: var(--color-label-fg);
   }
   pre {
     background: var(--color-code-bg);
@@ -229,7 +223,7 @@
   }
 
   a {
-    color: var(--accent);
+    color: var(--color-accent);
   }
 
   table {
@@ -373,8 +367,8 @@
   }
 
   .aside-nav a:hover {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    color: var(--accent);
+    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+    color: var(--color-accent);
   }
 
   .aside-nav a.active {
@@ -386,7 +380,7 @@
     font-family: var(--font-mono);
   }
 
-  .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
+  .theme-toggle:hover { border-color: var(--color-accent); color: var(--color-accent); }
 
   .banner {
     @apply py-3 px-4 rounded-[var(--r-1)] border border-solid border-rule bg-bg-2;
@@ -426,7 +420,7 @@
   }
 
   .palette-item.active {
-    background: color-mix(in srgb, var(--accent) 12%, var(--color-bg));
+    background: color-mix(in srgb, var(--color-accent) 12%, var(--color-bg));
   }
 
   .palette-empty {
@@ -495,7 +489,7 @@
 
   .tab-btn.active {
     @apply text-accent;
-    border-bottom-color: var(--accent);
+    border-bottom-color: var(--color-accent);
   }
 
   .tab-btn .count {
@@ -546,8 +540,8 @@
   .comment .body p { margin: 0 0 8px; }
   .comment .body p:last-child { margin: 0; }
   .comment .body blockquote {
-    border-left: 3px solid var(--accent-2);
-    background: color-mix(in srgb, var(--accent-2) 8%, transparent);
+    border-left: 3px solid var(--color-accent-2);
+    background: color-mix(in srgb, var(--color-accent-2) 8%, transparent);
     margin: 12px 0 0;
     padding: 8px 12px;
     color: var(--color-fg);
