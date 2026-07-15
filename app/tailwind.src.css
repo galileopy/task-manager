@@ -607,11 +607,6 @@
     border-radius: var(--r-4);
   }
 
-  .pill.success {
-    border-color: var(--success);
-    color: var(--success);
-  }
-
   .pill.warning {
     border-color: var(--warning);
     color: var(--warning);
