@@ -445,38 +445,22 @@
 
   .modal-backdrop,
   .command-palette {
-    position: fixed;
-    inset: 0;
-    background: var(--scrim);
-    display: grid;
-    place-items: center;
-    padding: var(--sp-7);
-    z-index: 100;
+    @apply fixed inset-0 bg-scrim grid place-items-center p-7 z-[100];
   }
 
   .palette-panel {
-    width: min(680px, 100%);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-3);
-    background: var(--bg);
+    @apply w-[min(680px,100%)] border border-solid border-rule rounded-[var(--r-3)] bg-bg overflow-hidden;
     box-shadow: var(--shadow-lg);
-    overflow: hidden;
   }
 
   .palette-list {
-    max-height: 360px;
-    overflow: auto;
+    @apply max-h-[360px] overflow-auto;
   }
 
   .palette-item {
-    width: 100%;
-    text-align: left;
+    @apply w-full text-left bg-transparent py-3 px-5 text-fg cursor-pointer;
     border: none;
-    background: transparent;
-    padding: var(--sp-3) var(--sp-5);
     border-bottom: 1px solid var(--rule);
-    color: var(--fg);
-    cursor: pointer;
   }
 
   .palette-item.active {
@@ -484,8 +468,7 @@
   }
 
   .palette-empty {
-    padding: var(--sp-5);
-    color: var(--fg-2);
+    @apply p-5 text-fg-2;
   }
 
   .hidden {
