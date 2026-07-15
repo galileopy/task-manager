@@ -690,12 +690,11 @@
   }
 
   .list {
-    display: grid;
-    gap: var(--sp-4);
+    @apply grid gap-4;
   }
 
   .list.compact {
-    gap: var(--sp-3);
+    @apply gap-3;
   }
 
   .field {
