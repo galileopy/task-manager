@@ -714,16 +714,11 @@
   }
 
   .callout {
-    border-left: 3px solid var(--accent);
-    background: var(--bg-2);
-    padding: var(--sp-4) var(--sp-5);
-    border-radius: 0 var(--r-1) var(--r-1) 0;
-    margin: 0;
-    font-size: 14px;
+    @apply border-l-[3px] [border-left-style:solid] border-l-accent bg-bg-2 py-4 px-5 rounded-[0_var(--r-1)_var(--r-1)_0] m-0 text-[14px];
   }
 
   .callout.warn {
-    border-left-color: var(--warn);
+    @apply [border-left-color:var(--warn)];
   }
 
   .task-meta {
