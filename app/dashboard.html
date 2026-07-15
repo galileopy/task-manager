@@ -28,19 +28,19 @@
           </div>
         </header>
 
-        <form id="capture" class="capture">
-          <input class="input cap-desc" name="description" placeholder="Capture a task…" autocomplete="off" required />
-          <div class="capture-meta">
-            <input class="input cap-project" name="project" placeholder="project" autocomplete="off" />
-            <select class="input cap-priority" name="priority">
+        <form id="capture" class="flex flex-col gap-4 mb-6">
+          <input class="input text-[15px] p-4" name="description" placeholder="Capture a task…" autocomplete="off" required />
+          <div class="flex flex-wrap gap-3 items-center">
+            <input class="input grow shrink basis-[160px]" name="project" placeholder="project" autocomplete="off" />
+            <select class="input flex-none w-auto" name="priority">
               <option value="">prio</option>
               <option value="H">H</option>
               <option value="M">M</option>
               <option value="L">L</option>
             </select>
-            <input class="input cap-due" name="due" placeholder="due (eod, friday…)" autocomplete="off" />
-            <input class="input cap-tags" name="tags" placeholder="tags (space-sep)" autocomplete="off" />
-            <button class="btn" type="submit">add</button>
+            <input class="input grow shrink basis-[200px]" name="due" placeholder="due (eod, friday…)" autocomplete="off" />
+            <input class="input grow-[2] shrink basis-[220px]" name="tags" placeholder="tags (space-sep)" autocomplete="off" />
+            <button class="btn flex-none ml-auto" type="submit">add</button>
           </div>
         </form>
 
