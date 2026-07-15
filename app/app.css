@@ -44,12 +44,6 @@
   color: var(--strong);
 }
 
-.task-notes {
-  color: var(--fg-2);
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 .metric-grid {
   display: grid;
   gap: var(--sp-4);
