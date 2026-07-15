@@ -553,24 +553,16 @@
 /* ---- Unit 2: dashboard dynamic/shared classes (pill, tab-btn, ctl) ---- */
 @layer components {
   .pill {
-    display: inline-block;
-    font-size: 11px;
-    background: var(--code-bg);
-    border: 1px solid var(--accent-2);
-    color: var(--label-fg);
-    padding: 1px var(--sp-3);
-    border-radius: var(--r-4);
+    @apply inline-block text-[11px] bg-code-bg border border-solid border-accent-2 text-label-fg py-px px-3 rounded-[var(--r-4)];
   }
 
   .pill.warning {
-    border-color: var(--warning);
-    color: var(--warning);
+    @apply border-warning text-warning;
   }
 
   .pill.warn,
   .pill.danger {
-    border-color: var(--warn);
-    color: var(--warn);
+    @apply border-warn text-warn;
   }
 
   .tab-btn {
