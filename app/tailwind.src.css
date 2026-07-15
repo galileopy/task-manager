@@ -6,21 +6,135 @@
 @source "./base.js";
 @source "./commands.js";
 
+/* ============================================================
+   Design tokens — the app's own copy (no longer loaded from the outer
+   repo's html/assets/tokens.css). These emit into the built app.css so the
+   app is self-contained; each page links only app.css. The Workbench keeps
+   its own copy in html/assets; the two palettes are intentionally identical.
+   Galileo's Solarized: light by default; dark via prefers-color-scheme OR
+   [data-theme="dark"].
+   ============================================================ */
+:root {
+  /* surface */
+  --bg:       #fdf6e3;          /* base3 */
+  --bg-2:     #eee8d5;          /* base2 */
+  --code-bg:  #eee8d5;
+  --rule:     #d5cfb6;
+  /* modal/palette dimming overlay. A scrim must read as "darker" in BOTH
+     themes, so it can't derive from --fg/--bg/--strong (those invert); it is
+     its own token holding a fixed dark wash per theme. */
+  --scrim:    rgba(7, 54, 66, 0.32);
+
+  /* text */
+  --fg:       #073642;          /* base02 — body */
+  --fg-2:     #586e75;          /* base01 — secondary */
+  --muted:    #93a1a1;          /* base1  — tertiary, placeholders */
+  --strong:   #002b36;          /* base03 — bold, headings */
+  --em:       #93a1a1;
+
+  /* accent */
+  --accent:    #268bd2;         /* blue */
+  --accent-2:  #2aa198;         /* cyan — hover outline, soft fills */
+  --label-fg:  #586e75;
+  --on-accent: #fdf6e3;
+
+  /* semantic */
+  --warn:    #cb4b16;           /* orange — primary warning hue */
+  --success: #859900;           /* green */
+  --warning: #b58900;           /* yellow */
+  --info:    #6c71c4;           /* violet */
+
+  /* spacing */
+  --sp-1: 4px;
+  --sp-2: 6px;
+  --sp-3: 8px;
+  --sp-4: 12px;
+  --sp-5: 16px;
+  --sp-6: 20px;
+  --sp-7: 24px;
+  --sp-8: 32px;
+
+  /* radius */
+  --r-0: 3px;
+  --r-1: 4px;
+  --r-2: 6px;
+  --r-3: 8px;
+  --r-4: 10px;
+
+  /* elevation */
+  --shadow-md: 0 4px 14px rgba(7, 54, 66, 0.12);
+  --shadow-lg: 0 6px 20px rgba(7, 54, 66, 0.18);
+
+  /* type */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-mono: "SF Mono", Menlo, Consolas, ui-monospace, monospace;
+}
+
+/* ---------- dark theme (auto + manual) ---------- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg:       #2f4c76;   /* blue-tinted base */
+    --bg-2:     #3a5a89;   /* lifted surface */
+    --code-bg:  #3a5a89;
+    --rule:     #4f6f9f;
+    --scrim:    rgba(0, 0, 0, 0.55);
+
+    --fg:       #eee8d5;
+    --fg-2:     #b7c2d6;   /* lifted for contrast on the brighter base */
+    --muted:    #9aabc8;
+    --strong:   #ffffff;
+    --em:       #8fa0bd;
+
+    --accent:    #e16994;   /* pink */
+    --accent-2:  #ec92b2;   /* soft pink */
+    --label-fg:  #f3d9e3;
+    --on-accent: #2b1019;   /* dark plum — text on pink fills */
+
+    --warn:    #e98e58;
+    --success: #7fd99b;
+    --warning: #ffd479;
+    --info:    #a899f0;
+
+    --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
+    --shadow-lg: 0 6px 20px rgba(0, 0, 0, 0.5);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg:       #2f4c76;   /* blue-tinted base */
+  --bg-2:     #3a5a89;   /* lifted surface */
+  --code-bg:  #3a5a89;
+  --rule:     #4f6f9f;
+  --scrim:    rgba(0, 0, 0, 0.55);
+
+  --fg:       #eee8d5;
+  --fg-2:     #b7c2d6;   /* lifted for contrast on the brighter base */
+  --muted:    #9aabc8;
+  --strong:   #ffffff;
+  --em:       #8fa0bd;
+
+  --accent:    #e16994;   /* pink */
+  --accent-2:  #ec92b2;   /* soft pink */
+  --label-fg:  #f3d9e3;
+  --on-accent: #2b1019;   /* dark plum — text on pink fills */
+
+  --warn:    #e98e58;
+  --success: #7fd99b;
+  --warning: #ffd479;
+  --info:    #a899f0;
+
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 6px 20px rgba(0, 0, 0, 0.5);
+}
+
 /* dark: variant keys off the data-theme attribute set by base.js,
-   not prefers-color-scheme. */
+   not prefers-color-scheme. Available for future dark: utilities; the
+   theme itself works via the token overrides above, not this variant. */
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
-/* Force-generate one dark: utility so the variant is present in the built
-   output even before any page uses a dark: class. No element carries this
-   class, so it has zero visual effect — it only proves the variant resolves
-   against data-theme (not prefers-color-scheme). Remove once real dark:
-   utilities are in use. */
-@source inline("dark:bg-bg");
-
 @theme {
-  /* Map existing tokens (defined in html/assets/tokens.css) into Tailwind's
-     namespaces so utilities emit var() references to the SAME source of
-     truth. */
+  /* Map the tokens defined above into Tailwind's namespaces so utilities emit
+     var() references to the SAME source of truth. */
   --color-bg: var(--bg);
   --color-bg-2: var(--bg-2);
   --color-code-bg: var(--code-bg);
