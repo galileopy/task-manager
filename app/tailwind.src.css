@@ -583,3 +583,145 @@
     padding: var(--sp-2) var(--sp-3);
   }
 }
+
+/* ---- Unit 3: inbox — shared card/list/form primitives ---- */
+@layer components {
+  .comment,
+  .panel {
+    border: 1px solid var(--rule);
+    border-radius: var(--r-2);
+    background: var(--bg);
+    overflow: hidden;
+  }
+
+  .comment header,
+  .panel header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-3) var(--sp-5);
+    border-bottom: 1px solid var(--rule);
+    background: var(--bg-2);
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .comment header .who,
+  .panel header .who {
+    color: var(--strong);
+    font-weight: 600;
+  }
+
+  .comment .body,
+  .panel .body {
+    padding: var(--sp-5);
+  }
+
+  /* comment body typography (ported) — sits after the shared .body padding so
+     the sp-5 padding still wins, matching the original app.css cascade. */
+  .comment .body {
+    font-size: 15px;
+  }
+  .comment .body p { margin: 0 0 8px; }
+  .comment .body p:last-child { margin: 0; }
+  .comment .body blockquote {
+    border-left: 3px solid var(--accent-2);
+    background: color-mix(in srgb, var(--accent-2) 8%, transparent);
+    margin: 12px 0 0;
+    padding: 8px 12px;
+    color: var(--fg);
+  }
+  .comment .body blockquote p { margin: 0; }
+  .comment .body code { font-size: 85%; }
+  .comment header .label {
+    font-size: 11px;
+    background: var(--code-bg);
+    border: 1px solid var(--accent-2);
+    color: var(--label-fg);
+    padding: 1px 8px;
+    border-radius: var(--r-4);
+  }
+
+  .list {
+    display: grid;
+    gap: var(--sp-4);
+  }
+
+  .list.compact {
+    gap: var(--sp-3);
+  }
+
+  .field {
+    display: grid;
+    gap: var(--sp-2);
+  }
+
+  .field label {
+    color: var(--fg-2);
+    font-size: 13px;
+  }
+
+  .form-grid {
+    display: grid;
+    gap: var(--sp-4);
+  }
+
+  .form-grid.columns-2 {
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  }
+
+  .callout {
+    border-left: 3px solid var(--accent);
+    background: var(--bg-2);
+    padding: var(--sp-4) var(--sp-5);
+    border-radius: 0 var(--r-1) var(--r-1) 0;
+    margin: 0;
+    font-size: 14px;
+  }
+
+  .callout.warn {
+    border-left-color: var(--warn);
+  }
+
+  .empty-state {
+    padding: var(--sp-6);
+    border: 1px dashed var(--rule);
+    border-radius: var(--r-2);
+    color: var(--fg-2);
+    background: color-mix(in srgb, var(--bg-2) 60%, var(--bg));
+  }
+
+  .task-meta,
+  .meta-row {
+    display: flex;
+    gap: var(--sp-2);
+    flex-wrap: wrap;
+    align-items: center;
+  }
+
+  .modal-card {
+    width: min(720px, 100%);
+    max-height: 90vh;
+    overflow: auto;
+    border: 1px solid var(--rule);
+    border-radius: var(--r-3);
+    background: var(--bg);
+    box-shadow: var(--shadow-lg);
+  }
+
+  .modal-card header {
+    position: sticky;
+    top: 0;
+    background: var(--bg-2);
+    border-bottom: 1px solid var(--rule);
+    padding: var(--sp-4) var(--sp-5);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .modal-card .body {
+    padding: var(--sp-5);
+  }
+}
