@@ -734,3 +734,43 @@
     overflow-wrap: anywhere;
   }
 }
+
+/* ---- Unit 6: weekly-review tabs (stateful — .active toggled in JS) ---- */
+@layer components {
+  .tab-row {
+    position: sticky;
+    top: 0;
+    z-index: 9;
+    display: flex;
+    gap: var(--sp-1);
+    padding: var(--sp-5) 0 0;
+    margin-bottom: var(--sp-7);
+    border-bottom: 1px solid var(--rule);
+    background: var(--bg);
+  }
+
+  .tab {
+    padding: var(--sp-3) var(--sp-5);
+    border: 1px solid transparent;
+    border-bottom: 0;
+    border-radius: var(--r-1) var(--r-1) 0 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .tab:hover {
+    color: var(--fg);
+  }
+
+  .tab.active {
+    position: relative;
+    top: 1px;
+    background: var(--bg-2);
+    color: var(--strong);
+    border-color: var(--rule);
+    border-bottom-color: var(--bg-2);
+  }
+}
