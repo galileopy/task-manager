@@ -5,9 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script>/* theme-no-flash */(function(){try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark")t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
     <title>Current Tasks</title>
-    <!-- tokens.css = canonical tokens/theme; app.css = base + components +
-         shell + sidebar + palette (built by Tailwind CLI). -->
-    <link rel="stylesheet" href="/assets/tokens.css" />
+    <!-- app.css = tokens + theme + base + components + shell + sidebar +
+         palette (self-contained, built by Tailwind CLI). -->
     <link rel="stylesheet" href="/app.css" />
   </head>
   <body>
