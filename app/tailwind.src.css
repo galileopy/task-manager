@@ -306,10 +306,6 @@
     gap: var(--sp-3);
   }
 
-  .meta-text {
-    color: var(--fg-2);
-  }
-
   .stack {
     display: grid;
     gap: var(--sp-6);
@@ -420,10 +416,6 @@
   .row-actions .btn {
     padding: var(--sp-1) var(--sp-3);
     font-size: 12px;
-  }
-
-  .inline-actions > .meta-text:last-child {
-    margin-left: auto;
   }
 
   .aside-nav-title {
