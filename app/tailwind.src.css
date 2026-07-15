@@ -1,0 +1,7 @@
+@import "tailwindcss";
+
+/* Scan both static pages and the JS-template markup in views/. */
+@source "./*.html";
+@source "./views/*.js";
+@source "./base.js";
+@source "./commands.js";
