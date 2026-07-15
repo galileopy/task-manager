@@ -2,10 +2,10 @@
   "name": "@tasks/app",
   "private": true,
   "version": "0.1.0",
-  "description": "GTD frontend (static HTML/JS) served by @tasks/server at GET /. No build step.",
+  "description": "GTD frontend (static HTML/JS) served by @tasks/server at GET /. CSS is built by Tailwind CLI (`pnpm --filter @tasks/app css`); the built app.css is committed. No runtime build.",
   "scripts": {
-    "css": "tailwindcss -i tailwind.src.css -o tw.css --watch",
-    "css:build": "tailwindcss -i tailwind.src.css -o tw.css --minify"
+    "css": "tailwindcss -i tailwind.src.css -o app.css --watch",
+    "css:build": "tailwindcss -i tailwind.src.css -o app.css --minify"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.2",
