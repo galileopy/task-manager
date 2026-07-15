@@ -41,6 +41,9 @@ fixed so diffs are apples-to-apples across every step.
 
 ```js
 (SELECTORS, theme) => {
+  // Always set the theme EXPLICITLY ('light' or 'dark') — never remove the
+  // attribute: a bare removal falls into the :root:not([data-theme="light"])
+  // prefers-dark branch depending on headless color-scheme emulation.
   document.documentElement.setAttribute('data-theme', theme);
   const PROPS = [
     'display','position','margin','padding','width','maxWidth','height','minHeight',
@@ -50,25 +53,43 @@ fixed so diffs are apples-to-apples across every step.
     'boxShadow','opacity','cursor','zIndex','textTransform','overflowX','overflowY','whiteSpace'
   ];
   const out = {};
-  for (const sel of SELECTORS) {
-    const el = document.querySelector(sel);
-    if (!el) { out[sel] = 'MISSING'; continue; }
-    const s = getComputedStyle(el);
-    out[sel] = Object.fromEntries(PROPS.map(p => [p, s[p]]));
-    // include the ::placeholder / :focus pseudo where relevant by toggling below
+  for (const item of SELECTORS) {
+    // item = "selector" or ["selector", "::placeholder"] — pseudo-elements
+    // need the 2nd getComputedStyle argument; el.focus() alone never yields
+    // placeholder styles.
+    const [sel, pseudo] = Array.isArray(item) ? item : [item, null];
+    const els = [...document.querySelectorAll(sel)];   // ALL instances, not
+    if (!els.length) { out[sel] = 'MISSING'; continue; } // just the first —
+    out[(pseudo ? sel + pseudo : sel)] = els.map(el => { // a botched inline at
+      const s = getComputedStyle(el, pseudo);            // the 2nd occurrence
+      return Object.fromEntries(PROPS.map(p => [p, s[p]])); // must fail the gate
+    });
   }
   return out;
 }
 ```
 
 Notes:
-- For **stateful** selectors capture the state too: focus an `.input` and re-read
-  (`el.focus()`), toggle `.active` on a tab, hover-simulate where a `:hover`
-  rule exists (set the class the rule keys on, or assert the rule text is
-  preserved when hover can't be forced headless).
-- For **JS-injected** classes (`theme-toggle`, `command-palette`, `palette-item`,
-  `modal-backdrop`) trigger the injection first (open palette via `Cmd+.`, etc.)
-  so the element exists to measure.
+- For **stateful** selectors capture the state too: focus an `.input` and
+  re-read (`el.focus()`); for `:disabled` set `el.disabled = true` first (no
+  button is disabled at rest on any page); toggle `.active` on a tab.
+- For **`::placeholder`** pass `[".input", "::placeholder"]` pairs — see the
+  snippet comment; the bare-selector form silently skips placeholder rules.
+- For **`:hover`** rules (`.aside-nav a:hover`, `.theme-toggle:hover`,
+  `.tab:hover`, `.tab-btn:hover`): use the playwright `browser_hover` tool —
+  it works headless — then capture. Do NOT fall back to "assert the rule text
+  is preserved": the `@apply` rewrite *changes* the rule text by design, so a
+  text comparison guarantees a false failure.
+- For **JS-injected** classes (`theme-toggle`, `command-palette`,
+  `palette-panel`, `palette-list`, `palette-item`, `palette-empty`, and the
+  `banner success`/`banner warn` variants built by base.js `showBanner`)
+  trigger the injection first: open the palette via Cmd+., trigger a banner
+  (e.g. submit an invalid capture form → WARN, or set the class directly in
+  the snippet), so the element exists to measure.
+- **`modal-backdrop` is NOT JS-injected** — it is literal markup
+  (`inbox.html`, `<div class="modal-backdrop js-modal" hidden>`). Remove the
+  `hidden` attribute (open the editor modal) before capture, otherwise every
+  property reads `display:none` and the diff gate is blind.
 - If a selector is `MISSING` on a page it shouldn't be, that's a capture bug —
   fix the page choice, don't proceed on partial data.
 
@@ -82,49 +103,49 @@ where a class is global, `/` + one content page suffice).
 
 | id | atomic change | selectors to verify | pages |
 |----|---------------|--------------------|-------|
-| A0 | **Audit only** (no edit, no commit): `grep -rn` every class in `tailwind.src.css`; list any with 0 refs AND not JS-injected. Feeds A1a…. | — | — |
-| A1x | For each truly-dead class found in A0: delete its rule (one commit each) | the page that *used* to have a sibling; assert layout of neighbors unchanged | per class |
-| A2 | Inline `.eyebrow` (21 uses) as utilities at call sites; delete rule | `.eyebrow` | inbox, dashboard, settings |
-| A3 | Inline `.subtitle` (13) | `.subtitle` | dashboard, weekly-review |
-| A4 | Inline `.meta-text` (14) | `.meta-text` | inbox, project |
-| A5 | Inline `.empty-state` (5) | `.empty-state` | someday, ready |
+| A0 | **Audit only** (no edit, no commit): for every class in `tailwind.src.css`, grep the FULL name **and** each token separately, **and** the template strings in `base.js`/`commands.js` — several classes are only reachable via dynamically built strings (`` `banner ${variant}` ``, `palette-item`, `palette-empty`, `row-actions`) and a naive full-name grep false-flags them as dead. Confirmed-dead so far (0 refs anywhere): `.meta-row`, `.page-stack`, `.shell.no-aside`, `.meta`, `.pill.success`, `.pill.info`, `.pill.danger`. Feeds A1x. | — | — |
+| A1x | For each truly-dead class from A0: delete its rule (one commit each) | the page that *used* to have a sibling; assert layout of neighbors unchanged | per class |
+| A2 | Inline `.eyebrow` as utilities at ALL 21 call sites (13 pages — the *edit* set is every occurrence even though the *verify* set samples); delete rule | `.eyebrow` (all instances via querySelectorAll) | inbox, dashboard, settings |
+| A3 | Inline `.subtitle` (13 uses; shares its rule with `.meta-text` — split the shared selector, leave `.meta-text` intact until A4) | `.subtitle` | dashboard, weekly-review |
+| A4 | Inline `.meta-text` (14 uses; deletes the remainder of the shared rule) | `.meta-text` | inbox, project |
+| A5 | Inline `.empty-state` (9 refs across inbox, someday, tickler, ready, waiting + 4 views files — edit all) | `.empty-state` | someday, ready, inbox |
 
 ### Phase B — `@apply` the simple components (one family per row)
 
 | id | family (rewrite raw CSS → `@apply`) | selectors to verify | pages |
 |----|-------------------------------------|--------------------|-------|
-| B1 | `.btn` + `.ghost` `.danger` `:disabled` | `.btn`, `.btn.ghost`, `.btn.danger`, disabled `.btn` | dashboard, inbox |
-| B2 | `.input` + `:focus` `::placeholder` `textarea.input` `select.input` | `.input`, focused `.input`, `textarea.input`, `select.input` | capture, inbox |
-| B3 | `.field` + `label` | `.field`, `.field label` | capture, inbox |
+| B1 | `.btn` + `.ghost` `.danger` `:disabled` | `.btn`, `.btn.ghost` (dashboard); `.btn.danger` (inbox — NOT on dashboard); disabled `.btn` (set `el.disabled = true` first; none disabled at rest) | dashboard, inbox |
+| B2 | `.input` + `:focus` `::placeholder` `textarea.input` `select.input` | `.input`, focused `.input`, `[".input","::placeholder"]`, `textarea.input`, `select.input` | capture, inbox |
+| B3 | `.field` + `label` | `.field`, `.field label` (NOT on capture — capture uses bare `.input`) | inbox, settings |
 | B4 | `.form-grid` + `.columns-2` | `.form-grid`, `.form-grid.columns-2` | inbox |
-| B5 | `.list` + `.compact` | `.list`, `.list.compact` | inbox, today |
-| B6 | `.callout` + `.warn` | `.callout`, `.callout.warn` | dashboard |
-| B7 | `.banner` + `.success` `.warn` | `.banner`, `.banner.success`, `.banner.warn` | settings |
-| B8 | `.task-meta` / `.meta-row` | `.task-meta`, `.meta-row` | inbox, project |
+| B5 | `.list` + `.compact` | `.list` (inbox); `.list.compact` (weekly-review only — its sole home) | inbox, weekly-review |
+| B6 | `.callout` + `.warn` | `.callout`, `.callout.warn` (projects.html is the only `.warn` site; `.callout` NOT on dashboard) | projects |
+| B7 | `.banner` + `.success` `.warn` | `.banner`; variants are JS-built by base.js `showBanner` — trigger a banner (or set the class in-snippet) before capturing `.banner.success`/`.banner.warn` | settings |
+| B8 | `.task-meta` (`.meta-row` shares the rule but is DEAD → deleted in A1x; only `.task-meta` remains to rewrite) | `.task-meta` | inbox, project |
 | B9 | `.task-notes` | `.task-notes` | waiting, someday |
 | B10 | `.ctl` + `.ctl .input` | `.ctl`, `.ctl .input` | dashboard |
-| B11 | `.pill` + `.success` `.warning` `.warn` `.danger` `.info` | each `.pill.<variant>` | dashboard |
-| B12 | `.stack` / `.page-stack` / `.stack-tight` | each | most pages |
+| B11 | `.pill` + live variants only (`.warning`, `.warn`; `.success`/`.info`/`.danger` are dead → A1x) | `.pill` (dashboard), `.pill.warning` (today), `.pill.warn` (projects) | dashboard, today, projects |
+| B12 | `.stack` / `.stack-tight` (`.page-stack` is dead → A1x) | each | most pages |
 
 ### Phase C — `@apply` the composites (one per row)
 
 | id | composite | selectors to verify | pages |
 |----|-----------|--------------------|-------|
-| C1 | `.shell` / `.main-column` / `.aside-column` (+ `@media` collapse + `.no-aside`) | each, at wide AND ≤1120px width (`browser_resize`) | dashboard, capture |
+| C1 | `.shell` / `.main-column` / `.aside-column` (+ `@media` collapse; `.no-aside` is dead → A1x) | each, at wide AND ≤1120px width (`browser_resize`) | dashboard, capture |
 | C2 | `.page-header` / `.page-header-actions` | each | dashboard, project |
 | C3 | `.toolbar` (+ `.grow`, `.stack > .toolbar`) | `.toolbar` | dashboard |
-| C4 | `.comment` / `.panel` (+ `header`,`.body`,`.who`,`.label`, comment typography) | each child selector | inbox |
-| C5 | `.modal-card` (+ `header`,`.body`) | each | inbox (open editor) |
-| C6 | `.command-palette` / `.palette-panel` / `.palette-list` / `.palette-item`(+`.active`,`.empty`) / `.modal-backdrop` | each (open palette first) | any (Cmd+.) |
-| C7 | `.aside-nav` (title, `ul`,`li`,`a`,`a:hover`,`a.active`) | each | dashboard |
-| C8 | `.theme-toggle` (+ `:hover`) | `.theme-toggle` | any |
+| C4 | `.comment` (+ `header`,`.body`,`.who`,`.label`, comment typography) and `.panel` (+ children) — NOTE `.panel` is NOT on inbox; verify it on projects/today | `.comment` family on inbox; `.panel` family on projects | inbox, projects |
+| C5 | `.modal-card` (+ `header`,`.body`) — open the editor modal (remove `hidden` on the literal `.modal-backdrop` markup) before capture | each | inbox (open editor) |
+| C6 | `.command-palette` / `.palette-panel` / `.palette-list` / `.palette-item`(+`.active`) / `.palette-empty` (sibling element — there is no `.palette-item.empty`) / `.modal-backdrop` (literal markup on inbox, un-`hidden` it) | each (open palette first via Cmd+.) | any + inbox for backdrop |
+| C7 | `.aside-nav` (title, `ul`,`li`,`a`,`a:hover` via `browser_hover`,`a.active`) | each | dashboard |
+| C8 | `.theme-toggle` (+ `:hover` via `browser_hover`) | `.theme-toggle` | any |
 | C9 | `.tab-row`/`.tab`(+`.active`) and `.tab-btn`(+`.active`,`.count`) | each, with `.active` toggled | weekly-review, dashboard |
 
 ### Phase D — stretch, do last, only if A–C green
 
 | id | atomic change | verify |
 |----|---------------|--------|
-| D1 | Collapse token indirection: `@theme` holds raw values (`--color-bg:#fdf6e3`), rewrite every `var(--bg)`→`var(--color-bg)` incl. dark override blocks. Single commit. | full-page computed sweep on ALL 13 pages × both themes; empty diff required |
+| D1 | Collapse token indirection: `@theme` holds raw values (`--color-bg:#fdf6e3`), rewrite every `var(--bg)`→`var(--color-bg)` incl. the `prefers-color-scheme` + `[data-theme="dark"]` override blocks and the 4 `color-mix()` sites. All consumers live inside `tailwind.src.css` — nothing outside the write-set. **Explicit exemption from the one-class-per-commit rule:** the rename is only coherent as a single commit; the compensating control is the full sweep. | full-page computed sweep on ALL 13 pages × both themes; empty diff required |
 
 ## Ledger
 
@@ -137,4 +158,7 @@ final `tailwind.src.css` line count, anything skipped.
 
 No markup restructuring beyond class↔utility swaps; no JS/behavior changes
 (`js-*` hooks, `data-*` untouched); no new deps; no `tailwind.config.js` (stay
-CSS-first v4); Workbench `html/` + its `tokens.css` out of scope.
+CSS-first v4); Workbench `html/` + its `tokens.css` out of scope. Never emit
+Tailwind's `hidden` utility when inlining — the custom
+`.hidden { display:none !important }` coexists with it and the two differ in
+`!important`/cascade order; keep using the custom class.
