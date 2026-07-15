@@ -15,14 +15,9 @@
    [data-theme="dark"].
    ============================================================ */
 :root {
-  /* surface */
-  --bg-2:     #eee8d5;          /* base2 */
-  --code-bg:  #eee8d5;
-  --rule:     #d5cfb6;
-  /* modal/palette dimming overlay. A scrim must read as "darker" in BOTH
-     themes, so it can't derive from --fg/--bg/--strong (those invert); it is
-     its own token holding a fixed dark wash per theme. */
-  --scrim:    rgba(7, 54, 66, 0.32);
+  /* modal/palette dimming overlay lives in @theme as --color-scrim; it must
+     read as "darker" in BOTH themes, so it can't derive from fg/bg/strong
+     (those invert) — it holds its own fixed dark wash per theme. */
 
   /* text */
   --fg:       #073642;          /* base02 — body */
@@ -73,10 +68,10 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --color-bg: #2f4c76;   /* blue-tinted base */
-    --bg-2:     #3a5a89;   /* lifted surface */
-    --code-bg:  #3a5a89;
-    --rule:     #4f6f9f;
-    --scrim:    rgba(0, 0, 0, 0.55);
+    --color-bg-2: #3a5a89;   /* lifted surface */
+    --color-code-bg: #3a5a89;
+    --color-rule: #4f6f9f;
+    --color-scrim: rgba(0, 0, 0, 0.55);
 
     --fg:       #eee8d5;
     --fg-2:     #b7c2d6;   /* lifted for contrast on the brighter base */
@@ -101,10 +96,10 @@
 
 :root[data-theme="dark"] {
   --color-bg: #2f4c76;   /* blue-tinted base */
-  --bg-2:     #3a5a89;   /* lifted surface */
-  --code-bg:  #3a5a89;
-  --rule:     #4f6f9f;
-  --scrim:    rgba(0, 0, 0, 0.55);
+  --color-bg-2: #3a5a89;   /* lifted surface */
+  --color-code-bg: #3a5a89;
+  --color-rule: #4f6f9f;
+  --color-scrim: rgba(0, 0, 0, 0.55);
 
   --fg:       #eee8d5;
   --fg-2:     #b7c2d6;   /* lifted for contrast on the brighter base */
@@ -135,8 +130,8 @@
   /* Map the tokens defined above into Tailwind's namespaces so utilities emit
      var() references to the SAME source of truth. */
   --color-bg: #fdf6e3;
-  --color-bg-2: var(--bg-2);
-  --color-code-bg: var(--code-bg);
+  --color-bg-2: #eee8d5;
+  --color-code-bg: #eee8d5;
   --color-fg: var(--fg);
   --color-fg-2: var(--fg-2);
   --color-muted: var(--muted);
@@ -146,8 +141,8 @@
   --color-accent-2: var(--accent-2);
   --color-label-fg: var(--label-fg);
   --color-on-accent: var(--on-accent);
-  --color-rule: var(--rule);
-  --color-scrim: var(--scrim);
+  --color-rule: #d5cfb6;
+  --color-scrim: rgba(7, 54, 66, 0.32);
   --color-warn: var(--warn);
   --color-success: var(--success);
   --color-warning: var(--warning);
@@ -193,15 +188,15 @@
 
   code, pre { font-family: var(--font-mono); font-size: 13px; }
   code {
-    background: var(--code-bg);
-    border: 1px solid var(--rule);
+    background: var(--color-code-bg);
+    border: 1px solid var(--color-rule);
     padding: 1px 5px;
     border-radius: var(--r-0);
     color: var(--label-fg);
   }
   pre {
-    background: var(--code-bg);
-    border: 1px solid var(--rule);
+    background: var(--color-code-bg);
+    border: 1px solid var(--color-rule);
     padding: 12px 14px;
     border-radius: var(--r-1);
     overflow-x: auto;
@@ -255,14 +250,14 @@
   td {
     text-align: left;
     padding: var(--sp-2) var(--sp-3);
-    border-bottom: 1px solid var(--rule);
+    border-bottom: 1px solid var(--color-rule);
     vertical-align: top;
   }
 
   th {
     color: var(--fg-2);
     font-weight: 600;
-    background: var(--bg-2);
+    background: var(--color-bg-2);
   }
 }
 
@@ -278,7 +273,7 @@
 
   .aside-column {
     @apply order-[-1] sticky top-0 [align-self:start] min-h-screen py-6 px-5 bg-bg-2;
-    border-right: 1px solid var(--rule);
+    border-right: 1px solid var(--color-rule);
   }
 
   .page-header {
@@ -434,7 +429,7 @@
   .palette-item {
     @apply w-full text-left bg-transparent py-3 px-5 text-fg cursor-pointer;
     border: none;
-    border-bottom: 1px solid var(--rule);
+    border-bottom: 1px solid var(--color-rule);
   }
 
   .palette-item.active {
@@ -467,7 +462,7 @@
       position: static;
       min-height: auto;
       border-right: 0;
-      border-bottom: 1px solid var(--rule);
+      border-bottom: 1px solid var(--color-rule);
     }
 
     .main-column {
@@ -537,7 +532,7 @@
   .comment header,
   .panel header {
     @apply flex justify-between items-center gap-3 py-3 px-5 bg-bg-2 text-muted text-[13px];
-    border-bottom: 1px solid var(--rule);
+    border-bottom: 1px solid var(--color-rule);
   }
 
   .comment header .who,
@@ -613,7 +608,7 @@
 
   .modal-card header {
     @apply sticky top-0 bg-bg-2 py-4 px-5 flex justify-between items-center;
-    border-bottom: 1px solid var(--rule);
+    border-bottom: 1px solid var(--color-rule);
   }
 
   .modal-card .body {
@@ -632,7 +627,7 @@
 @layer components {
   .tab-row {
     @apply sticky top-0 z-[9] flex gap-1 pt-5 px-0 pb-0 mb-7 bg-bg;
-    border-bottom: 1px solid var(--rule);
+    border-bottom: 1px solid var(--color-rule);
   }
 
   .tab {
@@ -649,7 +644,7 @@
 
   .tab.active {
     @apply relative top-px bg-bg-2 text-strong;
-    border-color: var(--rule);
-    border-bottom-color: var(--bg-2);
+    border-color: var(--color-rule);
+    border-bottom-color: var(--color-bg-2);
   }
 }
