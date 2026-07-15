@@ -717,10 +717,7 @@
   }
 
   .task-meta {
-    display: flex;
-    gap: var(--sp-2);
-    flex-wrap: wrap;
-    align-items: center;
+    @apply flex gap-2 flex-wrap items-center;
   }
 
   .modal-card {
