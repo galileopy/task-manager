@@ -321,7 +321,6 @@
     color: var(--fg-2);
   }
 
-  .page-stack,
   .stack {
     display: grid;
     gap: var(--sp-6);
