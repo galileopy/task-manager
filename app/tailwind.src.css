@@ -395,18 +395,8 @@
   }
 
   .theme-toggle {
-    position: fixed;
-    top: 20px;
-    right: 20px;
-    background: var(--bg-2);
-    color: var(--fg);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-4);
-    padding: 6px 12px;
+    @apply fixed top-[20px] right-[20px] bg-bg-2 text-fg border border-solid border-rule rounded-[var(--r-4)] py-[6px] px-[12px] text-[13px] cursor-pointer z-10;
     font-family: var(--font-mono);
-    font-size: 13px;
-    cursor: pointer;
-    z-index: 10;
   }
 
   .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
