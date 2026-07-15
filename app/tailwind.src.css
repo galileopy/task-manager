@@ -16,7 +16,6 @@
    ============================================================ */
 :root {
   /* surface */
-  --bg:       #fdf6e3;          /* base3 */
   --bg-2:     #eee8d5;          /* base2 */
   --code-bg:  #eee8d5;
   --rule:     #d5cfb6;
@@ -73,7 +72,7 @@
 /* ---------- dark theme (auto + manual) ---------- */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg:       #2f4c76;   /* blue-tinted base */
+    --color-bg: #2f4c76;   /* blue-tinted base */
     --bg-2:     #3a5a89;   /* lifted surface */
     --code-bg:  #3a5a89;
     --rule:     #4f6f9f;
@@ -101,7 +100,7 @@
 }
 
 :root[data-theme="dark"] {
-  --bg:       #2f4c76;   /* blue-tinted base */
+  --color-bg: #2f4c76;   /* blue-tinted base */
   --bg-2:     #3a5a89;   /* lifted surface */
   --code-bg:  #3a5a89;
   --rule:     #4f6f9f;
@@ -135,7 +134,7 @@
 @theme {
   /* Map the tokens defined above into Tailwind's namespaces so utilities emit
      var() references to the SAME source of truth. */
-  --color-bg: var(--bg);
+  --color-bg: #fdf6e3;
   --color-bg-2: var(--bg-2);
   --color-code-bg: var(--code-bg);
   --color-fg: var(--fg);
@@ -181,7 +180,7 @@
   html, body {
     margin: 0;
     padding: 0;
-    background: var(--bg);
+    background: var(--color-bg);
     color: var(--fg);
     font-family: var(--font-sans);
     font-size: 15px;
@@ -439,7 +438,7 @@
   }
 
   .palette-item.active {
-    background: color-mix(in srgb, var(--accent) 12%, var(--bg));
+    background: color-mix(in srgb, var(--accent) 12%, var(--color-bg));
   }
 
   .palette-empty {
