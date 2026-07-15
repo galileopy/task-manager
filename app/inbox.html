@@ -40,9 +40,16 @@
               <div class="task-meta js-meta"></div>
               <div class="actions">
                 <button class="btn js-clarify" type="button">Clarify</button>
+                <button class="btn ghost js-tick" type="button">Tick</button>
+                <button class="btn ghost js-done" type="button">Done</button>
                 <button class="btn ghost js-defer" type="button">Defer</button>
                 <button class="btn danger js-delete" type="button">Delete</button>
               </div>
+              <form class="toolbar js-tick-form" hidden>
+                <input class="input js-tick-date" type="date" required />
+                <button class="btn" type="submit">Set reminder</button>
+                <button class="btn ghost js-tick-cancel" type="button">Cancel</button>
+              </form>
             </div>
           </article>
         </template>
@@ -115,9 +122,15 @@
               <label for="notes">Notes</label>
               <textarea class="input" id="notes" name="notes"></textarea>
             </div>
+            <div class="field">
+              <label for="tickDate">Tickler date (optional — resurfaces on this day)</label>
+              <input class="input js-tick-date" id="tickDate" name="tickDate" type="date" />
+            </div>
             <div class="actions">
               <button class="btn" type="submit">Save clarification</button>
               <button class="btn ghost js-do-now hidden" type="button">Do it now</button>
+              <button class="btn ghost js-tick" type="button">Tickle</button>
+              <button class="btn ghost js-done" type="button">Done</button>
               <button class="btn ghost js-skip" type="button">Skip</button>
             </div>
           </form>
