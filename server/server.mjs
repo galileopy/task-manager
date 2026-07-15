@@ -39,6 +39,9 @@ const FILTER_PENDING = `status:${TW_STATUS.PENDING}`;
 const HTTP_BAD_REQUEST = 400;
 const HTTP_SERVER_ERROR = 500;
 
+// A tickler date is a bare calendar day (YYYY-MM-DD) from the UI date picker.
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 function parseTwDate(s) {
   if (!s) return null;
   const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(s);
@@ -203,6 +206,10 @@ async function partition(tasks) {
     else if (tags.has(TAG.WAITING)) waiting.push(t);
     else if (tags.has(TAG.SOMEDAY)) someday.push(t);
     else if (tags.has(TAG.NEXT)) next.push(t);
+    // A tickler whose `wait` has elapsed is `pending` again and carries only
+    // `tick` — resurface it in the inbox so it gets re-clarified (until then a
+    // future `wait` keeps it out of the pending set entirely).
+    else if (tags.has(TAG.TICK)) inbox.push(t);
     // A pending task with no tags at all is treated as inbox, so an untagged
     // capture is never silently dropped from the dashboard.
     else if (tags.size === 0) inbox.push(t);
@@ -352,6 +359,37 @@ export function createApp({ tasks, sidecar }) {
       const task = await tasks.modify(req.params.uuid, {
         addTags: [TAG.SOMEDAY],
         removeTags: [TAG.NEXT, TAG.IN],
+      });
+      res.json({ ok: true, task });
+    } catch (err) {
+      sendWriteError(res, err);
+    }
+  });
+
+  // Move a task to the Tickler: add the `tick` tag, set wait+due to the picked
+  // date, and strip the working-view tags. A future `wait` flips the task out
+  // of the pending set (TW 3.x), so it drops off every dashboard list until the
+  // date arrives — distinct from Someday, which is dateless. A date is required.
+  // Barred for started tasks (stop first), same as Someday.
+  app.post('/tasks/:uuid/tick', taskBody, async (req, res) => {
+    const date = (req.body?.date || '').trim();
+    if (!ISO_DATE.test(date)) {
+      return res
+        .status(HTTP_BAD_REQUEST)
+        .json({ ok: false, error: 'a date (YYYY-MM-DD) is required for a tickler' });
+    }
+    try {
+      const [current] = await view.export([req.params.uuid]);
+      if (current?.start) {
+        return res
+          .status(HTTP_BAD_REQUEST)
+          .json({ ok: false, error: 'stop the task before moving it to the tickler' });
+      }
+      const task = await tasks.modify(req.params.uuid, {
+        wait: date,
+        due: date,
+        addTags: [TAG.TICK],
+        removeTags: [TAG.NEXT, TAG.IN, TAG.WAITING, TAG.SOMEDAY],
       });
       res.json({ ok: true, task });
     } catch (err) {

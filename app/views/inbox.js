@@ -34,6 +34,9 @@ const timeEstimateInput = document.querySelector('.js-time-estimate');
 const doNowButton = document.querySelector('.js-do-now');
 const skipButton = document.querySelector('.js-skip');
 const closeButton = document.querySelector('.js-close-modal');
+const tickDateInput = document.querySelector('.js-tick-date');
+const tickButton = document.querySelector('.js-tick');
+const doneButton = document.querySelector('.js-done');
 
 let inboxItems = [];
 let projects = [];
@@ -140,6 +143,36 @@ function renderInbox() {
     });
 
     node.querySelector('.js-clarify').addEventListener('click', () => openClarifyModal(task));
+
+    // Tick: reveal an inline date picker; on submit set +tick + wait/due to the
+    // picked day so the item resurfaces then and drops off the list until.
+    const tickForm = node.querySelector('.js-tick-form');
+    const tickDate = node.querySelector('.js-tick-date');
+    node.querySelector('.js-tick').addEventListener('click', () => {
+      tickForm.hidden = !tickForm.hidden;
+      if (!tickForm.hidden) tickDate.focus();
+    });
+    node.querySelector('.js-tick-cancel').addEventListener('click', () => {
+      tickForm.hidden = true;
+    });
+    tickForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!tickDate.value) return;
+      try {
+        await api.post(`${apiTaskPath(task.id)}/tick`, { date: tickDate.value });
+        await load();
+        showBanner(banner, 'Tickler set.', BANNER.SUCCESS);
+      } catch (error) {
+        showBanner(banner, error.message, BANNER.WARN);
+      }
+    });
+
+    node.querySelector('.js-done').addEventListener('click', async () => {
+      await api.post(`${apiTaskPath(task.id)}/complete`, {});
+      await load();
+      showBanner(banner, 'Task completed.', BANNER.SUCCESS);
+    });
+
     node.querySelector('.js-defer').addEventListener('click', async () => {
       const nextDate = window.prompt('Defer until (ISO-8601)', task.deferUntil ?? '');
       if (nextDate === null) {
@@ -230,6 +263,41 @@ doNowButton.addEventListener('click', async () => {
       apiTaskPath(activeTask.id),
       clarifyPayload({ status: STATUS.NEXT, defaultTimeEstimateMinutes: DO_NOW_MAX_MINUTES }),
     );
+    await api.post(`${apiTaskPath(activeTask.id)}/complete`, {});
+    toggleModal(false);
+    await load();
+    showBanner(banner, 'Task completed.', BANNER.SUCCESS);
+  } catch (error) {
+    showBanner(modalBanner, error.message, BANNER.WARN);
+  }
+});
+
+// Tickle: park the item in the tickler on the picked date (a date is required
+// here). Sets +tick + wait/due server-side, so it drops off every list until.
+tickButton.addEventListener('click', async () => {
+  if (!activeTask) {
+    return;
+  }
+  if (!tickDateInput.value) {
+    showBanner(modalBanner, 'Pick a tickler date first.', BANNER.WARN);
+    return;
+  }
+  try {
+    await api.post(`${apiTaskPath(activeTask.id)}/tick`, { date: tickDateInput.value });
+    toggleModal(false);
+    await load();
+    showBanner(banner, 'Tickler set.', BANNER.SUCCESS);
+  } catch (error) {
+    showBanner(modalBanner, error.message, BANNER.WARN);
+  }
+});
+
+// Done: complete the item straight from the clarify modal, without bucketing.
+doneButton.addEventListener('click', async () => {
+  if (!activeTask) {
+    return;
+  }
+  try {
     await api.post(`${apiTaskPath(activeTask.id)}/complete`, {});
     toggleModal(false);
     await load();

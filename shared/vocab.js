@@ -20,6 +20,7 @@ export const TAG = Object.freeze({
   NEXT: 'next',
   WAITING: 'waiting',
   SOMEDAY: 'someday',
+  TICK: 'tick',
   LEGACY: 'legacy',
 });
 
