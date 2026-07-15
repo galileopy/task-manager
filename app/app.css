@@ -1,34 +1,8 @@
 /* ============================================================
-   app.css — Phase 3 strangler migration in progress.
-   Base element styles, the shared shell, and shared component
-   classes have moved to tailwind.src.css (built into tw.css).
-   The rules below are page-body classes still awaiting migration
-   in their per-page units. Each unit deletes what it converts.
+   app.css — Phase 3 strangler migration complete.
+   All base element styles, the shared shell, and shared component
+   classes now live in tailwind.src.css (built into tw.css); every
+   page body has been converted to Tailwind utilities or those
+   component classes. No rules remain here. The <link> is kept so
+   any future page-local override has an obvious home.
    ============================================================ */
-
-.badge {
-  display: inline-block;
-  background: var(--accent);
-  color: var(--on-accent);
-  font-size: 10px;
-  font-weight: 700;
-  padding: 2px var(--sp-3);
-  border-radius: var(--r-4);
-}
-
-.tag {
-  display: inline-block;
-  padding: 1px var(--sp-2);
-  border-radius: var(--r-0);
-  background: var(--bg-2);
-  color: var(--fg-2);
-  font-size: 12px;
-  margin-right: var(--sp-1);
-}
-
-.capture-input {
-  font-size: 20px;
-  padding: var(--sp-5);
-  border-radius: var(--r-2);
-}
-
