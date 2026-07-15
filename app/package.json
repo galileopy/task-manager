@@ -3,5 +3,12 @@
   "private": true,
   "version": "0.1.0",
   "description": "GTD frontend (static HTML/JS) served by @tasks/server at GET /. No build step.",
-  "scripts": {}
+  "scripts": {
+    "css": "tailwindcss -i tailwind.src.css -o tw.css --watch",
+    "css:build": "tailwindcss -i tailwind.src.css -o tw.css --minify"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.2",
+    "tailwindcss": "^4.3.2"
+  }
 }
