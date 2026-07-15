@@ -226,7 +226,7 @@ function filterBar(view) {
     (s) =>
       `<button class="tab-btn${s === view.state ? ` ${ACTIVE_CLASS}` : ''}" data-state="${s}">${STATE_LABELS[s]} <span class="count">${model.counts[s] ?? 0}</span></button>`,
   ).join('');
-  return `<div class="filter-bar tabs">${chips}</div>`;
+  return `<div class="flex gap-1">${chips}</div>`;
 }
 
 function projectControl(view, opts) {
@@ -270,7 +270,7 @@ function listSection(view, opts, tags) {
     ? `<table class="task-table"><tbody>${rows.map((t) => taskCardRow(t, { showNext, hideSomeday })).join('')}</tbody></table>`
     : `<div class="tab-empty">No ${esc(STATE_LABELS[view.state])} tasks${filters ? ` ${filters}` : ''}.</div>`;
   return `<section>
-      <div class="list-controls">${filterBar(view)}<div class="list-controls-right">${projectControl(view, opts)}${tagControl(view, tags)}${sortControl(view)}</div></div>
+      <div class="flex flex-wrap items-end justify-between gap-4 mb-5 border-b border-rule">${filterBar(view)}<div class="flex flex-wrap items-center gap-4 pb-2">${projectControl(view, opts)}${tagControl(view, tags)}${sortControl(view)}</div></div>
       ${body}
     </section>`;
 }
