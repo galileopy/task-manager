@@ -749,9 +749,7 @@
 /* ---- Unit 4: shared task-notes (waiting/someday/ready/project) ---- */
 @layer components {
   .task-notes {
-    color: var(--fg-2);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
+    @apply text-fg-2 whitespace-pre-wrap [overflow-wrap:anywhere];
   }
 }
 
