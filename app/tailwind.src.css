@@ -586,34 +586,23 @@
 @layer components {
   .comment,
   .panel {
-    border: 1px solid var(--rule);
-    border-radius: var(--r-2);
-    background: var(--bg);
-    overflow: hidden;
+    @apply border border-solid border-rule rounded-[var(--r-2)] bg-bg overflow-hidden;
   }
 
   .comment header,
   .panel header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--sp-3);
-    padding: var(--sp-3) var(--sp-5);
+    @apply flex justify-between items-center gap-3 py-3 px-5 bg-bg-2 text-muted text-[13px];
     border-bottom: 1px solid var(--rule);
-    background: var(--bg-2);
-    color: var(--muted);
-    font-size: 13px;
   }
 
   .comment header .who,
   .panel header .who {
-    color: var(--strong);
-    font-weight: 600;
+    @apply text-strong font-semibold;
   }
 
   .comment .body,
   .panel .body {
-    padding: var(--sp-5);
+    @apply p-5;
   }
 
   /* comment body typography (ported) — sits after the shared .body padding so
@@ -633,12 +622,7 @@
   .comment .body blockquote p { margin: 0; }
   .comment .body code { font-size: 85%; }
   .comment header .label {
-    font-size: 11px;
-    background: var(--code-bg);
-    border: 1px solid var(--accent-2);
-    color: var(--label-fg);
-    padding: 1px 8px;
-    border-radius: var(--r-4);
+    @apply text-[11px] bg-code-bg border border-solid border-accent-2 text-label-fg py-px px-3 rounded-[var(--r-4)];
   }
 
   .list {
