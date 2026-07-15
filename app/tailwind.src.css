@@ -618,11 +618,6 @@
     color: var(--warn);
   }
 
-  .pill.info {
-    border-color: var(--info);
-    color: var(--info);
-  }
-
   .tab-btn {
     background: none;
     border: none;
