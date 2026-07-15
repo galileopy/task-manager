@@ -5,3 +5,51 @@
 @source "./views/*.js";
 @source "./base.js";
 @source "./commands.js";
+
+/* dark: variant keys off the data-theme attribute set by base.js,
+   not prefers-color-scheme. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+/* Force-generate one dark: utility so the variant is present in the built
+   output even before any page uses a dark: class. No element carries this
+   class, so it has zero visual effect — it only proves the variant resolves
+   against data-theme (not prefers-color-scheme). Remove once real dark:
+   utilities are in use. */
+@source inline("dark:bg-bg");
+
+@theme {
+  /* Map existing tokens (defined in html/assets/tokens.css) into Tailwind's
+     namespaces so utilities emit var() references to the SAME source of
+     truth. */
+  --color-bg: var(--bg);
+  --color-bg-2: var(--bg-2);
+  --color-code-bg: var(--code-bg);
+  --color-fg: var(--fg);
+  --color-fg-2: var(--fg-2);
+  --color-muted: var(--muted);
+  --color-strong: var(--strong);
+  --color-em: var(--em);
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+  --color-label-fg: var(--label-fg);
+  --color-on-accent: var(--on-accent);
+  --color-rule: var(--rule);
+  --color-scrim: var(--scrim);
+  --color-warn: var(--warn);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-info: var(--info);
+  --radius-0: var(--r-0);
+  --radius-1: var(--r-1);
+  --radius-2: var(--r-2);
+  --radius-3: var(--r-3);
+  --radius-4: var(--r-4);
+  --spacing-1: var(--sp-1);
+  --spacing-2: var(--sp-2);
+  --spacing-3: var(--sp-3);
+  --spacing-4: var(--sp-4);
+  --spacing-5: var(--sp-5);
+  --spacing-6: var(--sp-6);
+  --spacing-7: var(--sp-7);
+  --spacing-8: var(--sp-8);
+}
