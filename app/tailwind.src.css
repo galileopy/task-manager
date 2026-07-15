@@ -306,7 +306,6 @@
     gap: var(--sp-3);
   }
 
-  .subtitle,
   .meta-text {
     color: var(--fg-2);
   }
