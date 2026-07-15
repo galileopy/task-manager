@@ -299,27 +299,16 @@
   }
 
   .toolbar {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--sp-3);
-    align-items: center;
-    padding: var(--sp-3);
-    margin-bottom: var(--sp-6);
-    border: 1px solid var(--rule);
-    border-radius: var(--r-3);
-    background: var(--bg-2);
+    @apply sticky top-0 z-10 flex flex-wrap gap-3 items-center p-3 mb-6 border border-solid border-rule rounded-[var(--r-3)] bg-bg-2;
     box-shadow: var(--shadow-md);
   }
 
   .stack > .toolbar {
-    margin-bottom: 0;
+    @apply mb-0;
   }
 
   .toolbar.grow > *:first-child {
-    flex: 1 1 auto;
+    @apply flex-[1_1_auto];
   }
 
   .btn {
