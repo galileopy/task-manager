@@ -611,17 +611,11 @@
   }
 
   .ctl {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--sp-2);
-    font-size: 12px;
-    color: var(--em);
+    @apply inline-flex items-center gap-2 text-[12px] text-em;
   }
 
   .ctl .input {
-    width: auto;
-    font-size: 13px;
-    padding: var(--sp-2) var(--sp-3);
+    @apply w-auto text-[13px] py-2 px-3;
   }
 }
 
