@@ -725,3 +725,12 @@
     padding: var(--sp-5);
   }
 }
+
+/* ---- Unit 4: shared task-notes (waiting/someday/ready/project) ---- */
+@layer components {
+  .task-notes {
+    color: var(--fg-2);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
