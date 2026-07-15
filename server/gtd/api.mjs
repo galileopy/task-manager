@@ -28,6 +28,9 @@ const STATUS_TO_TAG = {
 const TW_CONTEXT_NONE = 'rc.context=none';
 const TW_PENDING = `status:${TW_STATUS.PENDING}`;
 
+// A tickler date is a bare calendar day (YYYY-MM-DD) from the UI date picker.
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 // Event-log types appended to the sidecar.
 const EVENT_CREATED = 'created';
 const EVENT_COMPLETED = 'completed';
@@ -303,6 +306,25 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     const tw = await tasks.delete(req.params.id);
     if (!tw) throw httpError(HTTP_NOT_FOUND, 'task not found');
     await appendEvent(req.params.id, null, EVENT_DROPPED, {});
+    res.json(toTaskRecord(tw));
+  }));
+
+  // Move a task to the Tickler: tag `tick`, set wait+due to the picked date, and
+  // clear the GTD-state tags. A future `wait` parks the task out of the pending
+  // set until the date, so it drops off every list until then. Distinct from
+  // Someday (dateless). A date (YYYY-MM-DD) is required.
+  r.post('/tasks/:id/tick', json, asyncRoute(async (req, res) => {
+    const date = (req.body?.date || '').trim();
+    if (!ISO_DATE.test(date)) throw httpError(HTTP_BAD_REQUEST, 'a date (YYYY-MM-DD) is required');
+    const current = await getOne(req.params.id);
+    if (!current) throw httpError(HTTP_NOT_FOUND, 'task not found');
+    const tw = await tasks.modify(req.params.id, {
+      wait: isoToTw(date),
+      due: isoToTw(date),
+      addTags: [TAG.TICK],
+      removeTags: GTD_STATE_TAGS,
+    });
+    await appendEvent(req.params.id, null, EVENT_DEFERRED, { deferUntil: date });
     res.json(toTaskRecord(tw));
   }));
 

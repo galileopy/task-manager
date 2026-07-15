@@ -14,6 +14,8 @@ initPage();
 
 const SEL_ANNOT_FORM = '.annot-form';
 const SEL_ANNOT_INPUT = '.annot-input';
+const SEL_TICK_FORM = '.tick-form';
+const SEL_TICK_INPUT = '.tick-input';
 const ACTIVE_CLASS = 'active';
 
 const DASHBOARD_PATH = '/api/v1/dashboard';
@@ -104,6 +106,15 @@ function taskCardRow(t, opts = {}) {
   const next = opts.showNext
     ? `<button class="act-btn" data-action="next" data-uuid="${t.uuid}">next</button>`
     : '';
+  // "tick" parks the task in the tickler on a picked date. Like someday it's
+  // barred for started tasks; the date is required, so the button toggles an
+  // inline date form (mirrors the note form) that POSTs on submit.
+  const tick = t.isActive
+    ? ''
+    : `<button class="act-btn tick-toggle" type="button" data-uuid="${t.uuid}">tick</button>
+      <form class="tick-form" data-uuid="${t.uuid}" hidden>
+        <input class="input tick-input" name="date" type="date" required />
+      </form>`;
   return `<tr class="${esc(t.cardClass)}" data-uuid="${t.uuid}">
     <td class="c-desc">
       <div class="desc-line"><span class="desc">${esc(t.desc)}</span>${pills}</div>
@@ -114,6 +125,7 @@ function taskCardRow(t, opts = {}) {
     <td class="c-next">${next}</td>
     <td class="c-start">${startStop}</td>
     <td class="c-someday">${someday}</td>
+    <td class="c-tick">${tick}</td>
     <td class="c-done"><button class="act-btn done" data-action="done" data-uuid="${t.uuid}">done</button></td>
     <td class="c-note">
       <button class="act-btn annot-toggle" type="button" data-uuid="${t.uuid}">note</button>
@@ -346,6 +358,16 @@ document.addEventListener('click', (e) => {
     return;
   }
 
+  const tick = e.target.closest('.tick-toggle');
+  if (tick) {
+    const form = tick.parentElement.querySelector(SEL_TICK_FORM);
+    if (form) {
+      form.hidden = !form.hidden;
+      if (!form.hidden) form.querySelector(SEL_TICK_INPUT).focus();
+    }
+    return;
+  }
+
   const act = e.target.closest('.act-btn[data-action]');
   if (act) {
     runWrite(act, () => postJSON(tasksPath(act.dataset.uuid) + '/' + act.dataset.action));
@@ -399,6 +421,16 @@ document.addEventListener('submit', (e) => {
     const noteText = input.value.trim();
     if (!noteText) return;
     runWrite(input, () => postJSON(tasksPath(annot.dataset.uuid) + '/annotate', { note: noteText }));
+    return;
+  }
+
+  const tick = e.target.closest(SEL_TICK_FORM);
+  if (tick) {
+    e.preventDefault();
+    const input = tick.querySelector(SEL_TICK_INPUT);
+    const date = input.value;
+    if (!date) return;
+    runWrite(input, () => postJSON(tasksPath(tick.dataset.uuid) + '/tick', { date }));
   }
 });
 
