@@ -283,15 +283,11 @@
   }
 
   .page-header {
-    display: flex;
-    justify-content: space-between;
-    gap: var(--sp-6);
-    align-items: flex-start;
+    @apply flex justify-between gap-6 items-start;
   }
 
   .page-header-actions {
-    display: flex;
-    gap: var(--sp-3);
+    @apply flex gap-3;
   }
 
   .stack {
