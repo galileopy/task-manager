@@ -456,20 +456,15 @@
   .theme-toggle:hover { border-color: var(--accent); color: var(--accent); }
 
   .banner {
-    padding: var(--sp-3) var(--sp-4);
-    border-radius: var(--r-1);
-    border: 1px solid var(--rule);
-    background: var(--bg-2);
+    @apply py-3 px-4 rounded-[var(--r-1)] border border-solid border-rule bg-bg-2;
   }
 
   .banner.success {
-    border-color: var(--success);
-    color: var(--success);
+    @apply border-success text-success;
   }
 
   .banner.warn {
-    border-color: var(--warn);
-    color: var(--warn);
+    @apply border-warn text-warn;
   }
 
   .modal-backdrop[hidden],
