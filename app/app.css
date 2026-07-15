@@ -6,12 +6,6 @@
    in their per-page units. Each unit deletes what it converts.
    ============================================================ */
 
-.split {
-  display: grid;
-  gap: var(--sp-6);
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-}
-
 .badge {
   display: inline-block;
   background: var(--accent);
@@ -38,67 +32,3 @@
   border-radius: var(--r-2);
 }
 
-.task-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--strong);
-}
-
-.metric-grid {
-  display: grid;
-  gap: var(--sp-4);
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-}
-
-.metric-card {
-  padding: var(--sp-5);
-  border: 1px solid var(--rule);
-  border-radius: var(--r-2);
-  background: var(--bg);
-}
-
-.metric-card strong {
-  display: block;
-  margin-top: var(--sp-2);
-  color: var(--strong);
-  font-size: 24px;
-  line-height: 1.2;
-}
-
-/* Canonical tabs (weekly review). */
-.tab-row {
-  position: sticky;
-  top: 0;
-  z-index: 9;
-  display: flex;
-  gap: var(--sp-1);
-  padding: var(--sp-5) 0 0;
-  margin-bottom: var(--sp-7);
-  border-bottom: 1px solid var(--rule);
-  background: var(--bg);
-}
-
-.tab {
-  padding: var(--sp-3) var(--sp-5);
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: var(--r-1) var(--r-1) 0 0;
-  background: transparent;
-  color: var(--muted);
-  font: inherit;
-  font-size: 13px;
-  cursor: pointer;
-}
-
-.tab:hover {
-  color: var(--fg);
-}
-
-.tab.active {
-  position: relative;
-  top: 1px;
-  background: var(--bg-2);
-  color: var(--strong);
-  border-color: var(--rule);
-  border-bottom-color: var(--bg-2);
-}
