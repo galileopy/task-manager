@@ -19,12 +19,6 @@
      read as "darker" in BOTH themes, so it can't derive from fg/bg/strong
      (those invert) — it holds its own fixed dark wash per theme. */
 
-  /* semantic */
-  --warn:    #cb4b16;           /* orange — primary warning hue */
-  --success: #859900;           /* green */
-  --warning: #b58900;           /* yellow */
-  --info:    #6c71c4;           /* violet */
-
   /* spacing */
   --sp-1: 4px;
   --sp-2: 6px;
@@ -71,10 +65,9 @@
     --color-label-fg: #f3d9e3;
     --color-on-accent: #2b1019;   /* dark plum — text on pink fills */
 
-    --warn:    #e98e58;
-    --success: #7fd99b;
-    --warning: #ffd479;
-    --info:    #a899f0;
+    --color-warn: #e98e58;
+    --color-success: #7fd99b;
+    --color-warning: #ffd479;
 
     --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
     --shadow-lg: 0 6px 20px rgba(0, 0, 0, 0.5);
@@ -99,10 +92,9 @@
   --color-label-fg: #f3d9e3;
   --color-on-accent: #2b1019;   /* dark plum — text on pink fills */
 
-  --warn:    #e98e58;
-  --success: #7fd99b;
-  --warning: #ffd479;
-  --info:    #a899f0;
+  --color-warn: #e98e58;
+  --color-success: #7fd99b;
+  --color-warning: #ffd479;
 
   --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.4);
   --shadow-lg: 0 6px 20px rgba(0, 0, 0, 0.5);
@@ -130,10 +122,9 @@
   --color-on-accent: #fdf6e3;
   --color-rule: #d5cfb6;
   --color-scrim: rgba(7, 54, 66, 0.32);
-  --color-warn: var(--warn);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --color-info: var(--info);
+  --color-warn: #cb4b16;
+  --color-success: #859900;
+  --color-warning: #b58900;
   --radius-0: var(--r-0);
   --radius-1: var(--r-1);
   --radius-2: var(--r-2);
@@ -581,7 +572,7 @@
   }
 
   .callout.warn {
-    @apply [border-left-color:var(--warn)];
+    @apply [border-left-color:var(--color-warn)];
   }
 
   .task-meta {
