@@ -778,8 +778,7 @@
     background: color-mix(in srgb, var(--bg-2) 60%, var(--bg));
   }
 
-  .task-meta,
-  .meta-row {
+  .task-meta {
     display: flex;
     gap: var(--sp-2);
     flex-wrap: wrap;
