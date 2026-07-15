@@ -495,15 +495,11 @@
   }
 
   .tab-btn {
+    font: inherit;
+    @apply text-em cursor-pointer text-[13px] py-2 px-3 -mb-px;
     background: none;
     border: none;
     border-bottom: 2px solid transparent;
-    color: var(--em);
-    cursor: pointer;
-    font: inherit;
-    font-size: 13px;
-    padding: var(--sp-2) var(--sp-3);
-    margin-bottom: -1px;
   }
 
   .tab-btn:hover {
@@ -511,24 +507,16 @@
   }
 
   .tab-btn.active {
-    color: var(--accent);
+    @apply text-accent;
     border-bottom-color: var(--accent);
   }
 
   .tab-btn .count {
-    display: inline-block;
-    min-width: 16px;
-    padding: 0 5px;
-    border-radius: 999px;
-    background: var(--bg-2);
-    color: var(--em);
-    font-size: 11px;
-    text-align: center;
+    @apply inline-block min-w-[16px] py-0 px-[5px] rounded-[999px] bg-bg-2 text-em text-[11px] text-center;
   }
 
   .tab-btn.active .count {
-    background: var(--accent);
-    color: var(--on-accent);
+    @apply bg-accent text-on-accent;
   }
 
   .ctl {
@@ -644,27 +632,16 @@
 /* ---- Unit 6: weekly-review tabs (stateful — .active toggled in JS) ---- */
 @layer components {
   .tab-row {
-    position: sticky;
-    top: 0;
-    z-index: 9;
-    display: flex;
-    gap: var(--sp-1);
-    padding: var(--sp-5) 0 0;
-    margin-bottom: var(--sp-7);
+    @apply sticky top-0 z-[9] flex gap-1 pt-5 px-0 pb-0 mb-7 bg-bg;
     border-bottom: 1px solid var(--rule);
-    background: var(--bg);
   }
 
   .tab {
-    padding: var(--sp-3) var(--sp-5);
+    font: inherit;
+    @apply py-3 px-5 bg-transparent text-muted text-[13px] cursor-pointer;
     border: 1px solid transparent;
     border-bottom: 0;
     border-radius: var(--r-1) var(--r-1) 0 0;
-    background: transparent;
-    color: var(--muted);
-    font: inherit;
-    font-size: 13px;
-    cursor: pointer;
   }
 
   .tab:hover {
@@ -672,10 +649,7 @@
   }
 
   .tab.active {
-    position: relative;
-    top: 1px;
-    background: var(--bg-2);
-    color: var(--strong);
+    @apply relative top-px bg-bg-2 text-strong;
     border-color: var(--rule);
     border-bottom-color: var(--bg-2);
   }
