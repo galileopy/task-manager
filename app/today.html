@@ -23,18 +23,18 @@
           </div>
         </header>
 
-        <section class="metric-grid">
-          <article class="metric-card">
+        <section class="grid gap-4 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
+          <article class="p-5 border border-rule rounded-2 bg-bg">
             <p class="eyebrow">Inbox</p>
-            <strong class="js-inbox-count">0</strong>
+            <strong class="block mt-2 text-strong text-[24px] leading-[1.2] js-inbox-count">0</strong>
           </article>
-          <article class="metric-card">
+          <article class="p-5 border border-rule rounded-2 bg-bg">
             <p class="eyebrow">Ready</p>
-            <strong class="js-ready-count">0</strong>
+            <strong class="block mt-2 text-strong text-[24px] leading-[1.2] js-ready-count">0</strong>
           </article>
-          <article class="metric-card">
+          <article class="p-5 border border-rule rounded-2 bg-bg">
             <p class="eyebrow">Overdue</p>
-            <strong class="js-overdue-count">0</strong>
+            <strong class="block mt-2 text-strong text-[24px] leading-[1.2] js-overdue-count">0</strong>
           </article>
         </section>
 
@@ -51,7 +51,7 @@
 
         <template id="today-task-template">
           <article class="stack-tight">
-            <div class="task-title js-title"></div>
+            <div class="text-[16px] font-semibold text-strong js-title"></div>
             <div class="task-meta js-meta"></div>
           </article>
         </template>
