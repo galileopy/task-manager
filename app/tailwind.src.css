@@ -662,28 +662,17 @@
   }
 
   .modal-card {
-    width: min(720px, 100%);
-    max-height: 90vh;
-    overflow: auto;
-    border: 1px solid var(--rule);
-    border-radius: var(--r-3);
-    background: var(--bg);
+    @apply w-[min(720px,100%)] max-h-[90vh] overflow-auto border border-solid border-rule rounded-[var(--r-3)] bg-bg;
     box-shadow: var(--shadow-lg);
   }
 
   .modal-card header {
-    position: sticky;
-    top: 0;
-    background: var(--bg-2);
+    @apply sticky top-0 bg-bg-2 py-4 px-5 flex justify-between items-center;
     border-bottom: 1px solid var(--rule);
-    padding: var(--sp-4) var(--sp-5);
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
   }
 
   .modal-card .body {
-    padding: var(--sp-5);
+    @apply p-5;
   }
 }
 
