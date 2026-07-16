@@ -334,26 +334,6 @@
     font-size: 12px;
   }
 
-  .aside-nav-title {
-    @apply text-label font-semibold tracking-label uppercase text-muted mb-3;
-  }
-
-  .aside-nav ul {
-    @apply list-none m-0 p-0;
-  }
-
-  .aside-nav li {
-    @apply m-0;
-  }
-
-  .aside-nav a {
-    @apply block py-2 px-3 rounded-1 text-fg no-underline text-ui leading-[1.3] hover:bg-[color-mix(in_srgb,var(--color-accent)_12%,transparent)] hover:text-accent;
-  }
-
-  .aside-nav a.active {
-    @apply bg-accent text-on-accent font-semibold;
-  }
-
   .theme-toggle {
     @apply fixed top-6 right-6 bg-bg-2 text-fg border border-solid border-rule rounded-4 py-2 px-4 text-ui cursor-pointer z-10 hover:border-accent hover:text-accent;
     @apply font-mono;
