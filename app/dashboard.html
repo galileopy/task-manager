@@ -15,7 +15,7 @@
       <main class="main-column">
         <header class="page-header">
           <div class="stack-tight">
-            <p class="text-muted text-[11px] font-semibold tracking-[0.08em] leading-[1.4] mb-2 uppercase">Task manager</p>
+            <p class="text-muted text-label font-semibold tracking-label leading-label mb-2 uppercase">Task manager</p>
             <h1>Current Tasks</h1>
             <p class="text-fg-2">GTD snapshot for <span class="js-date">…</span> — pulled from Taskwarrior <code>claude-tasks</code>. In-progress on top, then one list filtered by state (Next / Inbox / Waiting / Someday) and project, sortable.</p>
           </div>
@@ -25,7 +25,7 @@
         </header>
 
         <form id="capture" class="flex flex-col gap-4 mb-6">
-          <input class="input text-[15px] p-4" name="description" placeholder="Capture a task…" autocomplete="off" required />
+          <input class="input text-body p-4" name="description" placeholder="Capture a task…" autocomplete="off" required />
           <div class="flex flex-wrap gap-3 items-center">
             <input class="input grow shrink basis-[160px]" name="project" placeholder="project" autocomplete="off" />
             <select class="input flex-none w-auto" name="priority">
