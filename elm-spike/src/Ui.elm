@@ -8,6 +8,7 @@ module Ui exposing
     , metaTag
     , metaFragments
     , actionButton
+    , ageLabel
     )
 
 {-| Shared view helpers duplicated across the elm-spike pages (Tickler,
@@ -91,6 +92,23 @@ metaFragments task =
         , Maybe.map (\who -> "waiting on " ++ who) task.waitingOn
         , Maybe.map (\date -> "deferred until " ++ Dates.format date) task.deferUntil
         ]
+
+
+
+-- AGE LABEL
+
+
+{-| Mirrors ageLabel() in base.js. -}
+ageLabel : Int -> String
+ageLabel days =
+    if days <= 0 then
+        "Today"
+
+    else if days == 1 then
+        "1 day old"
+
+    else
+        String.fromInt days ++ " days old"
 
 
 
