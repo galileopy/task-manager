@@ -8,6 +8,7 @@ module Api exposing
     , tickTask
     , patchTask
     , httpErrorLabel
+    , optionalField
     )
 
 {-| Shared API surface for the elm-spike pages (Tickler, Inbox): the `Task`
@@ -39,6 +40,7 @@ type alias Task =
     , notes : Maybe String
     , deferUntil : Maybe String
     , createdAt : String
+    , ageDays : Maybe Int
     }
 
 
@@ -60,11 +62,19 @@ taskDecoder =
         |> andMap (D.field "notes" (D.nullable D.string))
         |> andMap (D.field "deferUntil" (D.nullable D.string))
         |> andMap (D.field "createdAt" D.string)
+        |> andMap (optionalField "ageDays" D.int)
 
 
 andMap : D.Decoder a -> D.Decoder (a -> b) -> D.Decoder b
 andMap =
     D.map2 (|>)
+
+
+{-| Some list endpoints (today/waiting/someday) add `ageDays`; others
+(ready, tickler, inbox) never send it. Missing (or unparsable) -> Nothing. -}
+optionalField : String -> D.Decoder a -> D.Decoder (Maybe a)
+optionalField name decoder =
+    D.maybe (D.field name decoder)
 
 
 
