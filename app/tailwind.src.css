@@ -361,7 +361,7 @@
   }
 
   .theme-toggle {
-    @apply fixed top-[20px] right-[20px] bg-bg-2 text-fg border border-solid border-rule rounded-4 py-[6px] px-[12px] text-ui cursor-pointer z-10;
+    @apply fixed top-6 right-6 bg-bg-2 text-fg border border-solid border-rule rounded-4 py-2 px-4 text-ui cursor-pointer z-10;
     @apply font-mono;
   }
 
@@ -478,7 +478,7 @@
   }
 
   .tab-btn .count {
-    @apply inline-block min-w-[16px] py-0 px-[5px] rounded-[999px] bg-bg-2 text-em text-label text-center;
+    @apply inline-block min-w-[16px] py-0 px-[5px] rounded-full bg-bg-2 text-em text-label text-center;
   }
 
   .tab-btn.active .count {
