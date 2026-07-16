@@ -65,7 +65,14 @@ import re
 css = open("app/app.css").read()
 used = set(re.findall(r'var\((--[a-zA-Z0-9-]+)', css))
 defined = set(re.findall(r'(--[a-zA-Z0-9-]+)\s*:', css))
-dangling = {v for v in used - defined if not v.startswith('--tw-')}
+# --tw-* and --default-* are Tailwind framework internals: never defined in
+# our tokens, always emitted WITH an inline fallback (e.g.
+# `var(--default-font-feature-settings, normal)`), so they compute correctly
+# and cause no visual change. The `font-sans`/`font-mono` utilities always
+# emit the --default-* set. Exclude both prefixes — only OUR own dangling
+# tokens are a real defect.
+FRAMEWORK = ('--tw-', '--default-')
+dangling = {v for v in used - defined if not v.startswith(FRAMEWORK)}
 print("DANGLING:", sorted(dangling) if dangling else "none")
 PY
 ```

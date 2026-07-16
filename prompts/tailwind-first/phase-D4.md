@@ -31,7 +31,7 @@ import re
 css = open("app/app.css").read()
 used = set(re.findall(r'var\((--[a-zA-Z0-9-]+)', css))
 defined = set(re.findall(r'(--[a-zA-Z0-9-]+)\s*:', css))
-dangling = {v for v in used - defined if not v.startswith('--tw-')}
+dangling = {v for v in used - defined if not v.startswith(('--tw-', '--default-'))}  # framework internals (always fallback-emitted)
 print("DANGLING:", sorted(dangling) if dangling else "none")
 PY
 ```
