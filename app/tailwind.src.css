@@ -404,10 +404,6 @@
     @apply p-5 text-fg-2;
   }
 
-  .hidden {
-    display: none !important;
-  }
-
   .main-column > * {
     margin-top: 0;
     margin-bottom: 0;
