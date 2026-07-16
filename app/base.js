@@ -170,17 +170,25 @@ function mountAsideNav() {
 
   const here = window.location.pathname;
   const search = window.location.search;
+  // .aside-nav* rules were inlined (phase D5c). Base link utilities live in
+  // A_LINK; the active link swaps the hover set for the solid-accent state
+  // (matching the old .aside-nav a.active override, which won on hover too).
+  const A_LINK = 'block py-2 px-3 rounded-1 no-underline text-ui leading-[1.3]';
+  const A_REST =
+    'text-fg hover:bg-[color-mix(in_srgb,var(--color-accent)_12%,transparent)] hover:text-accent';
+  const A_ACTIVE = 'bg-accent text-on-accent font-semibold';
   const items = commands
     .map((c) => {
       const url = new URL(c.href, window.location.origin);
       const active = url.pathname === here && (!url.search || url.search === search);
-      return `<li><a href="${c.href}"${active ? ' class="active" aria-current="page"' : ''}>${c.label}</a></li>`;
+      const cls = active ? `${A_LINK} ${A_ACTIVE}` : `${A_LINK} ${A_REST}`;
+      return `<li class="m-0"><a class="${cls}" href="${c.href}"${active ? ' aria-current="page"' : ''}>${c.label}</a></li>`;
     })
     .join('');
 
   const nav = document.createElement('nav');
   nav.className = 'aside-nav';
-  nav.innerHTML = `<p class="aside-nav-title">Go to</p><ul>${items}</ul>`;
+  nav.innerHTML = `<p class="text-label font-semibold tracking-label uppercase text-muted mb-3">Go to</p><ul class="list-none m-0 p-0">${items}</ul>`;
   aside.prepend(nav);
 }
 
