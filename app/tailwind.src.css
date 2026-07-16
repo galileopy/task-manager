@@ -348,12 +348,7 @@
   }
 
   .aside-nav a {
-    @apply block py-2 px-3 rounded-1 text-fg no-underline text-ui leading-[1.3];
-  }
-
-  .aside-nav a:hover {
-    background: color-mix(in srgb, var(--color-accent) 12%, transparent);
-    color: var(--color-accent);
+    @apply block py-2 px-3 rounded-1 text-fg no-underline text-ui leading-[1.3] hover:bg-[color-mix(in_srgb,var(--color-accent)_12%,transparent)] hover:text-accent;
   }
 
   .aside-nav a.active {
@@ -361,11 +356,9 @@
   }
 
   .theme-toggle {
-    @apply fixed top-6 right-6 bg-bg-2 text-fg border border-solid border-rule rounded-4 py-2 px-4 text-ui cursor-pointer z-10;
+    @apply fixed top-6 right-6 bg-bg-2 text-fg border border-solid border-rule rounded-4 py-2 px-4 text-ui cursor-pointer z-10 hover:border-accent hover:text-accent;
     @apply font-mono;
   }
-
-  .theme-toggle:hover { border-color: var(--color-accent); color: var(--color-accent); }
 
   .banner {
     @apply py-3 px-4 rounded-1 border border-solid border-rule bg-bg-2;
@@ -462,14 +455,10 @@
 
   .tab-btn {
     font: inherit;
-    @apply text-em cursor-pointer text-ui py-2 px-3 -mb-px;
+    @apply text-em cursor-pointer text-ui py-2 px-3 -mb-px hover:text-strong;
     background: none;
     border: none;
     border-bottom: 2px solid transparent;
-  }
-
-  .tab-btn:hover {
-    color: var(--color-strong);
   }
 
   .tab-btn.active {
@@ -604,13 +593,9 @@
 
   .tab {
     font: inherit;
-    @apply py-3 px-5 bg-transparent text-muted text-ui cursor-pointer rounded-t-1;
+    @apply py-3 px-5 bg-transparent text-muted text-ui cursor-pointer rounded-t-1 hover:text-fg;
     border: 1px solid transparent;
     border-bottom: 0;
-  }
-
-  .tab:hover {
-    color: var(--color-fg);
   }
 
   .tab.active {
