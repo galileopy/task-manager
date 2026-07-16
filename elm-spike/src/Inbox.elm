@@ -11,6 +11,9 @@ the list + modal region.
 
 All write actions are implemented as HTTP commands but are NOT exercised here.
 
+Shared with Tickler.elm via Api.elm (Task type/decoder/HTTP helpers), Ui.elm
+(meta tags, banner, empty state), and Dates.elm (date formatting).
+
 Adaptations away from browser APIs Elm lacks (each also flagged inline):
 
 1.  `autoclarify=1` querystring — passed in as a **flag** from the host page
@@ -19,14 +22,13 @@ Adaptations away from browser APIs Elm lacks (each also flagged inline):
     field** revealed on the row (idiomatic Elm; no imperative prompt).
 3.  Focus management (`tickDate.focus()`) — done with **Browser.Dom.focus** run
     as a Task, matching the JS focus-on-reveal behaviour.
-4.  `Intl.DateTimeFormat` (createdAt / deferUntil formatting) — Elm has no Intl;
-    we show the ISO date part (`String.left 10`), a deliberate spike deviation
-    (same shortcut the Tickler spike took).
 
 -}
 
+import Api exposing (Task)
 import Browser
 import Browser.Dom as Dom
+import Dates
 import Html exposing (Html, article, button, div, form, h2, header, input, label, option, section, select, span, strong, text, textarea)
 import Html.Attributes as A exposing (class, disabled, for, hidden, id, name, selected, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
@@ -34,6 +36,7 @@ import Http
 import Json.Decode as D
 import Json.Encode as E
 import Task
+import Ui
 
 
 
@@ -69,21 +72,6 @@ statusDropped =
 -- MODEL
 
 
-type alias Task =
-    { id : String
-    , title : String
-    , status : String
-    , projectId : Maybe String
-    , context : Maybe String
-    , energy : Maybe String
-    , timeEstimateMinutes : Maybe Int
-    , waitingOn : Maybe String
-    , notes : Maybe String
-    , deferUntil : Maybe String
-    , createdAt : String
-    }
-
-
 type alias Project =
     { id : String, name : String }
 
@@ -105,10 +93,6 @@ type RowUi
     | DeferOpen String String
 
 
-type alias Banner =
-    { message : String, variant : String }
-
-
 type alias Clarify =
     { taskId : String
     , title : String
@@ -121,7 +105,7 @@ type alias Clarify =
     , waitingOn : String
     , notes : String
     , tickDate : String
-    , banner : Maybe Banner
+    , banner : Maybe Ui.Banner
     }
 
 
@@ -129,7 +113,7 @@ type alias State =
     { items : List Task
     , projects : List Project
     , contexts : List Context
-    , banner : Maybe Banner
+    , banner : Maybe Ui.Banner
     , rowUi : RowUi
     , modal : Maybe Clarify
     , autoclarify : Bool
@@ -243,10 +227,10 @@ update msg model =
         ( GotBundle (Err err), _ ) ->
             case model of
                 Loaded state ->
-                    ( Loaded { state | banner = Just (warn (httpErrorLabel err)) }, Cmd.none )
+                    ( Loaded { state | banner = Just (Ui.warn (Api.httpErrorLabel err)) }, Cmd.none )
 
                 _ ->
-                    ( Failed (httpErrorLabel err), Cmd.none )
+                    ( Failed (Api.httpErrorLabel err), Cmd.none )
 
         ( _, Loaded state ) ->
             updateLoaded msg state
@@ -283,7 +267,7 @@ updateLoaded msg state =
             case state.rowUi of
                 TickOpen openId date ->
                     if openId == tid && date /= "" then
-                        ( Loaded state, tickCmd tid date )
+                        ( Loaded state, Api.tickTask Wrote tid date )
 
                     else
                         ( Loaded state, Cmd.none )
@@ -319,10 +303,10 @@ updateLoaded msg state =
                     ( Loaded state, Cmd.none )
 
         RowDone tid ->
-            ( Loaded state, completeCmd tid )
+            ( Loaded state, Api.completeTask Wrote tid )
 
         RowDelete tid ->
-            ( Loaded state, dropCmd tid )
+            ( Loaded state, Api.dropTask Wrote tid )
 
         OpenClarify task ->
             ( Loaded { state | modal = Just (openClarifyFor task) }, Cmd.none )
@@ -341,7 +325,7 @@ updateLoaded msg state =
                             ( Loaded
                                 { state
                                     | modal = Nothing
-                                    , banner = Just (success "Reached the end of the inbox — skipped items remain for next time.")
+                                    , banner = Just (Ui.success "Reached the end of the inbox — skipped items remain for next time.")
                                 }
                             , Cmd.none
                             )
@@ -353,13 +337,13 @@ updateLoaded msg state =
             ( Loaded { state | modal = Nothing }, loadBundle )
 
         Wrote (Err err) ->
-            ( Loaded (setBanner state (warn (httpErrorLabel err))), Cmd.none )
+            ( Loaded (setBanner state (Ui.warn (Api.httpErrorLabel err))), Cmd.none )
 
         WroteThenComplete tid (Ok ()) ->
-            ( Loaded state, completeCmd tid )
+            ( Loaded state, Api.completeTask Wrote tid )
 
         WroteThenComplete _ (Err err) ->
-            ( Loaded (setBanner state (warn (httpErrorLabel err))), Cmd.none )
+            ( Loaded (setBanner state (Ui.warn (Api.httpErrorLabel err))), Cmd.none )
 
         _ ->
             case state.modal of
@@ -417,24 +401,25 @@ updateModal msg state clarify =
             set { clarify | tickDate = v }
 
         SubmitClarify ->
-            ( Loaded state, patchCmd clarify.taskId (clarifyPayload clarify clarify.status Nothing) )
+            ( Loaded state, Api.patchTask Wrote clarify.taskId (clarifyPayload clarify clarify.status Nothing) )
 
         DoItNow ->
             -- PATCH (status=next, default 2-min estimate) then POST /complete.
             ( Loaded state
-            , patchThenComplete clarify.taskId
+            , Api.patchTask (WroteThenComplete clarify.taskId)
+                clarify.taskId
                 (clarifyPayload clarify statusNext (Just doNowMaxMinutes))
             )
 
         Tickle ->
             if clarify.tickDate == "" then
-                set { clarify | banner = Just (warn "Pick a tickler date first.") }
+                set { clarify | banner = Just (Ui.warn "Pick a tickler date first.") }
 
             else
-                ( Loaded state, tickCmd clarify.taskId clarify.tickDate )
+                ( Loaded state, Api.tickTask Wrote clarify.taskId clarify.tickDate )
 
         ModalDone ->
-            ( Loaded state, completeCmd clarify.taskId )
+            ( Loaded state, Api.completeTask Wrote clarify.taskId )
 
         _ ->
             ( Loaded state, Cmd.none )
@@ -444,7 +429,7 @@ updateModal msg state clarify =
 -- STATE HELPERS
 
 
-setBanner : State -> Banner -> State
+setBanner : State -> Ui.Banner -> State
 setBanner state banner =
     case state.modal of
         Just clarify ->
@@ -534,16 +519,6 @@ isDoNowEligible clarify =
                 False
 
 
-success : String -> Banner
-success message =
-    { message = message, variant = "success" }
-
-
-warn : String -> Banner
-warn message =
-    { message = message, variant = "warn" }
-
-
 focus : String -> Cmd Msg
 focus domId =
     Task.attempt (\_ -> NoOp) (Dom.focus domId)
@@ -557,7 +532,7 @@ loadBundle : Cmd Msg
 loadBundle =
     Task.attempt GotBundle
         (Task.map3 Bundle
-            (getTask "/api/v1/tasks/inbox" (D.field "items" (D.list taskDecoder)))
+            (getTask "/api/v1/tasks/inbox" (D.field "items" (D.list Api.taskDecoder)))
             (getTask "/api/v1/projects" (D.list projectDecoder))
             (getTask "/api/v1/contexts?include_archived=true" (D.list contextDecoder))
         )
@@ -599,34 +574,6 @@ jsonResolver decoder response =
             Err (Http.BadUrl url)
 
 
-taskDecoder : D.Decoder Task
-taskDecoder =
-    let
-        req name dec =
-            D.field name dec
-
-        opt name dec =
-            D.field name (D.nullable dec)
-    in
-    D.succeed Task
-        |> andMap (req "id" D.string)
-        |> andMap (req "title" D.string)
-        |> andMap (req "status" D.string)
-        |> andMap (opt "projectId" D.string)
-        |> andMap (opt "context" D.string)
-        |> andMap (opt "energy" D.string)
-        |> andMap (opt "timeEstimateMinutes" D.int)
-        |> andMap (opt "waitingOn" D.string)
-        |> andMap (opt "notes" D.string)
-        |> andMap (opt "deferUntil" D.string)
-        |> andMap (req "createdAt" D.string)
-
-
-andMap : D.Decoder a -> D.Decoder (a -> b) -> D.Decoder b
-andMap =
-    D.map2 (|>)
-
-
 projectDecoder : D.Decoder Project
 projectDecoder =
     D.map2 Project
@@ -641,46 +588,10 @@ contextDecoder =
         (D.field "archivedAt" (D.nullable D.string))
 
 
-apiTaskPath : String -> String
-apiTaskPath tid =
-    "/api/v1/tasks/" ++ tid
-
-
-writeExpect : Http.Expect Msg
-writeExpect =
-    Http.expectWhatever Wrote
-
-
-completeCmd : String -> Cmd Msg
-completeCmd tid =
-    Http.post
-        { url = apiTaskPath tid ++ "/complete"
-        , body = Http.jsonBody (E.object [])
-        , expect = writeExpect
-        }
-
-
-dropCmd : String -> Cmd Msg
-dropCmd tid =
-    Http.post
-        { url = apiTaskPath tid ++ "/drop"
-        , body = Http.jsonBody (E.object [])
-        , expect = writeExpect
-        }
-
-
-tickCmd : String -> String -> Cmd Msg
-tickCmd tid date =
-    Http.post
-        { url = apiTaskPath tid ++ "/tick"
-        , body = Http.jsonBody (E.object [ ( "date", E.string date ) ])
-        , expect = writeExpect
-        }
-
-
 deferCmd : String -> String -> Cmd Msg
 deferCmd tid trimmed =
-    patchCmd tid
+    Api.patchTask Wrote
+        tid
         (E.object
             [ ( "deferUntil"
               , if trimmed == "" then
@@ -691,33 +602,6 @@ deferCmd tid trimmed =
               )
             ]
         )
-
-
-patchCmd : String -> E.Value -> Cmd Msg
-patchCmd tid body =
-    Http.request
-        { method = "PATCH"
-        , headers = []
-        , url = apiTaskPath tid
-        , body = Http.jsonBody body
-        , expect = writeExpect
-        , timeout = Nothing
-        , tracker = Nothing
-        }
-
-
-{-| "Do it now": PATCH first, then chain POST /complete when it succeeds. -}
-patchThenComplete : String -> E.Value -> Cmd Msg
-patchThenComplete tid body =
-    Http.request
-        { method = "PATCH"
-        , headers = []
-        , url = apiTaskPath tid
-        , body = Http.jsonBody body
-        , expect = Http.expectWhatever (WroteThenComplete tid)
-        , timeout = Nothing
-        , tracker = Nothing
-        }
 
 
 {-| Mirrors clarifyPayload() in inbox.js. `defaultMinutes` is used only when the
@@ -756,25 +640,6 @@ clarifyPayload clarify status defaultMinutes =
         ]
 
 
-httpErrorLabel : Http.Error -> String
-httpErrorLabel err =
-    case err of
-        Http.BadStatus code ->
-            "Request failed (" ++ String.fromInt code ++ ")"
-
-        Http.BadBody detail ->
-            "Unexpected response: " ++ detail
-
-        Http.Timeout ->
-            "Request timed out"
-
-        Http.NetworkError ->
-            "Network error"
-
-        Http.BadUrl url ->
-            "Bad URL: " ++ url
-
-
 
 -- VIEW
 
@@ -786,14 +651,14 @@ view model =
             div [ class "toolbar" ] [ strong [] [ text "Loading…" ] ]
 
         Failed message ->
-            div [ class "banner warn" ] [ text message ]
+            Ui.bannerView (Ui.warn message)
 
         Loaded state ->
             div []
                 [ viewToolbar state
                 , viewBanner state.banner
                 , section [ class "list" ] (List.map (viewTask state.rowUi) state.items)
-                , viewEmpty (List.isEmpty state.items)
+                , Ui.emptyState (List.isEmpty state.items) "The inbox is clear."
                 , viewModal state
                 ]
 
@@ -806,23 +671,14 @@ viewToolbar state =
         ]
 
 
-viewBanner : Maybe Banner -> Html Msg
+viewBanner : Maybe Ui.Banner -> Html Msg
 viewBanner banner =
     case banner of
         Just b ->
-            div [ class ("banner " ++ b.variant) ] [ text b.message ]
+            Ui.bannerView b
 
         Nothing ->
-            div [ class "banner", hidden True ] []
-
-
-viewEmpty : Bool -> Html Msg
-viewEmpty show =
-    div
-        [ class "p-6 border border-dashed border-rule rounded-2 text-fg-2 bg-bg-soft"
-        , hidden (not show)
-        ]
-        [ text "The inbox is clear." ]
+            Ui.hiddenBannerView
 
 
 viewTask : RowUi -> Task -> Html Msg
@@ -830,10 +686,10 @@ viewTask rowUi task =
     article [ class "comment" ]
         [ header []
             [ span [ class "who" ] [ text task.title ]
-            , span [ class "text-fg-2" ] [ text (isoDate task.createdAt) ]
+            , span [ class "text-fg-2" ] [ text (Dates.format task.createdAt) ]
             ]
         , div [ class "body stack-tight" ]
-            [ div [ class "task-meta" ] (List.map metaTag (metaFragments task))
+            [ div [ class "task-meta" ] (List.map Ui.metaTag (Ui.metaFragments task))
             , div [ class "actions" ]
                 [ button [ class "btn", type_ "button", onClick (OpenClarify task) ] [ text "Clarify" ]
                 , button [ class "btn ghost", type_ "button", onClick (ToggleTick task.id) ] [ text "Tick" ]
@@ -892,35 +748,6 @@ viewRowUi rowUi task =
             text ""
 
 
-metaTag : String -> Html Msg
-metaTag fragment =
-    span [ class "tag" ] [ text fragment ]
-
-
-metaFragments : Task -> List String
-metaFragments task =
-    List.filterMap identity
-        [ Just (Maybe.withDefault "@anywhere" task.context)
-        , Just (Maybe.withDefault "energy open" task.energy)
-        , Just
-            (case task.timeEstimateMinutes of
-                Just minutes ->
-                    String.fromInt minutes ++ " min"
-
-                Nothing ->
-                    "time open"
-            )
-        , Maybe.map (\who -> "waiting on " ++ who) task.waitingOn
-        , Maybe.map (\date -> "deferred until " ++ isoDate date) task.deferUntil
-        ]
-
-
-{-| Adaptation #4: ISO date part instead of Intl.DateTimeFormat (Elm has no Intl). -}
-isoDate : String -> String
-isoDate =
-    String.left 10
-
-
 
 -- MODAL VIEW
 
@@ -959,14 +786,14 @@ modalHeader clarify =
         ]
 
 
-viewModalBanner : Maybe Banner -> Html Msg
+viewModalBanner : Maybe Ui.Banner -> Html Msg
 viewModalBanner banner =
     case banner of
         Just b ->
-            div [ class ("banner " ++ b.variant) ] [ text b.message ]
+            Ui.bannerView b
 
         Nothing ->
-            div [ class "banner", hidden True ] []
+            Ui.hiddenBannerView
 
 
 clarifyForm : State -> Clarify -> Html Msg
