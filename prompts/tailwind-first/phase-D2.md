@@ -45,10 +45,28 @@ radius `--r-0..4` = 3, 4, 6, 8, 10 px ·
   app/base.js app/tailwind.src.css`) and run the dangling-var check (below).
 - *`@apply` order matters:* a raw decl after `@apply` overrides it (`font:
   inherit` must precede a font-size utility).
-- Computed-string preservation: `shadow-md` (from `@theme --shadow-md`) emits
-  `box-shadow: var(--shadow-md)` → identical computed string. Named
-  `rounded-1` emits `border-radius: var(--radius-1)` → computes to `4px`,
-  identical to today's `rounded-[var(--r-1)]`.
+- Computed-string preservation: named `rounded-1` emits
+  `border-radius: var(--radius-1)` → computes to `4px`, identical to today's
+  `rounded-[var(--r-1)]`.
+- **SHADOW EXCEPTION (learned from the first D2 run — do NOT convert shadows):**
+  a first attempt at this phase converted the box-shadow consumers to
+  `@apply shadow-md`/`shadow-lg`. It FAILED, for two independent reasons, and
+  neither has a workaround in this Tailwind version:
+  1. Tailwind v4 does NOT emit `box-shadow: var(--shadow-md)` for a named
+     shadow utility. It emits a decomposed multi-layer composite
+     (`--tw-shadow: 0 4px 14px var(--tw-shadow-color, #0736421f); box-shadow:
+     var(--tw-inset-shadow), …, var(--tw-shadow);`) with the LIGHT value baked
+     in at build time. That is a non-empty computed-style diff even in light
+     mode (single layer → 5 layers), and it hard-codes the light color so the
+     runtime dark override (which redefines `--shadow-md`) never applies —
+     dark-mode shadows regress to the light color.
+  2. Moving `--shadow-md/lg` into `@theme` while keeping raw
+     `box-shadow: var(--shadow-md)` refs would tree-shake the light default
+     away (D1e), breaking light mode.
+  A runtime-themed, single-layer, byte-exact shadow can't be a Tailwind
+  `@theme` named utility here. Therefore shadows STAY as plain `:root` custom
+  properties with raw `var(--shadow-*)` consumers — untouched. D2c migrates
+  only the fonts.
 
 ## PRE-RUN CHECK (abort = print `PRE-RUN FAIL: <reason>` and stop; no edits)
 
@@ -56,13 +74,30 @@ radius `--r-0..4` = 3, 4, 6, 8, 10 px ·
 cd ~/repos/tasks/workspace
 git status --porcelain            # must be empty
 grep -q '^- D1f' prompts/state/refactor/LEDGER.md   # predecessor complete
-grep -qE -- '--radius-0: var\(--r-0\)' app/tailwind.src.css  # phase not already done
 curl -sf http://localhost:1024/dashboard.html >/dev/null      # server up
 pnpm --filter @tasks/app css:build                             # builds clean as-is
 test ! -f prompts/state/tailwind-first/phase-D2.done           # not already claimed
 ```
 
 All must pass. On pass print `PRE-RUN OK` and continue.
+
+### RESUME AWARENESS (this phase is being re-run after a partial completion)
+
+D2a (radius) and D2b (spacing) were completed and committed in a prior run and
+**stand** — do NOT redo them. Only **D2c (font)** remains, and it was
+re-scoped to exclude shadows (see SHADOW EXCEPTION above). Before each slice,
+check whether it is already applied and SKIP if so:
+
+```bash
+cd ~/repos/tasks/workspace
+grep -q -- '--radius-0: 3px' app/tailwind.src.css   && echo "D2a already done — SKIP"
+grep -q -- '--spacing-1: 4px' app/tailwind.src.css  && echo "D2b already done — SKIP"
+grep -qE 'font-family: var\(--font-sans\)' app/tailwind.src.css && echo "D2c NOT done — RUN it"
+```
+
+Run only the slice(s) not yet applied — in practice that is D2c alone. The
+final commit count for this phase is still 3 (D2a + D2b + D2c); D2a and D2b are
+the pre-existing commits, D2c is the one you add now.
 
 ## WORK — three atomic slices, each with the full verify loop
 
@@ -144,29 +179,28 @@ PY
    `padding-left/right` rewrite — resize via `browser_resize`). Measure
    `margin`, `padding`, `gap`.
 
-### D2c — Shadow + font
+### D2c — Font (shadows deliberately excluded — see SHADOW EXCEPTION above)
 
-1. Move `--shadow-md/--shadow-lg` into `@theme` (light values). The dark
-   overrides in BOTH dark blocks stay where they are (they already override by
-   the same names — verify the names match exactly; the mechanism is proven:
-   unlayered `:root[data-theme]`/media blocks beat `@theme`'s layered defaults).
-2. Replace raw `box-shadow: var(--shadow-md)` → `@apply shadow-md;` and
-   `var(--shadow-lg)` → `@apply shadow-lg;`
-   (`grep -n 'var(--shadow' app/tailwind.src.css` — toolbar, palette-panel,
-   modal-card).
-3. Move `--font-sans/--font-mono` into `@theme`. Replace
-   `font-family: var(--font-sans)` → `@apply font-sans;` (body rule) and
-   `font-family: var(--font-mono)` → `@apply font-mono;` (`code, pre` grouped
-   rule and `.theme-toggle`). NOTE: `.tab`/`.tab-btn` use `font: inherit`
-   (shorthand) — leave those exactly as-is, ordering intact.
-4. After this slice `:root { }` should contain nothing but the scrim comment —
-   if empty, delete the whole `:root` block and stray comment remnants.
-5. Gates. Capture set: dashboard (toolbar boxShadow, palette-panel via Cmd+.
+**Do NOT touch `--shadow-md/--shadow-lg` or their `box-shadow: var(--shadow-*)`
+consumers.** They stay as-is in `:root` (runtime-themed, byte-exact). This
+slice migrates only the fonts.
+
+1. Move `--font-sans/--font-mono` into `@theme` (delete them from `:root`).
+   Replace `font-family: var(--font-sans)` → `@apply font-sans;` (body rule)
+   and `font-family: var(--font-mono)` → `@apply font-mono;` (`code, pre`
+   grouped rule and `.theme-toggle`). NOTE: `.tab`/`.tab-btn` use
+   `font: inherit` (shorthand) — leave those exactly as-is, ordering intact.
+2. After this slice `:root { }` still holds the two `--shadow-md/--shadow-lg`
+   tokens plus the scrim comment — **keep the `:root` block; do NOT delete it.**
+   Only the font tokens leave it.
+3. Gates. Capture set: dashboard (toolbar boxShadow, palette-panel via Cmd+.
    `browser_press_key` "Meta+.", theme-toggle fontFamily), inbox (modal-card:
    un-hide via `document.querySelector(".modal-backdrop.js-modal")
    .removeAttribute("hidden")`; inject `<code>` for fontFamily), body
-   fontFamily. Measure `boxShadow` + `fontFamily` (full strings) both themes —
-   the shadow HAS a dark override, this is the slice's main risk.
+   fontFamily. Measure `boxShadow` + `fontFamily` (full strings) both themes.
+   fontFamily is what this slice changes; boxShadow MUST come back
+   byte-identical (you didn't touch it) — if it doesn't, something else broke,
+   Fail-stop.
 
 ## POST-RUN CHECK (all must pass before reporting done)
 
@@ -175,11 +209,19 @@ cd ~/repos/tasks/workspace
 git status --porcelain                                   # empty (all committed)
 grep -rEn 'var\(--(sp|r)-[0-9]' app/ && echo FAIL || echo ok   # no legacy refs
 grep -rEn 'rounded-\[var' app/ && echo FAIL || echo ok         # no arbitrary radius
-grep -En 'var\(--(shadow|font)-' app/tailwind.src.css && echo FAIL || echo ok
-grep -c ':root {' app/tailwind.src.css                   # 0 (block removed) — the
+grep -En 'var\(--font-' app/tailwind.src.css && echo FAIL || echo ok
+                                                         # font refs gone; shadow
+                                                         # refs (var(--shadow-*))
+                                                         # INTENTIONALLY REMAIN
+                                                         # (SHADOW EXCEPTION)
+grep -c ':root {' app/tailwind.src.css                   # 1 — the :root block stays
+                                                         # (holds --shadow-md/lg +
+                                                         # scrim comment). The
                                                          # dark-override blocks
                                                          # (:root[data-theme] and
-                                                         # media :root:not(...)) remain
+                                                         # media :root:not(...)) also
+                                                         # remain, uncounted by this
+                                                         # grep.
 # dangling-var check → none
 # git log shows 3 new commits "tailwind: ..." since pre-run
 # LEDGER.md has D2a, D2b, D2c lines
