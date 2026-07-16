@@ -237,7 +237,7 @@ function projectControl(view, opts) {
   if (opts.hasNone) {
     optionEls.push(`<option value="${NO_PROJECT}"${view.project === NO_PROJECT ? ' selected' : ''}>${NO_PROJECT_LABEL}</option>`);
   }
-  return `<label class="ctl">project <select class="input js-project">${optionEls.join('')}</select></label>`;
+  return `<label class="inline-flex items-center gap-2 text-caption text-em">project <select class="input js-project w-auto text-ui py-2 px-3">${optionEls.join('')}</select></label>`;
 }
 
 function tagControl(view, tags) {
@@ -245,14 +245,14 @@ function tagControl(view, tags) {
   for (const name of tags) {
     optionEls.push(`<option value="${esc(name)}"${view.tag === name ? ' selected' : ''}>${esc(name)}</option>`);
   }
-  return `<label class="ctl">tag <select class="input js-tag">${optionEls.join('')}</select></label>`;
+  return `<label class="inline-flex items-center gap-2 text-caption text-em">tag <select class="input js-tag w-auto text-ui py-2 px-3">${optionEls.join('')}</select></label>`;
 }
 
 function sortControl(view) {
   const optionEls = SORTS.map(
     (s) => `<option value="${s}"${s === view.sort ? ' selected' : ''}>${SORT_LABELS[s]}</option>`,
   ).join('');
-  return `<label class="ctl">sort <select class="input js-sort">${optionEls}</select></label>`;
+  return `<label class="inline-flex items-center gap-2 text-caption text-em">sort <select class="input js-sort w-auto text-ui py-2 px-3">${optionEls}</select></label>`;
 }
 
 function listSection(view, opts, tags) {
