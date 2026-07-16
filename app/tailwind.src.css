@@ -449,14 +449,6 @@
   .tab-btn.active .count {
     @apply bg-accent text-on-accent;
   }
-
-  .ctl {
-    @apply inline-flex items-center gap-2 text-caption text-em;
-  }
-
-  .ctl .input {
-    @apply w-auto text-ui py-2 px-3;
-  }
 }
 
 /* ---- Unit 3: inbox — shared card/list/form primitives ---- */
