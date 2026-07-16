@@ -221,7 +221,9 @@ function initTheme() {
   let btn = document.querySelector('.theme-toggle');
   if (!btn) {
     btn = document.createElement('button');
-    btn.className = 'theme-toggle';
+    // .theme-toggle rule inlined (phase D5c); the class stays only as the JS hook.
+    btn.className =
+      'theme-toggle fixed top-6 right-6 bg-bg-2 text-fg border border-solid border-rule rounded-4 py-2 px-4 text-ui cursor-pointer z-10 hover:border-accent hover:text-accent font-mono';
     btn.type = 'button';
     btn.setAttribute('aria-label', 'Toggle theme');
     document.body.appendChild(btn);
