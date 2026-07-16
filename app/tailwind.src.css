@@ -334,11 +334,6 @@
     font-size: 12px;
   }
 
-  .theme-toggle {
-    @apply fixed top-6 right-6 bg-bg-2 text-fg border border-solid border-rule rounded-4 py-2 px-4 text-ui cursor-pointer z-10 hover:border-accent hover:text-accent;
-    @apply font-mono;
-  }
-
   .banner {
     @apply py-3 px-4 rounded-1 border border-solid border-rule bg-bg-2;
   }
