@@ -66,15 +66,15 @@
     </div>
 
     <div class="modal-backdrop js-modal" hidden>
-      <div class="modal-card">
-        <header>
+      <div class="w-[min(720px,100%)] max-h-[90vh] overflow-auto border border-solid border-rule rounded-3 bg-bg [box-shadow:var(--shadow-lg)]">
+        <header class="sticky top-0 bg-bg-2 py-4 px-5 flex justify-between items-center [border-bottom:1px_solid_var(--color-rule)]">
           <div class="stack-tight">
             <p class="text-muted text-label font-semibold tracking-label leading-label mb-2 uppercase">Clarify task</p>
             <h2 class="js-modal-title"></h2>
           </div>
           <button class="btn ghost js-close-modal" type="button">Close</button>
         </header>
-        <div class="body stack">
+        <div class="stack p-5">
           <div class="banner js-modal-banner" hidden></div>
           <form class="form-grid js-clarify-form">
             <div class="field">
