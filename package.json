@@ -3,12 +3,17 @@
   "private": true,
   "type": "module",
   "version": "0.1.0",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "pnpm --filter @tasks/server dev",
     "start": "pnpm --filter @tasks/server start",
     "mcp": "pnpm --filter @tasks/mcp start",
     "setup": "pnpm --filter @tasks/mcp setup",
     "test": "pnpm --filter @tasks/server test"
+  },
+  "devDependencies": {
+    "elm": "0.19.2-0"
   }
 }
