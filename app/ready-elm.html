@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>/* theme-no-flash */(function(){try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark")t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+    <title>Ready (Elm spike)</title>
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <main class="main-column">
+        <header class="page-header">
+          <div class="stack-tight">
+            <p class="text-muted text-label font-semibold tracking-label leading-label mb-2 uppercase">Task manager</p>
+            <h1>Ready <span class="text-fg-2">(Elm spike)</span></h1>
+            <p class="text-fg-2">Filter next actions by context, time, and energy.</p>
+          </div>
+          <div class="page-header-actions">
+            <button class="btn ghost js-open-palette" type="button">Open palette <span data-hotkey></span></button>
+          </div>
+        </header>
+
+        <div id="elm-ready"></div>
+      </main>
+
+      <aside class="aside-column stack">
+        <section class="stack-tight">
+          <p class="text-muted text-label font-semibold tracking-label leading-label mb-2 uppercase">Context rules</p>
+          <p class="text-fg-2">Tasks without a context show up everywhere as the @anywhere fallback.</p>
+        </section>
+        <section class="callout">This page is rendered by Elm (spike) — compare with <a href="/ready.html">the JS version</a>.</section>
+      </aside>
+    </div>
+
+    <script src="/ready-elm.js"></script>
+    <script type="module">
+      import { initPage } from '/base.js';
+      initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the list
+      Elm.Ready.init({ node: document.getElementById('elm-ready') });
+    </script>
+  </body>
+</html>
