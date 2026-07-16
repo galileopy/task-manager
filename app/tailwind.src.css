@@ -117,6 +117,21 @@
   --spacing-6: 20px;
   --spacing-7: 24px;
   --spacing-8: 32px;
+  /* Type scale — plain size tokens, NO --text-*--line-height pairs (a pair
+     would emit line-height too and change computed lineHeight). --tracking-* /
+     --leading-* are separate single-property namespaces. */
+  --text-tiny: 10px;
+  --text-label: 11px;
+  --text-caption: 12px;
+  --text-ui: 13px;
+  --text-note: 14px;
+  --text-body: 15px;
+  --text-h3: 16px;
+  --text-h2: 20px;
+  --text-title: 24px;
+  --tracking-label: 0.08em;
+  --leading-label: 1.4;
+  --leading-heading: 1.2;
   --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
   --font-mono: "SF Mono", Menlo, Consolas, ui-monospace, monospace;
 }
@@ -265,7 +280,7 @@
   }
 
   .btn {
-    @apply bg-accent text-on-accent py-2 px-4 rounded-1 cursor-pointer text-[13px] font-semibold;
+    @apply bg-accent text-on-accent py-2 px-4 rounded-1 cursor-pointer text-ui font-semibold;
     border: none;
     font-family: inherit;
   }
@@ -284,7 +299,7 @@
 
   .input,
   select.input {
-    @apply w-full box-border bg-bg text-fg border border-solid border-rule rounded-1 py-3 px-4 text-[13px];
+    @apply w-full box-border bg-bg text-fg border border-solid border-rule rounded-1 py-3 px-4 text-ui;
     font-family: inherit;
   }
 
@@ -321,7 +336,7 @@
   }
 
   .aside-nav-title {
-    @apply text-[11px] font-semibold tracking-[0.08em] uppercase text-muted mb-3;
+    @apply text-label font-semibold tracking-label uppercase text-muted mb-3;
   }
 
   .aside-nav ul {
@@ -333,7 +348,7 @@
   }
 
   .aside-nav a {
-    @apply block py-2 px-3 rounded-1 text-fg no-underline text-[13px] leading-[1.3];
+    @apply block py-2 px-3 rounded-1 text-fg no-underline text-ui leading-[1.3];
   }
 
   .aside-nav a:hover {
@@ -346,7 +361,7 @@
   }
 
   .theme-toggle {
-    @apply fixed top-[20px] right-[20px] bg-bg-2 text-fg border border-solid border-rule rounded-4 py-[6px] px-[12px] text-[13px] cursor-pointer z-10;
+    @apply fixed top-[20px] right-[20px] bg-bg-2 text-fg border border-solid border-rule rounded-4 py-[6px] px-[12px] text-ui cursor-pointer z-10;
     @apply font-mono;
   }
 
@@ -433,7 +448,7 @@
 /* ---- Unit 2: dashboard dynamic/shared classes (pill, tab-btn, ctl) ---- */
 @layer components {
   .pill {
-    @apply inline-block text-[11px] bg-code-bg border border-solid border-accent-2 text-label-fg py-px px-3 rounded-4;
+    @apply inline-block text-label bg-code-bg border border-solid border-accent-2 text-label-fg py-px px-3 rounded-4;
   }
 
   .pill.warning {
@@ -447,7 +462,7 @@
 
   .tab-btn {
     font: inherit;
-    @apply text-em cursor-pointer text-[13px] py-2 px-3 -mb-px;
+    @apply text-em cursor-pointer text-ui py-2 px-3 -mb-px;
     background: none;
     border: none;
     border-bottom: 2px solid transparent;
@@ -463,7 +478,7 @@
   }
 
   .tab-btn .count {
-    @apply inline-block min-w-[16px] py-0 px-[5px] rounded-[999px] bg-bg-2 text-em text-[11px] text-center;
+    @apply inline-block min-w-[16px] py-0 px-[5px] rounded-[999px] bg-bg-2 text-em text-label text-center;
   }
 
   .tab-btn.active .count {
@@ -471,11 +486,11 @@
   }
 
   .ctl {
-    @apply inline-flex items-center gap-2 text-[12px] text-em;
+    @apply inline-flex items-center gap-2 text-caption text-em;
   }
 
   .ctl .input {
-    @apply w-auto text-[13px] py-2 px-3;
+    @apply w-auto text-ui py-2 px-3;
   }
 }
 
@@ -488,7 +503,7 @@
 
   .comment header,
   .panel header {
-    @apply flex justify-between items-center gap-3 py-3 px-5 bg-bg-2 text-muted text-[13px];
+    @apply flex justify-between items-center gap-3 py-3 px-5 bg-bg-2 text-muted text-ui;
     border-bottom: 1px solid var(--color-rule);
   }
 
@@ -519,7 +534,7 @@
   .comment .body blockquote p { margin: 0; }
   .comment .body code { font-size: 85%; }
   .comment header .label {
-    @apply text-[11px] bg-code-bg border border-solid border-accent-2 text-label-fg py-px px-3 rounded-4;
+    @apply text-label bg-code-bg border border-solid border-accent-2 text-label-fg py-px px-3 rounded-4;
   }
 
   .list {
@@ -535,7 +550,7 @@
   }
 
   .field label {
-    @apply text-fg-2 text-[13px];
+    @apply text-fg-2 text-ui;
   }
 
   .form-grid {
@@ -547,7 +562,7 @@
   }
 
   .callout {
-    @apply border-l-[3px] [border-left-style:solid] border-l-accent bg-bg-2 py-4 px-5 rounded-r-1 m-0 text-[14px];
+    @apply border-l-[3px] [border-left-style:solid] border-l-accent bg-bg-2 py-4 px-5 rounded-r-1 m-0 text-note;
   }
 
   .callout.warn {
@@ -589,7 +604,7 @@
 
   .tab {
     font: inherit;
-    @apply py-3 px-5 bg-transparent text-muted text-[13px] cursor-pointer rounded-t-1;
+    @apply py-3 px-5 bg-transparent text-muted text-ui cursor-pointer rounded-t-1;
     border: 1px solid transparent;
     border-bottom: 0;
   }
