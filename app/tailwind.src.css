@@ -22,10 +22,6 @@
   /* elevation */
   --shadow-md: 0 4px 14px rgba(7, 54, 66, 0.12);
   --shadow-lg: 0 6px 20px rgba(7, 54, 66, 0.18);
-
-  /* type */
-  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
-  --font-mono: "SF Mono", Menlo, Consolas, ui-monospace, monospace;
 }
 
 /* ---------- dark theme (auto + manual) ---------- */
@@ -121,6 +117,8 @@
   --spacing-6: 20px;
   --spacing-7: 24px;
   --spacing-8: 32px;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-mono: "SF Mono", Menlo, Consolas, ui-monospace, monospace;
 }
 
 /* ============================================================
@@ -138,7 +136,7 @@
     padding: 0;
     background: var(--color-bg);
     color: var(--color-fg);
-    font-family: var(--font-sans);
+    @apply font-sans;
     font-size: 15px;
     line-height: 1.55;
   }
@@ -147,7 +145,7 @@
   ul, ol { margin: 6px 0 12px; padding-left: 22px; }
   li { margin: 3px 0; }
 
-  code, pre { font-family: var(--font-mono); font-size: 13px; }
+  code, pre { @apply font-mono; font-size: 13px; }
   code {
     background: var(--color-code-bg);
     border: 1px solid var(--color-rule);
@@ -349,7 +347,7 @@
 
   .theme-toggle {
     @apply fixed top-[20px] right-[20px] bg-bg-2 text-fg border border-solid border-rule rounded-4 py-[6px] px-[12px] text-[13px] cursor-pointer z-10;
-    font-family: var(--font-mono);
+    @apply font-mono;
   }
 
   .theme-toggle:hover { border-color: var(--color-accent); color: var(--color-accent); }
