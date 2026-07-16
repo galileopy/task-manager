@@ -41,6 +41,10 @@ type alias Task =
     , deferUntil : Maybe String
     , createdAt : String
     , ageDays : Maybe Int
+    , dueAt : Maybe String
+    , priority : Maybe String
+    , tags : List String
+    , parentTaskId : Maybe String
     }
 
 
@@ -63,6 +67,10 @@ taskDecoder =
         |> andMap (D.field "deferUntil" (D.nullable D.string))
         |> andMap (D.field "createdAt" D.string)
         |> andMap (optionalField "ageDays" D.int)
+        |> andMap (D.field "dueAt" (D.nullable D.string))
+        |> andMap (D.field "priority" (D.nullable D.string))
+        |> andMap (D.field "tags" (D.list D.string))
+        |> andMap (D.field "parentTaskId" (D.nullable D.string))
 
 
 andMap : D.Decoder a -> D.Decoder (a -> b) -> D.Decoder b
