@@ -8,7 +8,7 @@ function renderTaskList(container, tasks) {
 
   if (!tasks.length) {
     const empty = document.createElement('div');
-    empty.className = 'p-6 border border-dashed border-rule rounded-[var(--r-2)] text-fg-2 bg-[color-mix(in_srgb,var(--bg-2)_60%,var(--bg))]';
+    empty.className = 'p-6 border border-dashed border-rule rounded-[var(--r-2)] text-fg-2 bg-[color-mix(in_srgb,var(--color-bg-2)_60%,var(--color-bg))]';
     empty.textContent = 'Nothing to show here.';
     container.appendChild(empty);
     return;
