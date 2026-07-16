@@ -174,8 +174,7 @@ function mountAsideNav() {
   // A_LINK; the active link swaps the hover set for the solid-accent state
   // (matching the old .aside-nav a.active override, which won on hover too).
   const A_LINK = 'block py-2 px-3 rounded-1 no-underline text-ui leading-[1.3]';
-  const A_REST =
-    'text-fg hover:bg-[color-mix(in_srgb,var(--color-accent)_12%,transparent)] hover:text-accent';
+  const A_REST = 'text-fg hover:bg-accent-soft hover:text-accent';
   const A_ACTIVE = 'bg-accent text-on-accent font-semibold';
   const items = commands
     .map((c) => {

@@ -104,6 +104,13 @@
   --color-warn: #cb4b16;
   --color-success: #859900;
   --color-warning: #b58900;
+  /* Derived blend tokens (phase D5f). Defined in terms of the theme-varying
+     --color-* vars above, so the inner var()s resolve at runtime per theme — no
+     dark overrides needed. Emitted onto :root when a named utility uses them. */
+  --color-bg-soft: color-mix(in srgb, var(--color-bg-2) 60%, var(--color-bg));
+  --color-accent-soft: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  --color-accent-wash: color-mix(in srgb, var(--color-accent) 12%, var(--color-bg));
+  --color-accent-2-soft: color-mix(in srgb, var(--color-accent-2) 8%, transparent);
   --radius-0: 3px;
   --radius-1: 4px;
   --radius-2: 6px;
@@ -372,7 +379,7 @@
   }
 
   .palette-item.active {
-    background: color-mix(in srgb, var(--color-accent) 12%, var(--color-bg));
+    @apply bg-accent-wash;
   }
 
   .palette-empty {
@@ -458,7 +465,7 @@
   .comment .body p:last-child { margin: 0; }
   .comment .body blockquote {
     border-left: 3px solid var(--color-accent-2);
-    background: color-mix(in srgb, var(--color-accent-2) 8%, transparent);
+    @apply bg-accent-2-soft;
     margin: 12px 0 0;
     padding: 8px 12px;
     color: var(--color-fg);
