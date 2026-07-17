@@ -1,0 +1,1104 @@
+port module Dashboard exposing (main)
+
+{-| Elm spike: port of app/views/dashboard.js — the homepage.
+
+`GET /api/v1/dashboard` returns a **pre-built view model** (buildViewModel on
+the server), not raw Taskwarrior tasks: each row already carries a computed
+`cardClass`, a `pills` list (structured `{cls,text}`, safe to render as
+normal Elm nodes), and `metaBits`/`annotations` — small fragments of
+**already-escaped HTML** the JS version splices straight into `innerHTML`
+(e.g. `metaBits` may contain `<span class="due today">due today</span>`, and
+`annotations` may contain `<a href="...">SA-3311</a>`). This view model shape
+has none of `Api.Task`'s fields (no context/energy/waitingOn/notes — the
+per-row facts are pre-rendered into those two string lists instead), so it
+does not fit `TaskList`'s `Config` (built around `Api.Task` + the
+context/energy/time/waiting/defer meta convention) — this page keeps its own
+small row type and view instead. `Ui.actionButton` (the busy-disable pattern)
+and `Ui.warn`/`Ui.bannerView` are still reused directly.
+
+To reproduce the "splice trusted HTML" behavior faithfully without a full
+sanitizer, `metaBits`/`annotations` are rendered via
+`Html.Attributes.property "innerHTML"` — a direct DOM-property assignment,
+the same trust boundary the JS already has (the fragments come from our own
+server, never from the task description itself, which is escaped upstream).
+
+**Querystring** (`?state=`, `?project=`, `?tag=`, `?sort=`) — flags-in/
+port-out, the pattern `ProjectDetail.elm`/`WeeklyReview.elm` established:
+the host page passes `window.location.search` in as a flag; every control
+change fires the outbound `pushQuery : String -> Cmd msg` port, which the
+host page wires to `history.replaceState` (see dashboard-elm.html).
+
+**Simplifications** (documented, not silent):
+
+  - A stale `?project=`/`?tag=` that no longer matches any present value is
+    simply treated as "All" at render time (JS additionally writes the URL
+    back to drop it; we don't bother — the rendered list is correct either
+    way, only the URL stays stale, which self-heals on the next control
+    change).
+  - The annotate/tick inline forms are mutually exclusive — only one row's
+    form is open at a time — mirroring `TaskList.elm`'s established
+    `WaitingUi` convention, rather than the JS's fully independent
+    per-row-element toggle (harmless: these forms ship implemented but
+    unexercised per this phase's contract).
+  - The row copy-to-clipboard button is wired through an outbound
+    `copyUuid : String -> Cmd msg` port (Elm has no direct clipboard
+    access), read-only and safe to exercise.
+-}
+
+import Browser
+import Dict exposing (Dict)
+import Html exposing (Html, button, div, form, h2, input, label, option, section, select, span, table, tbody, td, text, tr)
+import Html.Attributes as A exposing (class, disabled, hidden, id, property, selected, type_, value)
+import Html.Events exposing (onClick, onInput, onSubmit)
+import Http
+import Json.Decode as D
+import Json.Encode as E
+import Ui
+import Url
+
+
+
+-- MODEL
+
+
+type alias Pill =
+    { cls : String, text : String }
+
+
+type alias DashTask =
+    { cardClass : String
+    , desc : String
+    , metaBits : List String
+    , uuid : String
+    , shortUuid : String
+    , isActive : Bool
+    , pills : List Pill
+    , annotations : List String
+    , project : Maybe String
+    , tags : List String
+    , urgency : Float
+    , dueISO : Maybe String
+    }
+
+
+type alias InProgress =
+    { count : Int, tasks : List DashTask }
+
+
+type alias Payload =
+    { dateStr : String
+    , inProgress : InProgress
+    , states : Dict String (List DashTask)
+    , counts : Dict String Int
+    }
+
+
+type alias View =
+    { state : String
+    , project : Maybe String
+    , tag : Maybe String
+    , sort : String
+    }
+
+
+{-| Which row's inline annotate/tick form is open, and its current input
+value. Only one of each kind can be open at a time (see module doc). -}
+type RowUi
+    = NoRowUi
+    | RowOpen String String
+
+
+type alias State =
+    { dateStr : String
+    , inProgress : InProgress
+    , states : Dict String (List DashTask)
+    , counts : Dict String Int
+    , view : View
+    , annotUi : RowUi
+    , tickUi : RowUi
+    , busyId : Maybe String
+    , banner : Maybe Ui.Banner
+    }
+
+
+type Model
+    = Loading String
+    | Failed String
+    | Loaded State
+
+
+type alias Flags =
+    { search : String }
+
+
+init : Flags -> ( Model, Cmd Msg )
+init flags =
+    ( Loading flags.search, fetchDashboard )
+
+
+
+-- CONSTANTS (mirrors dashboard.js's STATES/SORTS/labels/sentinels)
+
+
+states : List String
+states =
+    [ "inbox", "next", "waiting", "someday" ]
+
+
+stateLabel : String -> String
+stateLabel s =
+    case s of
+        "next" ->
+            "Next"
+
+        "inbox" ->
+            "Inbox"
+
+        "waiting" ->
+            "Waiting"
+
+        "someday" ->
+            "Someday"
+
+        _ ->
+            s
+
+
+defaultState : String
+defaultState =
+    "next"
+
+
+sorts : List String
+sorts =
+    [ "due", "project", "urgency" ]
+
+
+sortLabel : String -> String
+sortLabel s =
+    case s of
+        "due" ->
+            "Due"
+
+        "project" ->
+            "Project"
+
+        "urgency" ->
+            "Urgency"
+
+        _ ->
+            s
+
+
+defaultSort : String
+defaultSort =
+    "due"
+
+
+noProject : String
+noProject =
+    "__none__"
+
+
+noProjectLabel : String
+noProjectLabel =
+    "(no project)"
+
+
+tabTags : List String
+tabTags =
+    [ "in", "next", "waiting", "someday" ]
+
+
+
+-- PORTS
+
+
+port pushQuery : String -> Cmd msg
+
+
+port copyUuid : String -> Cmd msg
+
+
+
+-- UPDATE
+
+
+type Msg
+    = GotModel (Result Http.Error Payload)
+    | Reloaded (Result Http.Error Payload)
+    | SetState String
+    | SetProject String
+    | SetTag String
+    | SetSort String
+    | ToggleAnnot String
+    | SetAnnotValue String String
+    | SubmitAnnot String
+    | ToggleTick String
+    | SetTickValue String String
+    | SubmitTick String
+    | RunAction String String
+    | Wrote (Result Http.Error ())
+    | CopyUuid String
+
+
+update : Msg -> Model -> ( Model, Cmd Msg )
+update msg model =
+    case ( msg, model ) of
+        ( GotModel (Ok payload), Loading search ) ->
+            ( Loaded (freshState search payload), Cmd.none )
+
+        ( GotModel (Err err), Loading _ ) ->
+            ( Failed (httpErrorLabel err), Cmd.none )
+
+        ( Reloaded (Ok payload), Loaded state ) ->
+            ( Loaded
+                { state
+                    | dateStr = payload.dateStr
+                    , inProgress = payload.inProgress
+                    , states = payload.states
+                    , counts = payload.counts
+                    , annotUi = NoRowUi
+                    , tickUi = NoRowUi
+                    , busyId = Nothing
+                }
+            , Cmd.none
+            )
+
+        ( Reloaded (Err err), Loaded state ) ->
+            ( Loaded { state | busyId = Nothing, banner = Just (Ui.warn (httpErrorLabel err)) }, Cmd.none )
+
+        ( _, Loaded state ) ->
+            updateLoaded msg state
+
+        _ ->
+            ( model, Cmd.none )
+
+
+freshState : String -> Payload -> State
+freshState search payload =
+    { dateStr = payload.dateStr
+    , inProgress = payload.inProgress
+    , states = payload.states
+    , counts = payload.counts
+    , view = viewFromSearch search
+    , annotUi = NoRowUi
+    , tickUi = NoRowUi
+    , busyId = Nothing
+    , banner = Nothing
+    }
+
+
+updateLoaded : Msg -> State -> ( Model, Cmd Msg )
+updateLoaded msg state =
+    case msg of
+        SetState s ->
+            withCurrentView (\v -> { v | state = s }) state
+
+        SetProject raw ->
+            withCurrentView (\v -> { v | project = nonEmpty raw }) state
+
+        SetTag raw ->
+            withCurrentView (\v -> { v | tag = nonEmpty raw }) state
+
+        SetSort raw ->
+            withCurrentView (\v -> { v | sort = raw }) state
+
+        ToggleAnnot uuid ->
+            ( Loaded { state | annotUi = toggleRowUi state.annotUi uuid }, Cmd.none )
+
+        SetAnnotValue uuid v ->
+            ( Loaded { state | annotUi = setRowUiValue state.annotUi uuid v }, Cmd.none )
+
+        SubmitAnnot uuid ->
+            case rowUiValueFor state.annotUi uuid of
+                Just note ->
+                    if String.trim note == "" then
+                        ( Loaded state, Cmd.none )
+
+                    else
+                        ( Loaded { state | busyId = Just uuid, annotUi = NoRowUi }
+                        , postAnnotate uuid (String.trim note)
+                        )
+
+                Nothing ->
+                    ( Loaded state, Cmd.none )
+
+        ToggleTick uuid ->
+            ( Loaded { state | tickUi = toggleRowUi state.tickUi uuid }, Cmd.none )
+
+        SetTickValue uuid v ->
+            ( Loaded { state | tickUi = setRowUiValue state.tickUi uuid v }, Cmd.none )
+
+        SubmitTick uuid ->
+            case rowUiValueFor state.tickUi uuid of
+                Just date ->
+                    if String.trim date == "" then
+                        ( Loaded state, Cmd.none )
+
+                    else
+                        ( Loaded { state | busyId = Just uuid, tickUi = NoRowUi }
+                        , postTick uuid date
+                        )
+
+                Nothing ->
+                    ( Loaded state, Cmd.none )
+
+        RunAction uuid action ->
+            ( Loaded { state | busyId = Just uuid }, postAction uuid action )
+
+        Wrote (Ok ()) ->
+            ( Loaded state, reload )
+
+        Wrote (Err err) ->
+            ( Loaded { state | busyId = Nothing, banner = Just (Ui.warn (httpErrorLabel err)) }, Cmd.none )
+
+        CopyUuid uuid ->
+            ( Loaded state, copyUuid uuid )
+
+        GotModel _ ->
+            ( Loaded state, Cmd.none )
+
+        Reloaded _ ->
+            ( Loaded state, Cmd.none )
+
+
+{-| Apply a view-record patch and push the resulting querystring out. -}
+withCurrentView : (View -> View) -> State -> ( Model, Cmd Msg )
+withCurrentView f state =
+    let
+        newView =
+            f state.view
+    in
+    ( Loaded { state | view = newView }, pushQuery (buildQuery newView) )
+
+
+nonEmpty : String -> Maybe String
+nonEmpty raw =
+    if raw == "" then
+        Nothing
+
+    else
+        Just raw
+
+
+toggleRowUi : RowUi -> String -> RowUi
+toggleRowUi rowUi uuid =
+    case rowUi of
+        RowOpen openId _ ->
+            if openId == uuid then
+                NoRowUi
+
+            else
+                RowOpen uuid ""
+
+        NoRowUi ->
+            RowOpen uuid ""
+
+
+setRowUiValue : RowUi -> String -> String -> RowUi
+setRowUiValue rowUi uuid v =
+    case rowUi of
+        RowOpen openId _ ->
+            if openId == uuid then
+                RowOpen uuid v
+
+            else
+                rowUi
+
+        NoRowUi ->
+            NoRowUi
+
+
+rowUiValueFor : RowUi -> String -> Maybe String
+rowUiValueFor rowUi uuid =
+    case rowUi of
+        RowOpen openId v ->
+            if openId == uuid then
+                Just v
+
+            else
+                Nothing
+
+        NoRowUi ->
+            Nothing
+
+
+
+-- HTTP
+
+
+fetchDashboard : Cmd Msg
+fetchDashboard =
+    Http.get { url = "/api/v1/dashboard", expect = Http.expectJson GotModel payloadDecoder }
+
+
+reload : Cmd Msg
+reload =
+    Http.get { url = "/api/v1/dashboard", expect = Http.expectJson Reloaded payloadDecoder }
+
+
+postAction : String -> String -> Cmd Msg
+postAction uuid action =
+    Http.post
+        { url = "/tasks/" ++ uuid ++ "/" ++ action
+        , body = Http.emptyBody
+        , expect = Http.expectWhatever Wrote
+        }
+
+
+postAnnotate : String -> String -> Cmd Msg
+postAnnotate uuid note =
+    Http.post
+        { url = "/tasks/" ++ uuid ++ "/annotate"
+        , body = Http.jsonBody (E.object [ ( "note", E.string note ) ])
+        , expect = Http.expectWhatever Wrote
+        }
+
+
+postTick : String -> String -> Cmd Msg
+postTick uuid date =
+    Http.post
+        { url = "/tasks/" ++ uuid ++ "/tick"
+        , body = Http.jsonBody (E.object [ ( "date", E.string date ) ])
+        , expect = Http.expectWhatever Wrote
+        }
+
+
+httpErrorLabel : Http.Error -> String
+httpErrorLabel err =
+    case err of
+        Http.BadStatus code ->
+            "Request failed (" ++ String.fromInt code ++ ")"
+
+        Http.BadBody detail ->
+            "Unexpected response: " ++ detail
+
+        Http.Timeout ->
+            "Request timed out"
+
+        Http.NetworkError ->
+            "Network error"
+
+        Http.BadUrl url ->
+            "Bad URL: " ++ url
+
+
+
+-- DECODERS
+
+
+andMap : D.Decoder a -> D.Decoder (a -> b) -> D.Decoder b
+andMap =
+    D.map2 (|>)
+
+
+pillDecoder : D.Decoder Pill
+pillDecoder =
+    D.map2 Pill
+        (D.field "cls" D.string)
+        (D.field "text" D.string)
+
+
+taskDecoder : D.Decoder DashTask
+taskDecoder =
+    D.succeed DashTask
+        |> andMap (D.field "cardClass" D.string)
+        |> andMap (D.field "desc" D.string)
+        |> andMap (D.field "metaBits" (D.list D.string))
+        |> andMap (D.field "uuid" D.string)
+        |> andMap (D.field "shortUuid" D.string)
+        |> andMap (D.field "isActive" D.bool)
+        |> andMap (D.field "pills" (D.list pillDecoder))
+        |> andMap (D.field "annotations" (D.list D.string))
+        |> andMap (D.field "project" (D.nullable D.string))
+        |> andMap (D.field "tags" (D.list D.string))
+        |> andMap (D.field "urgency" D.float)
+        |> andMap (D.field "dueISO" (D.nullable D.string))
+
+
+inProgressDecoder : D.Decoder InProgress
+inProgressDecoder =
+    D.map2 InProgress
+        (D.field "count" D.int)
+        (D.field "tasks" (D.list taskDecoder))
+
+
+payloadDecoder : D.Decoder Payload
+payloadDecoder =
+    D.map4 Payload
+        (D.field "dateStr" D.string)
+        (D.field "inProgress" inProgressDecoder)
+        (D.field "states" (D.dict (D.list taskDecoder)))
+        (D.field "counts" (D.dict D.int))
+
+
+
+-- QUERYSTRING
+
+
+viewFromSearch : String -> View
+viewFromSearch search =
+    let
+        params =
+            paramsFrom search
+    in
+    { state = Dict.get "state" params |> Maybe.withDefault "" |> oneOfOr states defaultState
+    , project = Dict.get "project" params
+    , tag = Dict.get "tag" params
+    , sort = Dict.get "sort" params |> Maybe.withDefault "" |> oneOfOr sorts defaultSort
+    }
+
+
+oneOfOr : List String -> String -> String -> String
+oneOfOr allowed fallback candidate =
+    if List.member candidate allowed then
+        candidate
+
+    else
+        fallback
+
+
+paramsFrom : String -> Dict String String
+paramsFrom search =
+    search
+        |> stripLeadingQuestionMark
+        |> String.split "&"
+        |> List.filterMap paramPair
+        |> Dict.fromList
+
+
+stripLeadingQuestionMark : String -> String
+stripLeadingQuestionMark s =
+    if String.startsWith "?" s then
+        String.dropLeft 1 s
+
+    else
+        s
+
+
+paramPair : String -> Maybe ( String, String )
+paramPair pair =
+    case String.split "=" pair of
+        [ k, v ] ->
+            Just ( k, Maybe.withDefault v (Url.percentDecode v) )
+
+        _ ->
+            Nothing
+
+
+buildQuery : View -> String
+buildQuery v =
+    let
+        params =
+            List.filterMap identity
+                [ if v.state /= defaultState then
+                    Just ("state=" ++ v.state)
+
+                  else
+                    Nothing
+                , v.project |> Maybe.map (\p -> "project=" ++ Url.percentEncode p)
+                , v.tag |> Maybe.map (\t -> "tag=" ++ Url.percentEncode t)
+                , if v.sort /= defaultSort then
+                    Just ("sort=" ++ v.sort)
+
+                  else
+                    Nothing
+                ]
+    in
+    if List.isEmpty params then
+        ""
+
+    else
+        "?" ++ String.join "&" params
+
+
+
+-- FILTER / SORT (mirrors dashboard.js's projectOptions/tagOptions/effective*/SORTERS)
+
+
+type alias ProjectOpts =
+    { names : List String, hasNone : Bool }
+
+
+projectOptions : Dict String (List DashTask) -> ProjectOpts
+projectOptions byState =
+    let
+        allTasks =
+            List.concatMap (\s -> Dict.get s byState |> Maybe.withDefault []) states
+
+        names =
+            allTasks
+                |> List.filterMap .project
+                |> List.foldl
+                    (\p acc ->
+                        if List.member p acc then
+                            acc
+
+                        else
+                            p :: acc
+                    )
+                    []
+                |> List.sort
+
+        hasNone =
+            List.any (\t -> t.project == Nothing) allTasks
+    in
+    { names = names, hasNone = hasNone }
+
+
+tagOptions : Dict String (List DashTask) -> List String
+tagOptions byState =
+    states
+        |> List.concatMap (\s -> Dict.get s byState |> Maybe.withDefault [])
+        |> List.concatMap .tags
+        |> List.filter (\t -> not (List.member t tabTags))
+        |> List.foldl
+            (\t acc ->
+                if List.member t acc then
+                    acc
+
+                else
+                    t :: acc
+            )
+            []
+        |> List.sort
+
+
+effectiveProject : Maybe String -> ProjectOpts -> Maybe String
+effectiveProject viewProject opts =
+    case viewProject of
+        Just p ->
+            if p == noProject then
+                if opts.hasNone then
+                    Just noProject
+
+                else
+                    Nothing
+
+            else if List.member p opts.names then
+                Just p
+
+            else
+                Nothing
+
+        Nothing ->
+            Nothing
+
+
+effectiveTag : Maybe String -> List String -> Maybe String
+effectiveTag viewTag tags =
+    case viewTag of
+        Just t ->
+            if List.member t tags then
+                Just t
+
+            else
+                Nothing
+
+        Nothing ->
+            Nothing
+
+
+selectRows : State -> ProjectOpts -> List String -> List DashTask
+selectRows state opts tags =
+    let
+        base =
+            Dict.get state.view.state state.states |> Maybe.withDefault []
+
+        byProject =
+            case effectiveProject state.view.project opts of
+                Just p ->
+                    if p == noProject then
+                        List.filter (\t -> t.project == Nothing) base
+
+                    else
+                        List.filter (\t -> t.project == Just p) base
+
+                Nothing ->
+                    base
+
+        byTag =
+            case effectiveTag state.view.tag tags of
+                Just t ->
+                    List.filter (\task -> List.member t task.tags) byProject
+
+                Nothing ->
+                    byProject
+    in
+    List.sortWith (sorterFor state.view.sort) byTag
+
+
+sorterFor : String -> (DashTask -> DashTask -> Order)
+sorterFor sort =
+    case sort of
+        "project" ->
+            sortByProject
+
+        "urgency" ->
+            sortByUrgency
+
+        _ ->
+            sortByDue
+
+
+sortByUrgency : DashTask -> DashTask -> Order
+sortByUrgency a b =
+    compare b.urgency a.urgency
+
+
+sortByDue : DashTask -> DashTask -> Order
+sortByDue a b =
+    if a.dueISO == b.dueISO then
+        sortByUrgency a b
+
+    else
+        case ( a.dueISO, b.dueISO ) of
+            ( Nothing, _ ) ->
+                GT
+
+            ( _, Nothing ) ->
+                LT
+
+            ( Just da, Just db ) ->
+                compare da db
+
+
+sortByProject : DashTask -> DashTask -> Order
+sortByProject a b =
+    if a.project == b.project then
+        sortByUrgency a b
+
+    else
+        case ( a.project, b.project ) of
+            ( Nothing, _ ) ->
+                GT
+
+            ( _, Nothing ) ->
+                LT
+
+            ( Just pa, Just pb ) ->
+                compare pa pb
+
+
+
+-- VIEW
+
+
+view : Model -> Html Msg
+view model =
+    case model of
+        Loading _ ->
+            div [ class "toolbar" ] [ Html.strong [] [ text "Loading…" ] ]
+
+        Failed message ->
+            Ui.bannerView (Ui.warn message)
+
+        Loaded state ->
+            let
+                opts =
+                    projectOptions state.states
+
+                tags =
+                    tagOptions state.states
+            in
+            div [ class "stack" ]
+                [ Html.p [ class "text-fg-2" ] [ text state.dateStr ]
+                , case state.banner of
+                    Just b ->
+                        Ui.bannerView b
+
+                    Nothing ->
+                        Ui.hiddenBannerView
+                , if state.inProgress.count > 0 then
+                    inProgressSection state.busyId state.annotUi state.tickUi state.inProgress
+
+                  else
+                    text ""
+                , listSection state opts tags
+                ]
+
+
+inProgressSection : Maybe String -> RowUi -> RowUi -> InProgress -> Html Msg
+inProgressSection busyId annotUi tickUi inProgress =
+    section []
+        [ h2 [] [ text "In progress ", span [ class "count" ] [ text (String.fromInt inProgress.count) ] ]
+        , table [ class "task-table" ]
+            [ tbody [] (List.map (taskRow busyId annotUi tickUi { showNext = False, hideSomeday = False }) inProgress.tasks) ]
+        ]
+
+
+listSection : State -> ProjectOpts -> List String -> Html Msg
+listSection state opts tags =
+    let
+        rows =
+            selectRows state opts tags
+
+        showNext =
+            state.view.state /= "next"
+
+        hideSomeday =
+            state.view.state == "someday"
+
+        filterLabel =
+            [ effectiveProject state.view.project opts
+                |> Maybe.map
+                    (\p ->
+                        "in "
+                            ++ (if p == noProject then
+                                    noProjectLabel
+
+                                else
+                                    p
+                               )
+                    )
+            , effectiveTag state.view.tag tags |> Maybe.map (\t -> "tagged " ++ t)
+            ]
+                |> List.filterMap identity
+                |> String.join ", "
+
+        body =
+            if List.isEmpty rows then
+                div [ class "tab-empty" ]
+                    [ text
+                        ("No "
+                            ++ stateLabel state.view.state
+                            ++ " tasks"
+                            ++ (if filterLabel == "" then
+                                    ""
+
+                                else
+                                    " " ++ filterLabel
+                               )
+                            ++ "."
+                        )
+                    ]
+
+            else
+                table [ class "task-table" ]
+                    [ tbody [] (List.map (taskRow state.busyId state.annotUi state.tickUi { showNext = showNext, hideSomeday = hideSomeday }) rows) ]
+    in
+    section []
+        [ div [ class "flex flex-wrap items-end justify-between gap-4 mb-5 border-b border-rule" ]
+            [ filterBar state.view state.counts
+            , div [ class "flex flex-wrap items-center gap-4 pb-2" ]
+                [ projectControl state.view opts
+                , tagControl state.view tags
+                , sortControl state.view
+                ]
+            ]
+        , body
+        ]
+
+
+filterBar : View -> Dict String Int -> Html Msg
+filterBar v counts =
+    div [ class "flex gap-1" ]
+        (List.map (stateChip v counts) states)
+
+
+stateChip : View -> Dict String Int -> String -> Html Msg
+stateChip v counts s =
+    button
+        [ class ("tab-btn" ++ (if s == v.state then " active" else ""))
+        , type_ "button"
+        , onClick (SetState s)
+        ]
+        [ text (stateLabel s ++ " ")
+        , span [ class "count" ] [ text (String.fromInt (Dict.get s counts |> Maybe.withDefault 0)) ]
+        ]
+
+
+projectControl : View -> ProjectOpts -> Html Msg
+projectControl v opts =
+    let
+        allOption =
+            option [ value "", selected (v.project == Nothing) ] [ text "All projects" ]
+
+        nameOptions =
+            List.map (\name -> option [ value name, selected (v.project == Just name) ] [ text name ]) opts.names
+
+        noneOption =
+            if opts.hasNone then
+                [ option [ value noProject, selected (v.project == Just noProject) ] [ text noProjectLabel ] ]
+
+            else
+                []
+    in
+    label [ class "inline-flex items-center gap-2 text-caption text-em" ]
+        [ text "project"
+        , select [ class "input w-auto text-ui py-2 px-3", onInput SetProject ]
+            (allOption :: nameOptions ++ noneOption)
+        ]
+
+
+tagControl : View -> List String -> Html Msg
+tagControl v tags =
+    let
+        allOption =
+            option [ value "", selected (v.tag == Nothing) ] [ text "All tags" ]
+
+        tagOpts =
+            List.map (\t -> option [ value t, selected (v.tag == Just t) ] [ text t ]) tags
+    in
+    label [ class "inline-flex items-center gap-2 text-caption text-em" ]
+        [ text "tag"
+        , select [ class "input w-auto text-ui py-2 px-3", onInput SetTag ] (allOption :: tagOpts)
+        ]
+
+
+sortControl : View -> Html Msg
+sortControl v =
+    label [ class "inline-flex items-center gap-2 text-caption text-em" ]
+        [ text "sort"
+        , select [ class "input w-auto text-ui py-2 px-3", onInput SetSort ]
+            (List.map (\s -> option [ value s, selected (s == v.sort) ] [ text (sortLabel s) ]) sorts)
+        ]
+
+
+type alias RowOpts =
+    { showNext : Bool, hideSomeday : Bool }
+
+
+taskRow : Maybe String -> RowUi -> RowUi -> RowOpts -> DashTask -> Html Msg
+taskRow busyId annotUi tickUi opts t =
+    let
+        busy =
+            busyId == Just t.uuid
+    in
+    Html.tr [ class t.cardClass ]
+        [ td [ class "c-desc" ]
+            [ div [ class "desc-line" ] (span [ class "desc" ] [ text t.desc ] :: pillsView t.pills)
+            , annotationsView t.annotations
+            ]
+        , td [ class "c-meta" ] [ rawHtml (String.join " · " t.metaBits) ]
+        , td [ class "c-id" ]
+            [ span [ class "uuid" ] [ text t.shortUuid ]
+            , Ui.actionButton False "copy" False (CopyUuid t.uuid)
+            ]
+        , td [ class "c-next" ]
+            [ if opts.showNext then
+                Ui.actionButton busy "next" False (RunAction t.uuid "next")
+
+              else
+                text ""
+            ]
+        , td [ class "c-start" ]
+            [ if t.isActive then
+                Ui.actionButton busy "stop" False (RunAction t.uuid "stop")
+
+              else
+                Ui.actionButton busy "start" False (RunAction t.uuid "start")
+            ]
+        , td [ class "c-someday" ]
+            [ if t.isActive || opts.hideSomeday then
+                text ""
+
+              else
+                Ui.actionButton busy "someday" False (RunAction t.uuid "someday")
+            ]
+        , td [ class "c-tick" ] (tickCell busy tickUi t)
+        , td [ class "c-done" ] [ Ui.actionButton busy "done" True (RunAction t.uuid "done") ]
+        , td [ class "c-note" ] (annotCell busy annotUi t)
+        ]
+
+
+pillsView : List Pill -> List (Html Msg)
+pillsView pills =
+    if List.isEmpty pills then
+        []
+
+    else
+        [ span [ class "tags" ]
+            (List.map
+                (\p ->
+                    span
+                        [ class
+                            ("pill"
+                                ++ (if p.cls == "" then
+                                        ""
+
+                                    else
+                                        " " ++ p.cls
+                                   )
+                            )
+                        ]
+                        [ text p.text ]
+                )
+                pills
+            )
+        ]
+
+
+annotationsView : List String -> Html Msg
+annotationsView annotations =
+    if List.isEmpty annotations then
+        text ""
+
+    else
+        div [ class "annot" ] [ rawHtml (String.join " · " annotations) ]
+
+
+{-| Splice a pre-escaped HTML fragment straight into the DOM via the
+`innerHTML` property — see module doc for the trust boundary this mirrors. -}
+rawHtml : String -> Html Msg
+rawHtml html =
+    span [ property "innerHTML" (E.string html) ] []
+
+
+tickCell : Bool -> RowUi -> DashTask -> List (Html Msg)
+tickCell busy tickUi t =
+    if t.isActive then
+        []
+
+    else
+        [ button [ class "act-btn tick-toggle", type_ "button", disabled busy, onClick (ToggleTick t.uuid) ] [ text "tick" ]
+        , form
+            [ class "tick-form"
+            , hidden (rowUiValueFor tickUi t.uuid == Nothing)
+            , onSubmit (SubmitTick t.uuid)
+            ]
+            [ input
+                [ class "input tick-input"
+                , type_ "date"
+                , A.required True
+                , value (Maybe.withDefault "" (rowUiValueFor tickUi t.uuid))
+                , onInput (SetTickValue t.uuid)
+                ]
+                []
+            ]
+        ]
+
+
+annotCell : Bool -> RowUi -> DashTask -> List (Html Msg)
+annotCell busy annotUi t =
+    [ button [ class "act-btn annot-toggle", type_ "button", disabled busy, onClick (ToggleAnnot t.uuid) ] [ text "note" ]
+    , form
+        [ class "annot-form"
+        , hidden (rowUiValueFor annotUi t.uuid == Nothing)
+        , onSubmit (SubmitAnnot t.uuid)
+        ]
+        [ input
+            [ class "input annot-input"
+            , A.placeholder "add a note…"
+            , A.autocomplete False
+            , value (Maybe.withDefault "" (rowUiValueFor annotUi t.uuid))
+            , onInput (SetAnnotValue t.uuid)
+            ]
+            []
+        ]
+    ]
+
+
+
+-- MAIN
+
+
+main : Program Flags Model Msg
+main =
+    Browser.element
+        { init = init
+        , update = update
+        , view = view
+        , subscriptions = \_ -> Sub.none
+        }
