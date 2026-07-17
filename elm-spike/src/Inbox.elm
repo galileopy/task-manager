@@ -31,7 +31,7 @@ import Browser.Dom as Dom
 import Dates
 import Html exposing (Html, article, button, div, form, h2, header, input, label, option, section, select, span, strong, text, textarea)
 import Html.Attributes as A exposing (class, disabled, for, hidden, id, name, selected, type_, value)
-import Html.Events exposing (onClick, onInput, onSubmit)
+import Html.Events exposing (onClick, onInput, onSubmit, stopPropagationOn)
 import Http
 import Json.Decode as D
 import Json.Encode as E
@@ -765,6 +765,7 @@ viewModal state =
                 ]
                 [ div
                     [ class "w-[min(720px,100%)] max-h-[90vh] overflow-auto border border-solid border-rule rounded-3 bg-bg [box-shadow:var(--shadow-lg)]"
+                    , stopPropagationOn "click" (D.succeed ( NoOp, True ))
                     ]
                     [ modalHeader clarify
                     , div [ class "stack p-5" ]

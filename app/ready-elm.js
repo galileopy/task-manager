@@ -9117,6 +9117,7 @@ var $author$project$Ready$viewFilters = function (state) {
 			]));
 };
 var $author$project$Ready$CloseModal = {$: 6};
+var $author$project$Ready$NoOp = {$: 22};
 var $author$project$Ready$SetEditContext = function (a) {
 	return {$: 11, a: a};
 };
@@ -9627,7 +9628,12 @@ var $author$project$Ready$viewModal = function (state) {
 					$elm$html$Html$div,
 					_List_fromArray(
 						[
-							$elm$html$Html$Attributes$class('w-[min(720px,100%)] max-h-[90vh] overflow-auto border border-solid border-rule rounded-3 bg-bg [box-shadow:var(--shadow-lg)]')
+							$elm$html$Html$Attributes$class('w-[min(720px,100%)] max-h-[90vh] overflow-auto border border-solid border-rule rounded-3 bg-bg [box-shadow:var(--shadow-lg)]'),
+							A2(
+							$elm$html$Html$Events$stopPropagationOn,
+							'click',
+							$elm$json$Json$Decode$succeed(
+								_Utils_Tuple2($author$project$Ready$NoOp, true)))
 						]),
 					_List_fromArray(
 						[
