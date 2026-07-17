@@ -1,0 +1,212 @@
+// Dashboard page (Elm.Dashboard) — the homepage. `GET /api/v1/dashboard`
+// returns a pre-built view model: in-progress (started) tasks pinned on top,
+// then one filterable list driven by a single-select state chip
+// (next|inbox|waiting|someday), a project filter, a tag filter, and a sort
+// (due|project|urgency), all persisted to the querystring via the pushQuery
+// port (host page wires it to history.replaceState).
+//
+// Rows render as `tr` in a `table.task-table`; the description sits in
+// `td.c-desc span.desc`. The state chips are `button.tab-btn` (label + count);
+// clicking one fires SetState → pushQuery, so the URL gains `?state=…` for the
+// non-default states (default `next` clears the param). The inline note/tick
+// forms are `form.annot-form` / `form.tick-form` inside each row.
+//
+// Dual assertion: the inline writes assert the UI (row/section state) AND the
+// store — read back through the dashboard view model itself (annotations are
+// only surfaced there, not on the /api/v1 task record) and the tickler list.
+
+import { test, expect } from '@playwright/test';
+import { seed, resetStore, createProject, expectInList, byTitle } from '../helpers/store.mjs';
+
+// A dashboard row: a table row carrying the task's description text.
+const drow = (page, title) => page.locator('table.task-table tr', { hasText: title });
+const chip = (page, label) => page.locator('button.tab-btn', { hasText: label });
+
+// Read the view model back and return the annotations rendered for a task
+// (matched by its description). This is the store side for the annotate test —
+// the /api/v1 task record does not carry TW annotations, only the dashboard
+// view model does.
+async function dashboardAnnotations(request, title) {
+  const res = await request.get('/api/v1/dashboard');
+  expect(res.ok()).toBeTruthy();
+  const body = await res.json();
+  const all = [...body.inProgress.tasks, ...Object.values(body.states).flat()];
+  const row = all.find((t) => t.desc === title);
+  return row ? row.annotations.join(' · ') : null;
+}
+
+// Seed one task in each of the four states plus one started task. Returns the
+// titles keyed by state.
+async function seedAllStates(request) {
+  const stamp = Date.now();
+  const titles = {
+    next: `dash next ${stamp}`,
+    inbox: `dash inbox ${stamp}`,
+    waiting: `dash waiting ${stamp}`,
+    someday: `dash someday ${stamp}`,
+    started: `dash started ${stamp}`,
+  };
+  await seed.next(request, titles.next);
+  await seed.inbox(request, titles.inbox);
+  await seed.waiting(request, titles.waiting);
+  await seed.someday(request, titles.someday);
+  const started = await seed.next(request, titles.started);
+  // Start it via the dashboard write route so partition() files it under
+  // in-progress (start.any:), not the Next list.
+  const res = await request.post(`/tasks/${started.id}/start`);
+  expect(res.ok(), `start ${started.id} -> ${res.status()}`).toBeTruthy();
+  return titles;
+}
+
+test.beforeEach(async ({ request }) => {
+  await resetStore(request);
+});
+
+test('in-progress tasks are pinned in their own section on top', async ({ page, request }) => {
+  const titles = await seedAllStates(request);
+
+  await page.goto('/dashboard.html');
+
+  // The In progress section renders, and the started task lives inside it.
+  const section = page.locator('section', { hasText: 'In progress' });
+  await expect(section.getByText('In progress')).toBeVisible();
+  await expect(section.locator('tr', { hasText: titles.started })).toBeVisible();
+});
+
+test('each state chip filters the list and writes ?state= to the querystring', async ({
+  page,
+  request,
+}) => {
+  const titles = await seedAllStates(request);
+
+  await page.goto('/dashboard.html');
+
+  // Default state is `next`: the next task shows, the others do not.
+  await expect(drow(page, titles.next)).toBeVisible();
+  await expect(drow(page, titles.inbox)).toHaveCount(0);
+
+  // Inbox chip.
+  await chip(page, 'Inbox').click();
+  await expect(page).toHaveURL(/[?&]state=inbox/);
+  await expect(drow(page, titles.inbox)).toBeVisible();
+  await expect(drow(page, titles.next)).toHaveCount(0);
+
+  // Waiting chip.
+  await chip(page, 'Waiting').click();
+  await expect(page).toHaveURL(/[?&]state=waiting/);
+  await expect(drow(page, titles.waiting)).toBeVisible();
+
+  // Someday chip.
+  await chip(page, 'Someday').click();
+  await expect(page).toHaveURL(/[?&]state=someday/);
+  await expect(drow(page, titles.someday)).toBeVisible();
+
+  // Back to Next: default state clears the param.
+  await chip(page, 'Next').click();
+  await expect(page).not.toHaveURL(/state=/);
+  await expect(drow(page, titles.next)).toBeVisible();
+});
+
+test('the project filter narrows the list to the selected project', async ({ page, request }) => {
+  const stamp = Date.now();
+  const project = `dashproj-${stamp}`;
+  const inProject = `dash in project ${stamp}`;
+  const noProject = `dash no project ${stamp}`;
+  await createProject(request, project, 'ship it');
+  await seed.projectTask(request, inProject, project);
+  await seed.next(request, noProject);
+
+  await page.goto('/dashboard.html');
+  // Both next tasks visible unfiltered.
+  await expect(drow(page, inProject)).toBeVisible();
+  await expect(drow(page, noProject)).toBeVisible();
+
+  // Select the project — only its task remains, and the URL carries project=.
+  // Identify the project select by its "All projects" option (the "project"
+  // label text also matches the sort control's "Project" option).
+  const projectSelect = page
+    .locator('select')
+    .filter({ has: page.locator('option', { hasText: 'All projects' }) });
+  await projectSelect.selectOption(project);
+  await expect(page).toHaveURL(/[?&]project=/);
+  await expect(drow(page, inProject)).toBeVisible();
+  await expect(drow(page, noProject)).toHaveCount(0);
+});
+
+test('each sort option is selectable and reorders without dropping rows', async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const a = `dash sort A ${stamp}`;
+  const b = `dash sort B ${stamp}`;
+  await seed.next(request, a);
+  await seed.next(request, b);
+
+  await page.goto('/dashboard.html');
+  const sortSelect = page.locator('label', { hasText: 'sort' }).locator('select');
+
+  await sortSelect.selectOption('project');
+  await expect(page).toHaveURL(/[?&]sort=project/);
+  await expect(drow(page, a)).toBeVisible();
+  await expect(drow(page, b)).toBeVisible();
+
+  await sortSelect.selectOption('urgency');
+  await expect(page).toHaveURL(/[?&]sort=urgency/);
+  await expect(drow(page, a)).toBeVisible();
+
+  // Back to the default sort clears the param.
+  await sortSelect.selectOption('due');
+  await expect(page).not.toHaveURL(/sort=/);
+  await expect(drow(page, a)).toBeVisible();
+  await expect(drow(page, b)).toBeVisible();
+});
+
+test('inline annotate form adds a note (surfaced in the view model)', async ({ page, request }) => {
+  const title = `dash annotate ${Date.now()}`;
+  const note = `note-${Date.now()}`;
+  await seed.next(request, title);
+
+  await page.goto('/dashboard.html');
+  const row = drow(page, title);
+  await row.locator('button.annot-toggle').click();
+  const input = row.locator('input.annot-input');
+  await expect(input).toBeVisible();
+  await input.fill(note);
+  await input.press('Enter');
+
+  // Store: the reloaded view model carries the annotation for this task.
+  await expect
+    .poll(() => dashboardAnnotations(request, title))
+    .toContain(note);
+  // UI: annotating does not move the task off the Next list.
+  await expect(drow(page, title)).toBeVisible();
+});
+
+test('inline tick form defers the task into the tickler', async ({ page, request }) => {
+  const title = `dash tick ${Date.now()}`;
+  const date = '2027-09-01';
+  await seed.next(request, title);
+
+  await page.goto('/dashboard.html');
+  const row = drow(page, title);
+  await row.locator('button.tick-toggle').click();
+  await row.locator('input.tick-input').fill(date);
+  await row.locator('button.tick-set').click();
+
+  // UI: the ticked task leaves the Next list.
+  await expect(drow(page, title)).toHaveCount(0);
+  // Store: it now sits in the tickler.
+  await expectInList(request, 'tickler', byTitle(title));
+});
+
+test('loading with ?state= pre-selects that chip and its list', async ({ page, request }) => {
+  const titles = await seedAllStates(request);
+
+  await page.goto('/dashboard.html?state=waiting');
+
+  // The waiting chip is active and its task shows; the next task does not.
+  await expect(chip(page, 'Waiting')).toHaveClass(/active/);
+  await expect(drow(page, titles.waiting)).toBeVisible();
+  await expect(drow(page, titles.next)).toHaveCount(0);
+});
