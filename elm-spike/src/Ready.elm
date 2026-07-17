@@ -38,9 +38,9 @@ busy-disable action row, and waiting-on widget).
 
 import Api exposing (Task)
 import Browser
-import Html exposing (Html, button, div, form, h2, header, input, label, option, section, select, text, textarea)
+import Html exposing (Html, button, div, form, input, label, option, section, select, text, textarea)
 import Html.Attributes as A exposing (class, for, hidden, id, placeholder, selected, type_, value)
-import Html.Events exposing (onClick, onInput, onSubmit, stopPropagationOn)
+import Html.Events exposing (onClick, onInput, onSubmit)
 import Http
 import Json.Decode as D
 import Json.Encode as E
@@ -598,29 +598,13 @@ viewModal state =
             div [ class "modal-backdrop", hidden True ] []
 
         Just edit ->
-            div [ class "modal-backdrop", onClick CloseModal ]
-                [ div
-                    [ class "w-[min(720px,100%)] max-h-[90vh] overflow-auto border border-solid border-rule rounded-3 bg-bg [box-shadow:var(--shadow-lg)]"
-                    , stopPropagationOn "click" (D.succeed ( NoOp, True ))
-                    ]
-                    [ modalHeader edit
-                    , div [ class "stack p-5" ]
-                        [ viewModalBanner edit.banner
-                        , editForm state edit
-                        ]
+            Ui.modal
+                { onClose = CloseModal, noOp = NoOp, kicker = "Edit task", title = edit.title }
+                [ div [ class "stack p-5" ]
+                    [ viewModalBanner edit.banner
+                    , editForm state edit
                     ]
                 ]
-
-
-modalHeader : Edit -> Html Msg
-modalHeader edit =
-    header [ class "sticky top-0 bg-bg-2 py-4 px-5 flex justify-between items-center [border-bottom:1px_solid_var(--color-rule)]" ]
-        [ div [ class "stack-tight" ]
-            [ Html.p [ class "text-muted text-label font-semibold tracking-label leading-label mb-2 uppercase" ] [ text "Edit task" ]
-            , h2 [] [ text edit.title ]
-            ]
-        , button [ class "btn ghost", type_ "button", onClick CloseModal ] [ text "Close" ]
-        ]
 
 
 viewModalBanner : Maybe Ui.Banner -> Html Msg
