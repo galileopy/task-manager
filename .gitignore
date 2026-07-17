@@ -5,3 +5,4 @@ local/
 .DS_Store
 prompts/state/
 elm-stuff/
+.scratch-store/

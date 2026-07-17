@@ -14,7 +14,7 @@ const HTML_DIR = resolve(REPO_ROOT, 'html');
 // The app now lives inside the workspace, alongside this package.
 const GTD_PUBLIC = resolve(HERE, '..', 'app');
 const SHARED_DIR = resolve(HERE, '..', 'shared');
-const SIDECAR_PATH = resolve(REPO_ROOT, '.task', 'gtd-sidecar.json');
+const SIDECAR_PATH = process.env.SIDECAR_PATH || resolve(REPO_ROOT, '.task', 'gtd-sidecar.json');
 const PORT = Number(process.env.PORT || 4173);
 
 // Card variant marking an in-progress (started) task.
