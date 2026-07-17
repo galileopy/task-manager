@@ -14,6 +14,7 @@
     "test": "pnpm --filter @tasks/server test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.61.1",
     "elm": "0.19.2-0"
   }
 }
