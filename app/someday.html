@@ -21,21 +21,7 @@
           </div>
         </header>
 
-        <section class="list js-someday-list"></section>
-        <div class="p-6 border border-dashed border-rule rounded-2 text-fg-2 bg-bg-soft js-empty" hidden>Nothing is parked in someday/maybe.</div>
-
-        <template id="someday-task-template">
-          <article class="comment">
-            <header>
-              <span class="who js-title"></span>
-              <span class="text-fg-2 js-age"></span>
-            </header>
-            <div class="body stack-tight">
-              <div class="task-meta js-meta"></div>
-              <p class="task-notes js-notes hidden"></p>
-            </div>
-          </article>
-        </template>
+        <div id="elm-someday"></div>
       </main>
 
       <aside class="aside-column stack">
@@ -43,6 +29,11 @@
       </aside>
     </div>
 
-    <script type="module" src="/views/someday.js"></script>
+    <script src="/someday-elm.js"></script>
+    <script type="module">
+      import { initPage } from '/base.js';
+      initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the list
+      Elm.Someday.init({ node: document.getElementById('elm-someday') });
+    </script>
   </body>
 </html>

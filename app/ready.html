@@ -21,39 +21,7 @@
           </div>
         </header>
 
-        <form class="toolbar js-filters">
-          <select class="input js-context-filter" name="context"></select>
-          <select class="input" name="max_energy">
-            <option value="">Any energy</option>
-            <option value="low">Low</option>
-            <option value="medium">Medium</option>
-            <option value="high">High</option>
-          </select>
-          <input class="input" name="max_minutes" type="number" min="1" placeholder="Max minutes" />
-          <button class="btn" type="submit">Apply</button>
-        </form>
-
-        <div class="banner js-banner" hidden></div>
-        <section class="list js-ready-list"></section>
-        <div class="p-6 border border-dashed border-rule rounded-2 text-fg-2 bg-bg-soft js-empty" hidden>No ready tasks match these filters.</div>
-
-        <template id="ready-task-template">
-          <article class="comment">
-            <header>
-              <span class="who js-title"></span>
-              <span class="text-fg-2 js-status"></span>
-            </header>
-            <div class="body stack-tight">
-              <div class="task-meta js-meta"></div>
-              <p class="task-notes js-notes hidden"></p>
-              <div class="actions">
-                <button class="btn js-complete" type="button">Complete</button>
-                <button class="btn ghost js-edit" type="button">Edit</button>
-                <button class="btn danger js-drop" type="button">Drop</button>
-              </div>
-            </div>
-          </article>
-        </template>
+        <div id="elm-ready"></div>
       </main>
 
       <aside class="aside-column stack">
@@ -64,6 +32,11 @@
       </aside>
     </div>
 
-    <script type="module" src="/views/ready.js"></script>
+    <script src="/ready-elm.js"></script>
+    <script type="module">
+      import { initPage } from '/base.js';
+      initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the list
+      Elm.Ready.init({ node: document.getElementById('elm-ready') });
+    </script>
   </body>
 </html>

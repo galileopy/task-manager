@@ -21,46 +21,7 @@
           </div>
         </header>
 
-        <section class="panel">
-          <header><span class="who">New project</span></header>
-          <div class="body">
-            <form class="form-grid js-project-form">
-              <div class="field">
-                <label for="name">Name</label>
-                <input class="input" id="name" name="name" type="text" />
-              </div>
-              <div class="field">
-                <label for="outcome">Outcome</label>
-                <textarea class="input" id="outcome" name="outcome"></textarea>
-              </div>
-              <div class="actions">
-                <button class="btn" type="submit">Create project</button>
-              </div>
-            </form>
-          </div>
-        </section>
-
-        <div class="banner js-banner" hidden></div>
-        <section class="list js-project-list"></section>
-
-        <template id="project-card-template">
-          <article class="comment">
-            <header>
-              <span class="who js-name"></span>
-              <div class="inline-actions">
-                <span class="pill js-status"></span>
-                <span class="pill warn js-stuck hidden">stuck</span>
-              </div>
-            </header>
-            <div class="body stack-tight">
-              <p class="text-fg-2 js-outcome"></p>
-              <div class="banner js-next-action-banner" hidden></div>
-              <div class="actions">
-                <a class="btn ghost js-detail-link" href="#">Open project</a>
-              </div>
-            </div>
-          </article>
-        </template>
+        <div id="elm-projects"></div>
       </main>
 
       <aside class="aside-column stack">
@@ -70,6 +31,11 @@
       </aside>
     </div>
 
-    <script type="module" src="/views/projects.js"></script>
+    <script src="/projects-elm.js"></script>
+    <script type="module">
+      import { initPage } from '/base.js';
+      initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the list
+      Elm.Projects.init({ node: document.getElementById('elm-projects') });
+    </script>
   </body>
 </html>

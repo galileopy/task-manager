@@ -21,66 +21,7 @@
           </div>
         </header>
 
-        <div class="tab-row">
-          <button class="tab js-step-button" type="button" data-step="clear">Get Clear</button>
-          <button class="tab js-step-button" type="button" data-step="current">Get Current</button>
-        </div>
-
-        <section class="stack js-clear-step">
-          <div class="grid gap-4 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]">
-            <article class="p-5 border border-rule rounded-2 bg-bg">
-              <p class="text-muted text-label font-semibold tracking-label leading-label mb-2 uppercase">Inbox to process</p>
-              <strong class="js-inbox-count block mt-2 text-strong text-title leading-heading">0</strong>
-            </article>
-          </div>
-          <div class="panel">
-            <header><span class="who">Aging inbox</span></header>
-            <div class="body list js-aging-inbox"></div>
-          </div>
-        </section>
-
-        <section class="stack js-current-step hidden">
-          <div class="panel">
-            <header><span class="who">Stuck projects</span></header>
-            <div class="body list js-stuck-projects"></div>
-          </div>
-          <div class="grid gap-6 grid-cols-[repeat(auto-fit,minmax(240px,1fr))]">
-            <div class="panel">
-              <header><span class="who">Aging waiting</span></header>
-              <div class="body list compact js-aging-waiting"></div>
-            </div>
-            <div class="panel">
-              <header><span class="who">Aging someday</span></header>
-              <div class="body list compact js-aging-someday"></div>
-            </div>
-          </div>
-          <div class="panel">
-            <header><span class="who">Projects overdue for review</span></header>
-            <div class="body list js-overdue-projects"></div>
-          </div>
-        </section>
-
-        <template id="review-task-template">
-          <article class="stack-tight">
-            <div class="js-title text-h3 font-semibold text-strong"></div>
-            <div class="task-meta js-meta"></div>
-          </article>
-        </template>
-
-        <template id="review-project-template">
-          <article class="comment">
-            <header>
-              <span class="who js-name"></span>
-              <span class="pill warn js-state"></span>
-            </header>
-            <div class="body stack-tight">
-              <p class="text-fg-2 js-outcome"></p>
-              <div class="actions">
-                <button class="btn js-reviewed" type="button">Mark reviewed</button>
-              </div>
-            </div>
-          </article>
-        </template>
+        <div id="elm-weekly-review"></div>
       </main>
 
       <aside class="aside-column stack">
@@ -88,6 +29,25 @@
       </aside>
     </div>
 
-    <script type="module" src="/views/weekly-review.js"></script>
+    <script src="/weekly-review-elm.js"></script>
+    <script type="module">
+      import { initPage } from '/base.js';
+      initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the tab wizard
+
+      // localStorage adaptation (Elm has no direct browser-storage access):
+      // flag in — read the saved step before Elm.init and pass it as a flag.
+      const STEP_STORAGE_KEY = 'weekly-review-step';
+      const initialStep = window.localStorage.getItem(STEP_STORAGE_KEY) || 'clear';
+
+      const app = Elm.WeeklyReview.init({
+        node: document.getElementById('elm-weekly-review'),
+        flags: { initialStep },
+      });
+
+      // port out — Elm fires `setStep` on every tab switch; write it here.
+      app.ports.setStep.subscribe((step) => {
+        window.localStorage.setItem(STEP_STORAGE_KEY, step);
+      });
+    </script>
   </body>
 </html>

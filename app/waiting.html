@@ -21,21 +21,7 @@
           </div>
         </header>
 
-        <section class="list js-waiting-list"></section>
-        <div class="p-6 border border-dashed border-rule rounded-2 text-fg-2 bg-bg-soft js-empty" hidden>Nothing is waiting right now.</div>
-
-        <template id="waiting-task-template">
-          <article class="comment">
-            <header>
-              <span class="who js-title"></span>
-              <span class="text-fg-2 js-age"></span>
-            </header>
-            <div class="body stack-tight">
-              <div class="task-meta js-meta"></div>
-              <p class="task-notes js-waiting-on"></p>
-            </div>
-          </article>
-        </template>
+        <div id="elm-waiting"></div>
       </main>
 
       <aside class="aside-column stack">
@@ -43,6 +29,11 @@
       </aside>
     </div>
 
-    <script type="module" src="/views/waiting.js"></script>
+    <script src="/waiting-elm.js"></script>
+    <script type="module">
+      import { initPage } from '/base.js';
+      initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the list
+      Elm.Waiting.init({ node: document.getElementById('elm-waiting') });
+    </script>
   </body>
 </html>

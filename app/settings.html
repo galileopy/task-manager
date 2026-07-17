@@ -21,68 +21,7 @@
           </div>
         </header>
 
-        <section class="panel">
-          <header><span class="who">Thresholds</span></header>
-          <div class="body">
-            <form class="form-grid js-settings-form">
-              <div class="form-grid columns-2">
-                <div class="field">
-                  <label for="defaultContext">Default context</label>
-                  <select class="input js-default-context" id="defaultContext" name="defaultContext"></select>
-                </div>
-                <div class="field">
-                  <label for="inboxAgeThresholdDays">Inbox age threshold (days)</label>
-                  <input class="input" id="inboxAgeThresholdDays" name="inboxAgeThresholdDays" type="number" min="1" />
-                </div>
-              </div>
-              <div class="form-grid columns-2">
-                <div class="field">
-                  <label for="waitingAgeThresholdDays">Waiting age threshold (days)</label>
-                  <input class="input" id="waitingAgeThresholdDays" name="waitingAgeThresholdDays" type="number" min="1" />
-                </div>
-                <div class="field">
-                  <label for="somedayAgeThresholdDays">Someday age threshold (days)</label>
-                  <input class="input" id="somedayAgeThresholdDays" name="somedayAgeThresholdDays" type="number" min="1" />
-                </div>
-              </div>
-              <div class="actions">
-                <button class="btn" type="submit">Save settings</button>
-              </div>
-            </form>
-          </div>
-        </section>
-
-        <section class="panel">
-          <header><span class="who">Contexts</span></header>
-          <div class="body stack">
-            <form class="toolbar js-context-form">
-              <input class="input" name="label" type="text" placeholder="@laptop" />
-              <button class="btn" type="submit">Add context</button>
-            </form>
-            <div class="banner js-banner" hidden></div>
-            <div class="list js-context-list"></div>
-          </div>
-        </section>
-
-        <template id="context-template">
-          <article class="comment">
-            <header>
-              <span class="who js-label"></span>
-              <span class="pill js-archived hidden">archived</span>
-            </header>
-            <div class="body stack-tight">
-              <div class="inline-actions">
-                <input class="input js-rename" type="text" />
-              </div>
-              <div class="actions">
-                <button class="btn ghost js-move-up" type="button">Move up</button>
-                <button class="btn ghost js-move-down" type="button">Move down</button>
-                <button class="btn ghost js-save" type="button">Rename</button>
-                <button class="btn danger js-archive" type="button">Archive</button>
-              </div>
-            </div>
-          </article>
-        </template>
+        <div id="elm-settings"></div>
       </main>
 
       <aside class="aside-column stack">
@@ -90,6 +29,11 @@
       </aside>
     </div>
 
-    <script type="module" src="/views/settings.js"></script>
+    <script src="/settings-elm.js"></script>
+    <script type="module">
+      import { initPage } from '/base.js';
+      initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the forms + context list
+      Elm.Settings.init({ node: document.getElementById('elm-settings') });
+    </script>
   </body>
 </html>

@@ -21,37 +21,7 @@
           </div>
         </header>
 
-        <div class="toolbar">
-          <strong class="js-summary">0 items awaiting clarification</strong>
-        </div>
-
-        <div class="banner js-banner" hidden></div>
-        <section class="list js-inbox-list"></section>
-        <div class="p-6 border border-dashed border-rule rounded-2 text-fg-2 bg-bg-soft js-empty" hidden>The inbox is clear.</div>
-
-        <template id="inbox-task-template">
-          <article class="comment">
-            <header>
-              <span class="who js-title"></span>
-              <span class="text-fg-2 js-created"></span>
-            </header>
-            <div class="body stack-tight">
-              <div class="task-meta js-meta"></div>
-              <div class="actions">
-                <button class="btn js-clarify" type="button">Clarify</button>
-                <button class="btn ghost js-tick" type="button">Tick</button>
-                <button class="btn ghost js-done" type="button">Done</button>
-                <button class="btn ghost js-defer" type="button">Defer</button>
-                <button class="btn danger js-delete" type="button">Delete</button>
-              </div>
-              <form class="toolbar js-tick-form" hidden>
-                <input class="input js-tick-date" type="date" required />
-                <button class="btn" type="submit">Set reminder</button>
-                <button class="btn ghost js-tick-cancel" type="button">Cancel</button>
-              </form>
-            </div>
-          </article>
-        </template>
+        <div id="elm-inbox"></div>
       </main>
 
       <aside class="aside-column stack">
@@ -65,78 +35,16 @@
       </aside>
     </div>
 
-    <div class="modal-backdrop js-modal" hidden>
-      <div class="w-[min(720px,100%)] max-h-[90vh] overflow-auto border border-solid border-rule rounded-3 bg-bg [box-shadow:var(--shadow-lg)]">
-        <header class="sticky top-0 bg-bg-2 py-4 px-5 flex justify-between items-center [border-bottom:1px_solid_var(--color-rule)]">
-          <div class="stack-tight">
-            <p class="text-muted text-label font-semibold tracking-label leading-label mb-2 uppercase">Clarify task</p>
-            <h2 class="js-modal-title"></h2>
-          </div>
-          <button class="btn ghost js-close-modal" type="button">Close</button>
-        </header>
-        <div class="stack p-5">
-          <div class="banner js-modal-banner" hidden></div>
-          <form class="form-grid js-clarify-form">
-            <div class="field">
-              <label for="actionable">Is it actionable?</label>
-              <select class="input js-actionable" id="actionable" name="actionable">
-                <option value="yes">Yes</option>
-                <option value="no">No</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="status">Outcome</label>
-              <select class="input js-status" id="status" name="status"></select>
-            </div>
-            <div class="form-grid columns-2">
-              <div class="field">
-                <label for="projectId">Project</label>
-                <select class="input js-project-select" id="projectId" name="projectId"></select>
-              </div>
-              <div class="field">
-                <label for="context">Context</label>
-                <select class="input js-context-select" id="context" name="context"></select>
-              </div>
-            </div>
-            <div class="form-grid columns-2">
-              <div class="field">
-                <label for="energy">Energy</label>
-                <select class="input" id="energy" name="energy">
-                  <option value="">Open</option>
-                  <option value="low">Low</option>
-                  <option value="medium">Medium</option>
-                  <option value="high">High</option>
-                </select>
-              </div>
-              <div class="field">
-                <label for="timeEstimateMinutes">Time estimate (minutes)</label>
-                <input class="input js-time-estimate" id="timeEstimateMinutes" name="timeEstimateMinutes" type="number" min="1" />
-              </div>
-            </div>
-            <div class="field js-waiting-field hidden">
-              <label for="waitingOn">Waiting on</label>
-              <input class="input" id="waitingOn" name="waitingOn" type="text" />
-            </div>
-            <div class="field">
-              <label for="notes">Notes</label>
-              <textarea class="input" id="notes" name="notes"></textarea>
-            </div>
-            <div class="field">
-              <label for="tickDate">Tickler date (optional — resurfaces on this day)</label>
-              <input class="input js-tick-date" id="tickDate" name="tickDate" type="date" />
-            </div>
-            <div class="actions">
-              <button class="btn" type="submit">Save clarification</button>
-              <button class="btn ghost js-do-now hidden" type="button">Do it now</button>
-              <button class="btn ghost js-tick" type="button">Tickle</button>
-              <button class="btn ghost js-done" type="button">Done</button>
-              <button class="btn ghost js-skip" type="button">Skip</button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
-
-    <script type="module" src="/views/inbox.js"></script>
+    <script src="/inbox-elm.js"></script>
+    <script type="module">
+      import { initPage } from '/base.js';
+      initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the list + modal
+      // Adaptation #1: pass the querystring in as a flag (autoclarify=1) instead
+      // of reading window.location.search inside Elm.
+      Elm.Inbox.init({
+        node: document.getElementById('elm-inbox'),
+        flags: { search: window.location.search },
+      });
+    </script>
   </body>
 </html>
