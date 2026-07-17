@@ -1,0 +1,137 @@
+// Store helpers for the E2E suite: seed fixtures and assert store outcomes
+// THROUGH the test server's own HTTP API — never by poking Taskwarrior or the
+// temp files directly. This is the store side of the suite's dual-assertion
+// rule (every write test asserts the UI outcome AND the store outcome); a spec
+// arranges with `seed.*` and verifies with `expectInList` / `expectNotInList`.
+//
+// All functions take Playwright's `request` (APIRequestContext); the baseURL
+// from playwright.config.mjs makes the relative `/api/v1/...` paths resolve to
+// the test server.
+//
+// resetStore: there is ONE test server process backed by ONE scratch store, and
+// the config runs a single worker, so a deterministic per-test clean is just
+// "drop every task that currently exists". We do NOT add a reset route to the
+// server (app source is read-only to the suite) — we enumerate the live tasks
+// via the read API and drop each via the existing drop route. Call it in a
+// beforeEach so each test arranges its own world and depends on nothing prior.
+
+import { expect } from '@playwright/test';
+
+// The GTD list endpoints. `inbox` wraps its array in { count, items }; the rest
+// return a bare array. `unwrap` normalizes both to an array of task records.
+const LIST_PATHS = {
+  inbox: '/api/v1/tasks/inbox',
+  next: '/api/v1/tasks/ready',
+  someday: '/api/v1/tasks/someday',
+  waiting: '/api/v1/tasks/waiting',
+  tickler: '/api/v1/tasks/tickler',
+  all: '/api/v1/tasks',
+};
+
+function unwrap(body) {
+  if (Array.isArray(body)) return body;
+  if (body && Array.isArray(body.items)) return body.items;
+  return [];
+}
+
+async function getJson(request, path) {
+  const res = await request.get(path);
+  expect(res.ok(), `GET ${path} -> ${res.status()}`).toBeTruthy();
+  return res.json();
+}
+
+async function postJson(request, path, data) {
+  const res = await request.post(path, data === undefined ? undefined : { data });
+  expect(res.ok(), `POST ${path} -> ${res.status()}`).toBeTruthy();
+  return res.json();
+}
+
+async function patchJson(request, path, data) {
+  const res = await request.patch(path, { data });
+  expect(res.ok(), `PATCH ${path} -> ${res.status()}`).toBeTruthy();
+  return res.json();
+}
+
+// --- read the store back (list GETs) --------------------------------------
+
+export async function listTasks(request, list) {
+  const path = LIST_PATHS[list];
+  if (!path) throw new Error(`unknown list: ${list}`);
+  return unwrap(await getJson(request, path));
+}
+
+export async function expectInList(request, list, predicate) {
+  const items = await listTasks(request, list);
+  expect(
+    items.some(predicate),
+    `expected a task matching predicate in list "${list}" (had ${items.length})`,
+  ).toBeTruthy();
+}
+
+export async function expectNotInList(request, list, predicate) {
+  const items = await listTasks(request, list);
+  expect(
+    items.some(predicate),
+    `expected NO task matching predicate in list "${list}" (had ${items.length})`,
+  ).toBeFalsy();
+}
+
+// A convenience predicate factory: match by exact title.
+export const byTitle = (title) => (t) => t.title === title;
+
+// --- seed fixtures (one per common GTD shape) ------------------------------
+// All go through POST /api/v1/tasks (creates an inbox item) then re-bucket via
+// PATCH / the tickler route, so seeding exercises the real write path.
+
+async function createInbox(request, title) {
+  return postJson(request, '/api/v1/tasks', { title });
+}
+
+export const seed = {
+  // Raw inbox capture (tag `in`).
+  async inbox(request, title) {
+    return createInbox(request, title);
+  },
+  // Next action.
+  async next(request, title) {
+    const t = await createInbox(request, title);
+    return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'next' });
+  },
+  // Someday/maybe.
+  async someday(request, title) {
+    const t = await createInbox(request, title);
+    return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'someday' });
+  },
+  // Waiting-on (waitingOn is required by the API for this status).
+  async waiting(request, title, waitingOn = 'someone') {
+    const t = await createInbox(request, title);
+    return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'waiting', waitingOn });
+  },
+  // Tickler parked on a date (YYYY-MM-DD); drops off every list until the date.
+  async tickler(request, title, date) {
+    const t = await createInbox(request, title);
+    return postJson(request, `/api/v1/tasks/${t.id}/tick`, { date });
+  },
+  // A next action scoped to a project.
+  async projectTask(request, title, projectId) {
+    const t = await createInbox(request, title);
+    return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'next', projectId });
+  },
+};
+
+// --- reset (per-test clean) -----------------------------------------------
+// Drop every task the store currently holds. Pending tasks come from GET
+// /api/v1/tasks; ticklers sit in TW `waiting` status (future `wait`) and are not
+// pending, so we sweep the tickler list too. Uses the existing drop route.
+export async function resetStore(request) {
+  const seen = new Set();
+  for (const list of ['all', 'tickler']) {
+    const items = await listTasks(request, list);
+    for (const t of items) {
+      if (seen.has(t.id)) continue;
+      seen.add(t.id);
+      const res = await request.post(`/api/v1/tasks/${t.id}/drop`);
+      expect(res.ok(), `drop ${t.id} -> ${res.status()}`).toBeTruthy();
+    }
+  }
+}

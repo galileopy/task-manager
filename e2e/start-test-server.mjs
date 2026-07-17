@@ -1,0 +1,41 @@
+// The Playwright webServer entrypoint. Boots ONE real instance of the app
+// (createApp — the same Express app the production service runs) against a
+// disposable Taskwarrior store, on a high test port. This is the structural
+// isolation guarantee: the store is a fresh temp dir created here and destroyed
+// on shutdown, so the suite can never touch the real store even if misconfigured
+// — there is no real-store fallback path in this file.
+//
+// Store creation reuses server/service-test/test-store.mjs (createTestStore),
+// the same helper the service-test harness uses, so the temp .taskrc carries the
+// exact UDA snippet `npm run setup` installs and modify()/PATCH attributes
+// resolve as in production.
+
+import { TaskService } from '@tasks/mcp/service';
+import { createApp } from '../server/server.mjs';
+import { Sidecar } from '../server/gtd/sidecar.mjs';
+import { createTestStore } from '../server/service-test/test-store.mjs';
+
+// High, explicitly-chosen test port — matches playwright.config.mjs baseURL.
+// Never the production service port.
+const PORT = Number(process.env.PORT || 4199);
+
+const store = await createTestStore();
+
+const tasks = new TaskService({ taskrc: store.taskrc });
+const sidecar = new Sidecar(store.sidecarPath);
+const app = createApp({ tasks, sidecar });
+
+const server = app.listen(PORT, () => {
+  // The ready line for the logs. Playwright itself waits on the HTTP url, not
+  // this string, but it makes a failed boot legible in stdout.
+  console.log(`e2e test server on http://localhost:${PORT} (store: ${store.taskrc})`);
+});
+
+async function shutdown() {
+  await new Promise((res) => server.close(res));
+  await store.destroy();
+  process.exit(0);
+}
+
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);
