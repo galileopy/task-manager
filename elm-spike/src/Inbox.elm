@@ -781,44 +781,56 @@ viewModalBanner banner =
 clarifyForm : State -> Clarify -> Html Msg
 clarifyForm state clarify =
     form [ class "form-grid", onSubmit SubmitClarify ]
-        [ field "actionable"
-            "Is it actionable?"
-            [ selectInput SetActionable
-                clarify.actionable
-                [ ( "yes", "Yes" ), ( "no", "No" ) ]
-            ]
-        , field "status"
-            "Outcome"
-            [ selectInput SetStatus clarify.status (statusOptionsFor clarify.actionable) ]
+        [ Ui.selectField
+            { id = "actionable"
+            , label = "Is it actionable?"
+            , value = clarify.actionable
+            , onInput = SetActionable
+            , options = [ ( "yes", "Yes" ), ( "no", "No" ) ]
+            }
+        , Ui.selectField
+            { id = "status"
+            , label = "Outcome"
+            , value = clarify.status
+            , onInput = SetStatus
+            , options = statusOptionsFor clarify.actionable
+            }
         , div [ class "form-grid columns-2" ]
-            [ field "projectId"
-                "Project"
-                [ selectInput SetProject clarify.projectId (( "", "No project" ) :: List.map (\p -> ( p.id, p.name )) state.projects) ]
-            , field "context"
-                "Context"
-                [ selectInput SetContext
-                    clarify.context
-                    (( "", "No context" )
+            [ Ui.selectField
+                { id = "projectId"
+                , label = "Project"
+                , value = clarify.projectId
+                , onInput = SetProject
+                , options = ( "", "No project" ) :: List.map (\p -> ( p.id, p.name )) state.projects
+                }
+            , Ui.selectField
+                { id = "context"
+                , label = "Context"
+                , value = clarify.context
+                , onInput = SetContext
+                , options =
+                    ( "", "No context" )
                         :: (state.contexts
                                 |> List.filter (\c -> c.archivedAt == Nothing)
                                 |> List.map (\c -> ( c.label, c.label ))
                            )
-                    )
-                ]
+                }
             ]
         , div [ class "form-grid columns-2" ]
-            [ field "energy"
-                "Energy"
-                [ selectInput SetEnergy
-                    clarify.energy
-                    [ ( "", "Open" ), ( "low", "Low" ), ( "medium", "Medium" ), ( "high", "High" ) ]
-                ]
-            , field "timeEstimateMinutes"
-                "Time estimate (minutes)"
-                [ input
-                    [ class "input", id "timeEstimateMinutes", name "timeEstimateMinutes", type_ "number", A.min "1", value clarify.timeEstimate, onInput SetTimeEstimate ]
-                    []
-                ]
+            [ Ui.selectField
+                { id = "energy"
+                , label = "Energy"
+                , value = clarify.energy
+                , onInput = SetEnergy
+                , options = [ ( "", "Open" ), ( "low", "Low" ), ( "medium", "Medium" ), ( "high", "High" ) ]
+                }
+            , Ui.numberField
+                { id = "timeEstimateMinutes"
+                , label = "Time estimate (minutes)"
+                , value = clarify.timeEstimate
+                , onInput = SetTimeEstimate
+                , attrs = [ name "timeEstimateMinutes" ]
+                }
             ]
         , div [ class ("field" ++ hideUnless (clarify.status == statusWaiting)) ]
             [ label [ for "waitingOn" ] [ text "Waiting on" ]
@@ -849,15 +861,6 @@ field : String -> String -> List (Html Msg) -> Html Msg
 field fieldId labelText controls =
     div [ class "field" ]
         (label [ for fieldId ] [ text labelText ] :: controls)
-
-
-selectInput : (String -> Msg) -> String -> List ( String, String ) -> Html Msg
-selectInput toMsg current options =
-    select [ class "input", onInput toMsg ]
-        (List.map
-            (\( v, l ) -> option [ value v, selected (v == current) ] [ text l ])
-            options
-        )
 
 
 hideUnless : Bool -> String

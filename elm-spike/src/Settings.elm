@@ -373,44 +373,29 @@ viewThresholdsPanel state =
                                    )
                             )
                         ]
-                    , field "inboxAgeThresholdDays"
-                        "Inbox age threshold (days)"
-                        [ input
-                            [ class "input"
-                            , id "inboxAgeThresholdDays"
-                            , type_ "number"
-                            , Html.Attributes.min "1"
-                            , value state.thresholds.inboxAgeThresholdDays
-                            , onInput SetInboxThreshold
-                            ]
-                            []
-                        ]
+                    , Ui.numberField
+                        { id = "inboxAgeThresholdDays"
+                        , label = "Inbox age threshold (days)"
+                        , value = state.thresholds.inboxAgeThresholdDays
+                        , onInput = SetInboxThreshold
+                        , attrs = []
+                        }
                     ]
                 , div [ class "form-grid columns-2" ]
-                    [ field "waitingAgeThresholdDays"
-                        "Waiting age threshold (days)"
-                        [ input
-                            [ class "input"
-                            , id "waitingAgeThresholdDays"
-                            , type_ "number"
-                            , Html.Attributes.min "1"
-                            , value state.thresholds.waitingAgeThresholdDays
-                            , onInput SetWaitingThreshold
-                            ]
-                            []
-                        ]
-                    , field "somedayAgeThresholdDays"
-                        "Someday age threshold (days)"
-                        [ input
-                            [ class "input"
-                            , id "somedayAgeThresholdDays"
-                            , type_ "number"
-                            , Html.Attributes.min "1"
-                            , value state.thresholds.somedayAgeThresholdDays
-                            , onInput SetSomedayThreshold
-                            ]
-                            []
-                        ]
+                    [ Ui.numberField
+                        { id = "waitingAgeThresholdDays"
+                        , label = "Waiting age threshold (days)"
+                        , value = state.thresholds.waitingAgeThresholdDays
+                        , onInput = SetWaitingThreshold
+                        , attrs = []
+                        }
+                    , Ui.numberField
+                        { id = "somedayAgeThresholdDays"
+                        , label = "Someday age threshold (days)"
+                        , value = state.thresholds.somedayAgeThresholdDays
+                        , onInput = SetSomedayThreshold
+                        , attrs = []
+                        }
                     ]
                 , div [ class "actions" ]
                     [ button [ class "btn", type_ "submit", disabled state.busy ] [ text "Save settings" ] ]
