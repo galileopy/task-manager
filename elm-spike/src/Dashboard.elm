@@ -1047,7 +1047,8 @@ annotationsView annotations =
         text ""
 
     else
-        div [ class "annot my-2" ] [ rawHtml (String.join " · " annotations) ]
+        div [ class "annot my-2 pl-4 text-caption text-muted border-l-2 border-solid border-rule" ]
+            [ rawHtml (String.join " · " annotations) ]
 
 
 {-| Splice a pre-escaped HTML fragment straight into the DOM via the
