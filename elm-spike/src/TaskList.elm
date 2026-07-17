@@ -2,6 +2,7 @@ module TaskList exposing
     ( Model, init, setTasks, setFailed
     , Msg(..), OutMsg(..), update
     , Config, RowAction(..), view
+    , PageConfig, program
     )
 
 {-| The shared list-page skeleton extracted from Tickler/Today/Someday/
@@ -26,10 +27,12 @@ module and lives in that page instead.
 -}
 
 import Api exposing (Task)
+import Browser
 import Html exposing (Html, article, div, form, header, input, p, section, span, text)
 import Html.Attributes exposing (class, hidden, placeholder, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
 import Http
+import Json.Decode as D
 import Json.Encode as E
 import Ui
 
@@ -393,3 +396,61 @@ viewWaitingUi waitingUi task =
 
         NoWaitingUi ->
             text ""
+
+
+
+-- PROGRAM (factory for the simple list pages: fetch a bare task list from
+-- one endpoint, feed it through this module's own init/update/view — no
+-- page-specific model, msg, or Browser.element wiring needed)
+
+
+{-| Everything a "simple" list page (Tickler/Someday/Waiting) needs beyond
+`Config`: where to fetch its tasks from. The response is always a bare
+`List Task` — pages whose payload is shaped differently (Today's combined
+`{inboxCount, ready, overdue}`) keep their own program instead of using this. -}
+type alias PageConfig =
+    { endpoint : String
+    , config : Config
+    }
+
+
+fetchTasks : String -> Cmd Msg
+fetchTasks endpoint =
+    Api.getTasks toListMsg (D.list Api.taskDecoder) endpoint
+
+
+toListMsg : Result Http.Error (List Task) -> Msg
+toListMsg result =
+    case result of
+        Ok tasks ->
+            SetTasks tasks
+
+        Err err ->
+            SetFailed (Api.httpErrorLabel err)
+
+
+program : PageConfig -> Program () Model Msg
+program pageConfig =
+    Browser.element
+        { init = \_ -> ( init, fetchTasks pageConfig.endpoint )
+        , update = programUpdate pageConfig
+        , view = view pageConfig.config
+        , subscriptions = \_ -> Sub.none
+        }
+
+
+programUpdate : PageConfig -> Msg -> Model -> ( Model, Cmd Msg )
+programUpdate pageConfig msg model =
+    let
+        ( newModel, cmd, out ) =
+            update pageConfig.config msg model
+
+        reloadCmd =
+            case out of
+                Reload ->
+                    fetchTasks pageConfig.endpoint
+
+                None ->
+                    Cmd.none
+    in
+    ( newModel, Cmd.batch [ cmd, reloadCmd ] )
