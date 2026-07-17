@@ -159,4 +159,17 @@ export async function resetStore(request) {
       expect(res.ok(), `drop ${t.id} -> ${res.status()}`).toBeTruthy();
     }
   }
+  // Settings live in the JSON sidecar, not the task store, so dropping tasks
+  // doesn't touch them: a test that PATCHes a threshold (settings.spec) would
+  // otherwise leak that value into every later test in the same server process
+  // — an inter-test dependence that surfaces under --repeat-each. Restore the
+  // sidecar defaults (DEFAULT_SETTINGS in server/gtd/sidecar.mjs) so each test
+  // starts from the same settings baseline. Contexts are additive-only and no
+  // test asserts their absence, so they need no reset.
+  await patchJson(request, '/api/v1/settings', {
+    defaultContext: null,
+    inboxAgeThresholdDays: 7,
+    waitingAgeThresholdDays: 14,
+    somedayAgeThresholdDays: 30,
+  });
 }
