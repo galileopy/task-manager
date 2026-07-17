@@ -965,7 +965,8 @@ taskRow busyId annotUi tickUi opts t =
     in
     Html.tr [ class t.cardClass ]
         [ td [ class "c-desc" ]
-            [ div [ class "desc-line" ] (span [ class "desc" ] [ text t.desc ] :: pillsView t.pills)
+            [ div [ class "desc-line" ] [ span [ class "desc font-semibold" ] [ text t.desc ] ]
+            , pillsRow t.pills
             , annotationsView t.annotations
             ]
         , td [ class "c-meta" ] [ rawHtml (String.join " · " t.metaBits) ]
@@ -1003,6 +1004,16 @@ taskRow busyId annotUi tickUi opts t =
         ]
 
 
+{-| Pills get their own row under the title (not inline with it). -}
+pillsRow : List Pill -> Html Msg
+pillsRow pills =
+    if List.isEmpty pills then
+        text ""
+
+    else
+        div [ class "mt-1" ] (pillsView pills)
+
+
 pillsView : List Pill -> List (Html Msg)
 pillsView pills =
     if List.isEmpty pills then
@@ -1036,7 +1047,7 @@ annotationsView annotations =
         text ""
 
     else
-        div [ class "annot" ] [ rawHtml (String.join " · " annotations) ]
+        div [ class "annot my-2" ] [ rawHtml (String.join " · " annotations) ]
 
 
 {-| Splice a pre-escaped HTML fragment straight into the DOM via the

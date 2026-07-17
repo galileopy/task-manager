@@ -63,6 +63,19 @@ function httpError(status, message) {
 // Returns { spec } or throws an httpError(400). `current` is the record before
 // the change (needed to reconcile the `tags` set and to know the prior state).
 // ---------------------------------------------------------------------------
+// Capacity filters shared by /tasks and /tasks/ready: cap by time estimate
+// (tasks without an estimate are excluded when the cap is set) and by energy
+// (tasks without an energy always pass).
+function applyCapacityFilters(items, q) {
+  if (q.max_minutes) items = items.filter((t) => t.timeEstimateMinutes != null && t.timeEstimateMinutes <= Number(q.max_minutes));
+  if (q.max_energy) {
+    const rank = { low: 1, medium: 2, high: 3 };
+    const cap = rank[q.max_energy];
+    if (cap) items = items.filter((t) => !t.energy || rank[t.energy] <= cap);
+  }
+  return items;
+}
+
 function buildModifySpec(body, current) {
   const spec = {};
   const addTags = [];
@@ -84,6 +97,7 @@ function buildModifySpec(body, current) {
     spec[key] = value;
   };
 
+  set('description', body.title);
   set('project', body.projectId);
   set('context', body.context);
   set('energy', body.energy);
@@ -183,7 +197,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   r.get('/tasks/ready', asyncRoute(async (req, res) => {
     const now = Date.now();
     const context = req.query.context || undefined;
-    res.json(readyTasks(await pendingRecords(), now, context));
+    res.json(applyCapacityFilters(readyTasks(await pendingRecords(), now, context), req.query));
   }));
 
   r.get('/tasks/today', asyncRoute(async (_req, res) => {
@@ -236,12 +250,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     if (q.project_id) items = items.filter((t) => t.projectId === q.project_id);
     else if (q.include_unscoped === 'true') items = items.filter((t) => !t.projectId);
     if (q.due_before) items = items.filter((t) => t.dueAt && t.dueAt < q.due_before);
-    if (q.max_minutes) items = items.filter((t) => t.timeEstimateMinutes != null && t.timeEstimateMinutes <= Number(q.max_minutes));
-    if (q.max_energy) {
-      const rank = { low: 1, medium: 2, high: 3 };
-      const cap = rank[q.max_energy];
-      if (cap) items = items.filter((t) => !t.energy || rank[t.energy] <= cap);
-    }
+    items = applyCapacityFilters(items, q);
     const tagFilter = [].concat(q.tag || []);
     if (tagFilter.length) items = items.filter((t) => tagFilter.every((tag) => t.tags.includes(tag)));
     res.json(items);
