@@ -7117,7 +7117,7 @@ var $author$project$Dashboard$annotationsView = function (annotations) {
 		$elm$html$Html$div,
 		_List_fromArray(
 			[
-				$elm$html$Html$Attributes$class('annot my-2')
+				$elm$html$Html$Attributes$class('annot my-2 pl-4 text-caption text-muted border-l-2 border-solid border-rule')
 			]),
 		_List_fromArray(
 			[
