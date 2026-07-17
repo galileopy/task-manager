@@ -7207,7 +7207,19 @@ var $author$project$Dashboard$tickCell = F3(
 								$elm$html$Html$Events$onInput(
 								$author$project$Dashboard$SetTickValue(t.g))
 							]),
-						_List_Nil)
+						_List_Nil),
+						A2(
+						$elm$html$Html$button,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('act-btn tick-set'),
+								$elm$html$Html$Attributes$type_('submit'),
+								$elm$html$Html$Attributes$disabled(busy)
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('set')
+							]))
 					]))
 			]);
 	});
