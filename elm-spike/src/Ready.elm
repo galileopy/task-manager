@@ -620,58 +620,63 @@ viewModalBanner banner =
 editForm : State -> Edit -> Html Msg
 editForm state edit =
     form [ class "form-grid", onSubmit SubmitEdit ]
-        [ field "title" "Title" [ input [ class "input", id "title", type_ "text", value edit.title, onInput SetEditTitle ] [] ]
-        , field "status"
-            "Status"
-            [ selectInput SetEditStatus
-                edit.status
-                [ ( "inbox", "Inbox" ), ( "next", "Next action" ), ( "waiting", "Waiting on" ), ( "someday", "Someday / Maybe" ) ]
-            ]
+        [ Ui.textField { id = "title", label = "Title", value = edit.title, onInput = SetEditTitle, attrs = [] }
+        , Ui.selectField
+            { id = "status"
+            , label = "Status"
+            , value = edit.status
+            , onInput = SetEditStatus
+            , options = [ ( "inbox", "Inbox" ), ( "next", "Next action" ), ( "waiting", "Waiting on" ), ( "someday", "Someday / Maybe" ) ]
+            }
         , div [ class "form-grid columns-2" ]
-            [ field "projectId"
-                "Project"
-                [ selectInput SetEditProject edit.projectId (( "", "No project" ) :: List.map (\p -> ( p.id, p.name )) state.projects) ]
-            , field "context"
-                "Context"
-                [ selectInput SetEditContext
-                    edit.context
-                    (( "", "No context" )
+            [ Ui.selectField
+                { id = "projectId"
+                , label = "Project"
+                , value = edit.projectId
+                , onInput = SetEditProject
+                , options = ( "", "No project" ) :: List.map (\p -> ( p.id, p.name )) state.projects
+                }
+            , Ui.selectField
+                { id = "context"
+                , label = "Context"
+                , value = edit.context
+                , onInput = SetEditContext
+                , options =
+                    ( "", "No context" )
                         :: (state.contexts
                                 |> List.filter (\c -> c.archivedAt == Nothing)
                                 |> List.map (\c -> ( c.label, c.label ))
                            )
-                    )
-                ]
+                }
             ]
         , div [ class "form-grid columns-2" ]
-            [ field "energy"
-                "Energy"
-                [ selectInput SetEditEnergy edit.energy [ ( "", "Open" ), ( "low", "Low" ), ( "medium", "Medium" ), ( "high", "High" ) ] ]
-            , field "timeEstimateMinutes"
-                "Time estimate (minutes)"
-                [ input [ class "input", id "timeEstimateMinutes", type_ "number", A.min "1", value edit.timeEstimateMinutes, onInput SetEditMinutes ] [] ]
+            [ Ui.selectField
+                { id = "energy"
+                , label = "Energy"
+                , value = edit.energy
+                , onInput = SetEditEnergy
+                , options = [ ( "", "Open" ), ( "low", "Low" ), ( "medium", "Medium" ), ( "high", "High" ) ]
+                }
+            , Ui.numberField
+                { id = "timeEstimateMinutes", label = "Time estimate (minutes)", value = edit.timeEstimateMinutes, onInput = SetEditMinutes, attrs = [] }
             ]
         , div [ class "form-grid columns-2" ]
-            [ field "dueAt"
-                "Due (ISO-8601, blank to clear)"
-                [ input [ class "input", id "dueAt", type_ "text", value edit.dueAt, onInput SetEditDue ] [] ]
-            , field "deferUntil"
-                "Defer until (ISO-8601, blank to clear)"
-                [ input [ class "input", id "deferUntil", type_ "text", value edit.deferUntil, onInput SetEditDefer ] [] ]
+            [ Ui.textField { id = "dueAt", label = "Due (ISO-8601, blank to clear)", value = edit.dueAt, onInput = SetEditDue, attrs = [] }
+            , Ui.textField { id = "deferUntil", label = "Defer until (ISO-8601, blank to clear)", value = edit.deferUntil, onInput = SetEditDefer, attrs = [] }
             ]
         , div [ class ("field" ++ hideUnless (edit.status == "waiting")) ]
             [ label [ for "waitingOn" ] [ text "Waiting on" ]
             , input [ class "input", id "waitingOn", type_ "text", value edit.waitingOn, onInput SetEditWaitingOn ] []
             ]
-        , field "priority"
-            "Priority"
-            [ selectInput SetEditPriority edit.priority [ ( "", "None" ), ( "low", "Low" ), ( "normal", "Normal" ), ( "high", "High" ) ] ]
-        , field "tags"
-            "Tags (comma-separated)"
-            [ input [ class "input", id "tags", type_ "text", value edit.tags, onInput SetEditTags ] [] ]
-        , field "parentTaskId"
-            "Parent task id"
-            [ input [ class "input", id "parentTaskId", type_ "text", value edit.parentTaskId, onInput SetEditParent ] [] ]
+        , Ui.selectField
+            { id = "priority"
+            , label = "Priority"
+            , value = edit.priority
+            , onInput = SetEditPriority
+            , options = [ ( "", "None" ), ( "low", "Low" ), ( "normal", "Normal" ), ( "high", "High" ) ]
+            }
+        , Ui.textField { id = "tags", label = "Tags (comma-separated)", value = edit.tags, onInput = SetEditTags, attrs = [] }
+        , Ui.textField { id = "parentTaskId", label = "Parent task id", value = edit.parentTaskId, onInput = SetEditParent, attrs = [] }
         , field "notes"
             "Notes"
             [ textarea [ class "input", id "notes", value edit.notes, onInput SetEditNotes ] [] ]
@@ -686,15 +691,6 @@ field : String -> String -> List (Html Msg) -> Html Msg
 field fieldId labelText controls =
     div [ class "field" ]
         (label [ for fieldId ] [ text labelText ] :: controls)
-
-
-selectInput : (String -> Msg) -> String -> List ( String, String ) -> Html Msg
-selectInput toMsg current options =
-    select [ class "input", onInput toMsg ]
-        (List.map
-            (\( v, l ) -> option [ value v, selected (v == current) ] [ text l ])
-            options
-        )
 
 
 hideUnless : Bool -> String
