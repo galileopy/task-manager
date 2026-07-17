@@ -7117,7 +7117,7 @@ var $author$project$Dashboard$annotationsView = function (annotations) {
 		$elm$html$Html$div,
 		_List_fromArray(
 			[
-				$elm$html$Html$Attributes$class('annot')
+				$elm$html$Html$Attributes$class('annot my-2')
 			]),
 		_List_fromArray(
 			[
@@ -7151,6 +7151,15 @@ var $author$project$Dashboard$pillsView = function (pills) {
 				},
 				pills))
 		]);
+};
+var $author$project$Dashboard$pillsRow = function (pills) {
+	return $elm$core$List$isEmpty(pills) ? $elm$html$Html$text('') : A2(
+		$elm$html$Html$div,
+		_List_fromArray(
+			[
+				$elm$html$Html$Attributes$class('mt-1')
+			]),
+		$author$project$Dashboard$pillsView(pills));
 };
 var $elm$html$Html$td = _VirtualDom_node('td');
 var $author$project$Dashboard$SetTickValue = F2(
@@ -7255,19 +7264,20 @@ var $author$project$Dashboard$taskRow = F5(
 								[
 									$elm$html$Html$Attributes$class('desc-line')
 								]),
-							A2(
-								$elm$core$List$cons,
-								A2(
+							_List_fromArray(
+								[
+									A2(
 									$elm$html$Html$span,
 									_List_fromArray(
 										[
-											$elm$html$Html$Attributes$class('desc')
+											$elm$html$Html$Attributes$class('desc font-semibold')
 										]),
 									_List_fromArray(
 										[
 											$elm$html$Html$text(t.ax)
-										])),
-								$author$project$Dashboard$pillsView(t.aS))),
+										]))
+								])),
+							$author$project$Dashboard$pillsRow(t.aS),
 							$author$project$Dashboard$annotationsView(t.aq)
 						])),
 					A2(

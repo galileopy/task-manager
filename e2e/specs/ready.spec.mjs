@@ -109,3 +109,36 @@ test('row Drop deletes a ready task', async ({ page, request }) => {
   await expectNotInList(request, 'next', byTitle(title));
   await expectNotInList(request, 'all', byTitle(title));
 });
+
+test('edit modal: renaming via the title field persists', async ({ page, request }) => {
+  const before = `ready rename before ${Date.now()}`;
+  const after = `ready rename after ${Date.now()}`;
+  await seed.next(request, before);
+
+  await page.goto('/ready.html');
+  await row(page, before).getByRole('button', { name: 'Edit' }).click();
+  await modal(page).locator('#title').fill(after);
+  await page.getByRole('button', { name: 'Save' }).click();
+
+  await expect(modal(page)).toBeHidden();
+  await expect(row(page, after)).toBeVisible();
+  await expectInList(request, 'next', byTitle(after));
+  await expectNotInList(request, 'next', byTitle(before));
+});
+
+test('ready endpoint honors max_minutes and max_energy caps', async ({ request }) => {
+  const quick = `ready cap quick ${Date.now()}`;
+  const slow = `ready cap slow ${Date.now()}`;
+  const q = await seed.next(request, quick);
+  const s = await seed.next(request, slow);
+  await request.patch(`/api/v1/tasks/${q.id}`, { data: { timeEstimateMinutes: 10, energy: 'low' } });
+  await request.patch(`/api/v1/tasks/${s.id}`, { data: { timeEstimateMinutes: 120, energy: 'high' } });
+
+  const byMinutes = await (await request.get('/api/v1/tasks/ready?max_minutes=30')).json();
+  expect(byMinutes.some(byTitle(quick))).toBe(true);
+  expect(byMinutes.some(byTitle(slow))).toBe(false);
+
+  const byEnergy = await (await request.get('/api/v1/tasks/ready?max_energy=low')).json();
+  expect(byEnergy.some(byTitle(quick))).toBe(true);
+  expect(byEnergy.some(byTitle(slow))).toBe(false);
+});
