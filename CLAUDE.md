@@ -44,6 +44,7 @@ pnpm dev      # @tasks/server in watch mode (node --watch server.mjs)
 pnpm start    # @tasks/server once
 pnpm mcp      # @tasks/mcp stdio server
 pnpm setup    # @tasks/mcp — install the required Taskwarrior UDAs (idempotent)
+pnpm test:e2e # Playwright E2E suite (real app on a disposable store, :4199) — see e2e/README.md
 ```
 
 The app's CSS is a committed Tailwind build artifact (run from this workspace root):
