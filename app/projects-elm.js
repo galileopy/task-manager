@@ -6837,7 +6837,7 @@ var $author$project$Projects$viewProjectCard = function (project) {
 										_List_fromArray(
 											[
 												$elm$html$Html$Attributes$class('btn ghost'),
-												$elm$html$Html$Attributes$href('/project.html?id=' + project.a3)
+												$elm$html$Html$Attributes$href('/project.html?project=' + project.a3)
 											]),
 										_List_fromArray(
 											[
