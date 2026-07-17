@@ -5,6 +5,7 @@
 @source "./views/*.js";
 @source "./base.js";
 @source "./commands.js";
+@source "../elm-spike/src/*.elm";
 
 /* ============================================================
    Design tokens — the app's own copy (no longer loaded from the outer
