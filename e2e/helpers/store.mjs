@@ -117,7 +117,32 @@ export const seed = {
     const t = await createInbox(request, title);
     return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'next', projectId });
   },
+  // A next action scoped to a (pre-existing) context — used by the Ready
+  // filter-bar tests. The context must already exist (createContext) since the
+  // PATCH validates it.
+  async nextInContext(request, title, context) {
+    const t = await createInbox(request, title);
+    return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'next', context });
+  },
 };
+
+// --- resource helpers (projects / contexts) -------------------------------
+// Projects and contexts are created through the same write API the app uses.
+// A project's id IS its name (the server slugs by name).
+
+export async function createProject(request, name, outcome) {
+  return postJson(request, '/api/v1/projects', outcome === undefined ? { name } : { name, outcome });
+}
+
+export async function createContext(request, label) {
+  return postJson(request, '/api/v1/contexts', { label });
+}
+
+// The project detail payload (GET /api/v1/projects/:id) embeds `tasks` — used
+// to store-assert that a clarified item landed under the project.
+export async function getProject(request, id) {
+  return getJson(request, `/api/v1/projects/${id}`);
+}
 
 // --- reset (per-test clean) -----------------------------------------------
 // Drop every task the store currently holds. Pending tasks come from GET
