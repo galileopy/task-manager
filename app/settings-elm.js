@@ -5359,9 +5359,7 @@ var $author$project$Settings$Context = F4(
 	function (id, label, archivedAt, sortOrder) {
 		return {Q: archivedAt, bc: id, n: label, Z: sortOrder};
 	});
-var $elm$json$Json$Decode$field = _Json_decodeField;
 var $elm$json$Json$Decode$int = _Json_decodeInt;
-var $elm$json$Json$Decode$map4 = _Json_map4;
 var $elm$json$Json$Decode$null = _Json_decodeNull;
 var $elm$json$Json$Decode$oneOf = _Json_oneOf;
 var $elm$json$Json$Decode$nullable = function (decoder) {
@@ -5372,17 +5370,33 @@ var $elm$json$Json$Decode$nullable = function (decoder) {
 				A2($elm$json$Json$Decode$map, $elm$core$Maybe$Just, decoder)
 			]));
 };
+var $NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$custom = $elm$json$Json$Decode$map2($elm$core$Basics$apR);
+var $elm$json$Json$Decode$field = _Json_decodeField;
+var $NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required = F3(
+	function (key, valDecoder, decoder) {
+		return A2(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$custom,
+			A2($elm$json$Json$Decode$field, key, valDecoder),
+			decoder);
+	});
 var $elm$json$Json$Decode$string = _Json_decodeString;
-var $author$project$Settings$contextDecoder = A5(
-	$elm$json$Json$Decode$map4,
-	$author$project$Settings$Context,
-	A2($elm$json$Json$Decode$field, 'id', $elm$json$Json$Decode$string),
-	A2($elm$json$Json$Decode$field, 'label', $elm$json$Json$Decode$string),
-	A2(
-		$elm$json$Json$Decode$field,
+var $author$project$Settings$contextDecoder = A3(
+	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+	'sortOrder',
+	$elm$json$Json$Decode$int,
+	A3(
+		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
 		'archivedAt',
-		$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-	A2($elm$json$Json$Decode$field, 'sortOrder', $elm$json$Json$Decode$int));
+		$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+		A3(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+			'label',
+			$elm$json$Json$Decode$string,
+			A3(
+				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+				'id',
+				$elm$json$Json$Decode$string,
+				$elm$json$Json$Decode$succeed($author$project$Settings$Context)))));
 var $elm$http$Http$BadStatus_ = F2(
 	function (a, b) {
 		return {$: 3, a: a, b: b};
@@ -6007,30 +6021,28 @@ var $author$project$Settings$Thresholds = F4(
 	function (defaultContext, inboxAgeThresholdDays, waitingAgeThresholdDays, somedayAgeThresholdDays) {
 		return {G: defaultContext, L: inboxAgeThresholdDays, N: somedayAgeThresholdDays, P: waitingAgeThresholdDays};
 	});
-var $author$project$Settings$thresholdsDecoder = A5(
-	$elm$json$Json$Decode$map4,
-	$author$project$Settings$Thresholds,
-	A2(
-		$elm$json$Json$Decode$field,
-		'defaultContext',
-		$elm$json$Json$Decode$oneOf(
-			_List_fromArray(
-				[
-					$elm$json$Json$Decode$string,
-					$elm$json$Json$Decode$null('')
-				]))),
-	A2(
-		$elm$json$Json$Decode$field,
-		'inboxAgeThresholdDays',
-		A2($elm$json$Json$Decode$map, $elm$core$String$fromInt, $elm$json$Json$Decode$int)),
-	A2(
-		$elm$json$Json$Decode$field,
+var $author$project$Settings$thresholdsDecoder = A3(
+	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+	'somedayAgeThresholdDays',
+	A2($elm$json$Json$Decode$map, $elm$core$String$fromInt, $elm$json$Json$Decode$int),
+	A3(
+		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
 		'waitingAgeThresholdDays',
-		A2($elm$json$Json$Decode$map, $elm$core$String$fromInt, $elm$json$Json$Decode$int)),
-	A2(
-		$elm$json$Json$Decode$field,
-		'somedayAgeThresholdDays',
-		A2($elm$json$Json$Decode$map, $elm$core$String$fromInt, $elm$json$Json$Decode$int)));
+		A2($elm$json$Json$Decode$map, $elm$core$String$fromInt, $elm$json$Json$Decode$int),
+		A3(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+			'inboxAgeThresholdDays',
+			A2($elm$json$Json$Decode$map, $elm$core$String$fromInt, $elm$json$Json$Decode$int),
+			A3(
+				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+				'defaultContext',
+				$elm$json$Json$Decode$oneOf(
+					_List_fromArray(
+						[
+							$elm$json$Json$Decode$string,
+							$elm$json$Json$Decode$null('')
+						])),
+				$elm$json$Json$Decode$succeed($author$project$Settings$Thresholds)))));
 var $author$project$Settings$bootTask = A3(
 	$elm$core$Task$map2,
 	$elm$core$Tuple$pair,

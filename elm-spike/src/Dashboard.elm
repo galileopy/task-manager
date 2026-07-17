@@ -52,6 +52,7 @@ import Html.Attributes as A exposing (class, disabled, hidden, id, property, sel
 import Html.Events exposing (onClick, onInput, onSubmit)
 import Http
 import Json.Decode as D
+import Json.Decode.Pipeline exposing (required)
 import Json.Encode as E
 import Ui
 import Url
@@ -488,11 +489,6 @@ httpErrorLabel err =
 -- DECODERS
 
 
-andMap : D.Decoder a -> D.Decoder (a -> b) -> D.Decoder b
-andMap =
-    D.map2 (|>)
-
-
 pillDecoder : D.Decoder Pill
 pillDecoder =
     D.map2 Pill
@@ -503,18 +499,18 @@ pillDecoder =
 taskDecoder : D.Decoder DashTask
 taskDecoder =
     D.succeed DashTask
-        |> andMap (D.field "cardClass" D.string)
-        |> andMap (D.field "desc" D.string)
-        |> andMap (D.field "metaBits" (D.list D.string))
-        |> andMap (D.field "uuid" D.string)
-        |> andMap (D.field "shortUuid" D.string)
-        |> andMap (D.field "isActive" D.bool)
-        |> andMap (D.field "pills" (D.list pillDecoder))
-        |> andMap (D.field "annotations" (D.list D.string))
-        |> andMap (D.field "project" (D.nullable D.string))
-        |> andMap (D.field "tags" (D.list D.string))
-        |> andMap (D.field "urgency" D.float)
-        |> andMap (D.field "dueISO" (D.nullable D.string))
+        |> required "cardClass" D.string
+        |> required "desc" D.string
+        |> required "metaBits" (D.list D.string)
+        |> required "uuid" D.string
+        |> required "shortUuid" D.string
+        |> required "isActive" D.bool
+        |> required "pills" (D.list pillDecoder)
+        |> required "annotations" (D.list D.string)
+        |> required "project" (D.nullable D.string)
+        |> required "tags" (D.list D.string)
+        |> required "urgency" D.float
+        |> required "dueISO" (D.nullable D.string)
 
 
 inProgressDecoder : D.Decoder InProgress
@@ -526,11 +522,11 @@ inProgressDecoder =
 
 payloadDecoder : D.Decoder Payload
 payloadDecoder =
-    D.map4 Payload
-        (D.field "dateStr" D.string)
-        (D.field "inProgress" inProgressDecoder)
-        (D.field "states" (D.dict (D.list taskDecoder)))
-        (D.field "counts" (D.dict D.int))
+    D.succeed Payload
+        |> required "dateStr" D.string
+        |> required "inProgress" inProgressDecoder
+        |> required "states" (D.dict (D.list taskDecoder))
+        |> required "counts" (D.dict D.int)
 
 
 

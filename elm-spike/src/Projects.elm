@@ -19,6 +19,7 @@ import Html.Attributes exposing (class, disabled, hidden, href, id, type_, value
 import Html.Events exposing (onInput, onSubmit)
 import Http
 import Json.Decode as D
+import Json.Decode.Pipeline exposing (required)
 import Json.Encode as E
 import Ui
 
@@ -137,13 +138,13 @@ projectsUrl =
 
 projectDecoder : D.Decoder Project
 projectDecoder =
-    D.map6 Project
-        (D.field "id" D.string)
-        (D.field "name" D.string)
-        (D.field "status" D.string)
-        (D.field "outcome" (D.nullable D.string))
-        (D.field "stuck" D.bool)
-        (D.field "nextAction" (D.nullable (D.map NextAction (D.field "title" D.string))))
+    D.succeed Project
+        |> required "id" D.string
+        |> required "name" D.string
+        |> required "status" D.string
+        |> required "outcome" (D.nullable D.string)
+        |> required "stuck" D.bool
+        |> required "nextAction" (D.nullable (D.map NextAction (D.field "title" D.string)))
 
 
 fetchProjects : Cmd Msg

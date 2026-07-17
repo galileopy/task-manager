@@ -21,6 +21,7 @@ page's own `toMsg` so it can plug straight into that page's `update`.
 
 import Http
 import Json.Decode as D
+import Json.Decode.Pipeline exposing (custom, required)
 import Json.Encode as E
 
 
@@ -55,27 +56,22 @@ type alias Task =
 taskDecoder : D.Decoder Task
 taskDecoder =
     D.succeed Task
-        |> andMap (D.field "id" D.string)
-        |> andMap (D.field "title" D.string)
-        |> andMap (D.field "status" D.string)
-        |> andMap (D.field "projectId" (D.nullable D.string))
-        |> andMap (D.field "context" (D.nullable D.string))
-        |> andMap (D.field "energy" (D.nullable D.string))
-        |> andMap (D.field "timeEstimateMinutes" (D.nullable D.int))
-        |> andMap (D.field "waitingOn" (D.nullable D.string))
-        |> andMap (D.field "notes" (D.nullable D.string))
-        |> andMap (D.field "deferUntil" (D.nullable D.string))
-        |> andMap (D.field "createdAt" D.string)
-        |> andMap (optionalField "ageDays" D.int)
-        |> andMap (D.field "dueAt" (D.nullable D.string))
-        |> andMap (D.field "priority" (D.nullable D.string))
-        |> andMap (D.field "tags" (D.list D.string))
-        |> andMap (D.field "parentTaskId" (D.nullable D.string))
-
-
-andMap : D.Decoder a -> D.Decoder (a -> b) -> D.Decoder b
-andMap =
-    D.map2 (|>)
+        |> required "id" D.string
+        |> required "title" D.string
+        |> required "status" D.string
+        |> required "projectId" (D.nullable D.string)
+        |> required "context" (D.nullable D.string)
+        |> required "energy" (D.nullable D.string)
+        |> required "timeEstimateMinutes" (D.nullable D.int)
+        |> required "waitingOn" (D.nullable D.string)
+        |> required "notes" (D.nullable D.string)
+        |> required "deferUntil" (D.nullable D.string)
+        |> required "createdAt" D.string
+        |> custom (optionalField "ageDays" D.int)
+        |> required "dueAt" (D.nullable D.string)
+        |> required "priority" (D.nullable D.string)
+        |> required "tags" (D.list D.string)
+        |> required "parentTaskId" (D.nullable D.string)
 
 
 {-| Some list endpoints (today/waiting/someday) add `ageDays`; others
