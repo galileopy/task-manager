@@ -13,6 +13,9 @@ const baseURL = `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: './specs',
+  // Keep run artifacts under e2e/ (gitignored there) so they never litter the
+  // workspace root and git status stays clean.
+  outputDir: './test-results',
   // One worker: the webServer is a single process backed by one scratch store,
   // and each test cleans the store in beforeEach (see helpers/store.mjs). Serial
   // execution keeps that cleanup deterministic and parallel-safe by construction.
