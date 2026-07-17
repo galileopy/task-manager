@@ -6589,7 +6589,7 @@ var $author$project$Api$Task = function (id) {
 		};
 	};
 };
-var $author$project$Api$andMap = $elm$json$Json$Decode$map2($elm$core$Basics$apR);
+var $NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$custom = $elm$json$Json$Decode$map2($elm$core$Basics$apR);
 var $elm$json$Json$Decode$int = _Json_decodeInt;
 var $elm$json$Json$Decode$maybe = function (decoder) {
 	return $elm$json$Json$Decode$oneOf(
@@ -6604,87 +6604,76 @@ var $author$project$Api$optionalField = F2(
 		return $elm$json$Json$Decode$maybe(
 			A2($elm$json$Json$Decode$field, name, decoder));
 	});
-var $author$project$Api$taskDecoder = A2(
-	$author$project$Api$andMap,
-	A2(
-		$elm$json$Json$Decode$field,
-		'parentTaskId',
-		$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-	A2(
-		$author$project$Api$andMap,
-		A2(
-			$elm$json$Json$Decode$field,
-			'tags',
-			$elm$json$Json$Decode$list($elm$json$Json$Decode$string)),
-		A2(
-			$author$project$Api$andMap,
-			A2(
-				$elm$json$Json$Decode$field,
-				'priority',
-				$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-			A2(
-				$author$project$Api$andMap,
+var $NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required = F3(
+	function (key, valDecoder, decoder) {
+		return A2(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$custom,
+			A2($elm$json$Json$Decode$field, key, valDecoder),
+			decoder);
+	});
+var $author$project$Api$taskDecoder = A3(
+	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+	'parentTaskId',
+	$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+	A3(
+		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+		'tags',
+		$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
+		A3(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+			'priority',
+			$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+			A3(
+				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+				'dueAt',
+				$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
 				A2(
-					$elm$json$Json$Decode$field,
-					'dueAt',
-					$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-				A2(
-					$author$project$Api$andMap,
+					$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$custom,
 					A2($author$project$Api$optionalField, 'ageDays', $elm$json$Json$Decode$int),
-					A2(
-						$author$project$Api$andMap,
-						A2($elm$json$Json$Decode$field, 'createdAt', $elm$json$Json$Decode$string),
-						A2(
-							$author$project$Api$andMap,
-							A2(
-								$elm$json$Json$Decode$field,
-								'deferUntil',
-								$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-							A2(
-								$author$project$Api$andMap,
-								A2(
-									$elm$json$Json$Decode$field,
-									'notes',
-									$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-								A2(
-									$author$project$Api$andMap,
-									A2(
-										$elm$json$Json$Decode$field,
-										'waitingOn',
-										$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-									A2(
-										$author$project$Api$andMap,
-										A2(
-											$elm$json$Json$Decode$field,
-											'timeEstimateMinutes',
-											$elm$json$Json$Decode$nullable($elm$json$Json$Decode$int)),
-										A2(
-											$author$project$Api$andMap,
-											A2(
-												$elm$json$Json$Decode$field,
-												'energy',
-												$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-											A2(
-												$author$project$Api$andMap,
-												A2(
-													$elm$json$Json$Decode$field,
-													'context',
-													$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-												A2(
-													$author$project$Api$andMap,
-													A2(
-														$elm$json$Json$Decode$field,
-														'projectId',
-														$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-													A2(
-														$author$project$Api$andMap,
-														A2($elm$json$Json$Decode$field, 'status', $elm$json$Json$Decode$string),
-														A2(
-															$author$project$Api$andMap,
-															A2($elm$json$Json$Decode$field, 'title', $elm$json$Json$Decode$string),
-															A2(
-																$author$project$Api$andMap,
-																A2($elm$json$Json$Decode$field, 'id', $elm$json$Json$Decode$string),
+					A3(
+						$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+						'createdAt',
+						$elm$json$Json$Decode$string,
+						A3(
+							$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+							'deferUntil',
+							$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+							A3(
+								$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+								'notes',
+								$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+								A3(
+									$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+									'waitingOn',
+									$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+									A3(
+										$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+										'timeEstimateMinutes',
+										$elm$json$Json$Decode$nullable($elm$json$Json$Decode$int),
+										A3(
+											$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+											'energy',
+											$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+											A3(
+												$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+												'context',
+												$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+												A3(
+													$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+													'projectId',
+													$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+													A3(
+														$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+														'status',
+														$elm$json$Json$Decode$string,
+														A3(
+															$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+															'title',
+															$elm$json$Json$Decode$string,
+															A3(
+																$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+																'id',
+																$elm$json$Json$Decode$string,
 																$elm$json$Json$Decode$succeed($author$project$Api$Task)))))))))))))))));
 var $author$project$TaskList$SetFailed = function (a) {
 	return {$: 1, a: a};

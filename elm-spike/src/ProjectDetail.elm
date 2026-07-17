@@ -30,6 +30,7 @@ import Html.Attributes as A exposing (class, disabled, for, hidden, href, id, pl
 import Html.Events exposing (onClick, onInput, onSubmit)
 import Http
 import Json.Decode as D
+import Json.Decode.Pipeline exposing (required)
 import Json.Encode as E
 import Task
 import TaskList
@@ -497,12 +498,12 @@ projectContextDecoder =
 
 projectDetailDecoder : D.Decoder ProjectDetailPayload
 projectDetailDecoder =
-    D.map5 ProjectDetailPayload
-        (D.field "name" D.string)
-        (D.field "outcome" (D.nullable D.string))
-        (D.field "status" D.string)
-        (D.field "reviewCadenceDays" D.int)
-        (D.field "tasks" (D.list Api.taskDecoder))
+    D.succeed ProjectDetailPayload
+        |> required "name" D.string
+        |> required "outcome" (D.nullable D.string)
+        |> required "status" D.string
+        |> required "reviewCadenceDays" D.int
+        |> required "tasks" (D.list Api.taskDecoder)
 
 
 saveSettings : String -> SettingsForm -> Cmd Msg

@@ -519,11 +519,11 @@ function _Debug_crash_UNUSED(identifier, fact1, fact2, fact3, fact4)
 
 function _Debug_regionToString(region)
 {
-	if (region.P.B === region.aa.B)
+	if (region.T.D === region.ae.D)
 	{
-		return 'on line ' + region.P.B;
+		return 'on line ' + region.T.D;
 	}
-	return 'on lines ' + region.P.B + ' through ' + region.aa.B;
+	return 'on lines ' + region.T.D + ' through ' + region.ae.D;
 }
 
 
@@ -1857,9 +1857,9 @@ var _Platform_worker = F4(function(impl, flagDecoder, debugMetadata, args)
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.a9,
-		impl.bv,
-		impl.bp,
+		impl.bg,
+		impl.bC,
+		impl.bw,
 		function() { return function() {} }
 	);
 });
@@ -2719,9 +2719,9 @@ var _VirtualDom_mapEventTuple = F2(function(func, tuple)
 var _VirtualDom_mapEventRecord = F2(function(func, record)
 {
 	return {
-		H: func(record.H),
-		Q: record.Q,
-		N: record.N
+		K: func(record.K),
+		U: record.U,
+		R: record.R
 	}
 });
 
@@ -2989,11 +2989,11 @@ function _VirtualDom_makeCallback(eventNode, initialHandler)
 		// 3 = Custom
 
 		var value = result.a;
-		var message = !tag ? value : tag < 3 ? value.a : value.H;
-		var stopPropagation = tag == 1 ? value.b : tag == 3 && value.Q;
+		var message = !tag ? value : tag < 3 ? value.a : value.K;
+		var stopPropagation = tag == 1 ? value.b : tag == 3 && value.U;
 		var currentEventNode = (
 			stopPropagation && event.stopPropagation(),
-			(tag == 2 ? value.b : tag == 3 && value.N) && event.preventDefault(),
+			(tag == 2 ? value.b : tag == 3 && value.R) && event.preventDefault(),
 			eventNode
 		);
 		var tagger;
@@ -3943,11 +3943,11 @@ var _Browser_element = _Debugger_element || F4(function(impl, flagDecoder, debug
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.a9,
-		impl.bv,
-		impl.bp,
+		impl.bg,
+		impl.bC,
+		impl.bw,
 		function(sendToApp, initialModel) {
-			var view = impl.bw;
+			var view = impl.bD;
 			/**/
 			var domNode = args['node'];
 			//*/
@@ -3979,12 +3979,12 @@ var _Browser_document = _Debugger_document || F4(function(impl, flagDecoder, deb
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.a9,
-		impl.bv,
-		impl.bp,
+		impl.bg,
+		impl.bC,
+		impl.bw,
 		function(sendToApp, initialModel) {
-			var divertHrefToApp = impl.O && impl.O(sendToApp)
-			var view = impl.bw;
+			var divertHrefToApp = impl.S && impl.S(sendToApp)
+			var view = impl.bD;
 			var title = _VirtualDom_doc.title;
 			var bodyNode = _VirtualDom_doc.body;
 			var currNode = _VirtualDom_virtualize(bodyNode);
@@ -3992,12 +3992,12 @@ var _Browser_document = _Debugger_document || F4(function(impl, flagDecoder, deb
 			{
 				_VirtualDom_divertHrefToApp = divertHrefToApp;
 				var doc = view(model);
-				var nextNode = _VirtualDom_node('body')(_List_Nil)(doc.X);
+				var nextNode = _VirtualDom_node('body')(_List_Nil)(doc.aa);
 				var patches = _VirtualDom_diff(currNode, nextNode);
 				bodyNode = _VirtualDom_applyPatches(bodyNode, currNode, patches, sendToApp);
 				currNode = nextNode;
 				_VirtualDom_divertHrefToApp = 0;
-				(title !== doc.bt) && (_VirtualDom_doc.title = title = doc.bt);
+				(title !== doc.bA) && (_VirtualDom_doc.title = title = doc.bA);
 			});
 		}
 	);
@@ -4053,12 +4053,12 @@ function _Browser_makeAnimator(model, draw)
 
 function _Browser_application(impl)
 {
-	var onUrlChange = impl.bd;
-	var onUrlRequest = impl.be;
+	var onUrlChange = impl.bk;
+	var onUrlRequest = impl.bl;
 	var key = function() { key.a(onUrlChange(_Browser_getUrl())); };
 
 	return _Browser_document({
-		O: function(sendToApp)
+		S: function(sendToApp)
 		{
 			key.a = sendToApp;
 			_Browser_window.addEventListener('popstate', key);
@@ -4074,9 +4074,9 @@ function _Browser_application(impl)
 					var next = $elm$url$Url$fromString(href).a;
 					sendToApp(onUrlRequest(
 						(next
-							&& curr.az === next.az
-							&& curr.ah === next.ah
-							&& curr.av.a === next.av.a
+							&& curr.aG === next.aG
+							&& curr.al === next.al
+							&& curr.aC.a === next.aC.a
 						)
 							? $elm$browser$Browser$Internal(next)
 							: $elm$browser$Browser$External(href)
@@ -4084,13 +4084,13 @@ function _Browser_application(impl)
 				}
 			});
 		},
-		a9: function(flags)
+		bg: function(flags)
 		{
-			return A3(impl.a9, flags, _Browser_getUrl(), key);
+			return A3(impl.bg, flags, _Browser_getUrl(), key);
 		},
-		bw: impl.bw,
-		bv: impl.bv,
-		bp: impl.bp
+		bD: impl.bD,
+		bC: impl.bC,
+		bw: impl.bw
 	});
 }
 
@@ -4156,17 +4156,17 @@ var _Browser_decodeEvent = F2(function(decoder, event)
 function _Browser_visibilityInfo()
 {
 	return (typeof _VirtualDom_doc.hidden !== 'undefined')
-		? { a6: 'hidden', aX: 'visibilitychange' }
+		? { bd: 'hidden', a2: 'visibilitychange' }
 		:
 	(typeof _VirtualDom_doc.mozHidden !== 'undefined')
-		? { a6: 'mozHidden', aX: 'mozvisibilitychange' }
+		? { bd: 'mozHidden', a2: 'mozvisibilitychange' }
 		:
 	(typeof _VirtualDom_doc.msHidden !== 'undefined')
-		? { a6: 'msHidden', aX: 'msvisibilitychange' }
+		? { bd: 'msHidden', a2: 'msvisibilitychange' }
 		:
 	(typeof _VirtualDom_doc.webkitHidden !== 'undefined')
-		? { a6: 'webkitHidden', aX: 'webkitvisibilitychange' }
-		: { a6: 'hidden', aX: 'visibilitychange' };
+		? { bd: 'webkitHidden', a2: 'webkitvisibilitychange' }
+		: { bd: 'hidden', a2: 'visibilitychange' };
 }
 
 
@@ -4247,12 +4247,12 @@ var _Browser_call = F2(function(functionName, id)
 function _Browser_getViewport()
 {
 	return {
-		aH: _Browser_getScene(),
-		aP: {
-			aR: _Browser_window.pageXOffset,
-			aS: _Browser_window.pageYOffset,
-			aQ: _Browser_doc.documentElement.clientWidth,
-			af: _Browser_doc.documentElement.clientHeight
+		aO: _Browser_getScene(),
+		aW: {
+			aY: _Browser_window.pageXOffset,
+			aZ: _Browser_window.pageYOffset,
+			aX: _Browser_doc.documentElement.clientWidth,
+			aj: _Browser_doc.documentElement.clientHeight
 		}
 	};
 }
@@ -4262,8 +4262,8 @@ function _Browser_getScene()
 	var body = _Browser_doc.body;
 	var elem = _Browser_doc.documentElement;
 	return {
-		aQ: Math.max(body.scrollWidth, body.offsetWidth, elem.scrollWidth, elem.offsetWidth, elem.clientWidth),
-		af: Math.max(body.scrollHeight, body.offsetHeight, elem.scrollHeight, elem.offsetHeight, elem.clientHeight)
+		aX: Math.max(body.scrollWidth, body.offsetWidth, elem.scrollWidth, elem.offsetWidth, elem.clientWidth),
+		aj: Math.max(body.scrollHeight, body.offsetHeight, elem.scrollHeight, elem.offsetHeight, elem.clientHeight)
 	};
 }
 
@@ -4286,15 +4286,15 @@ function _Browser_getViewportOf(id)
 	return _Browser_withNode(id, function(node)
 	{
 		return {
-			aH: {
-				aQ: node.scrollWidth,
-				af: node.scrollHeight
+			aO: {
+				aX: node.scrollWidth,
+				aj: node.scrollHeight
 			},
-			aP: {
-				aR: node.scrollLeft,
-				aS: node.scrollTop,
-				aQ: node.clientWidth,
-				af: node.clientHeight
+			aW: {
+				aY: node.scrollLeft,
+				aZ: node.scrollTop,
+				aX: node.clientWidth,
+				aj: node.clientHeight
 			}
 		};
 	});
@@ -4324,18 +4324,18 @@ function _Browser_getElement(id)
 		var x = _Browser_window.pageXOffset;
 		var y = _Browser_window.pageYOffset;
 		return {
-			aH: _Browser_getScene(),
-			aP: {
-				aR: x,
-				aS: y,
-				aQ: _Browser_doc.documentElement.clientWidth,
-				af: _Browser_doc.documentElement.clientHeight
+			aO: _Browser_getScene(),
+			aW: {
+				aY: x,
+				aZ: y,
+				aX: _Browser_doc.documentElement.clientWidth,
+				aj: _Browser_doc.documentElement.clientHeight
 			},
-			a2: {
-				aR: x + rect.left,
-				aS: y + rect.top,
-				aQ: rect.width,
-				af: rect.height
+			a9: {
+				aY: x + rect.left,
+				aZ: y + rect.top,
+				aX: rect.width,
+				aj: rect.height
 			}
 		};
 	});
@@ -4380,25 +4380,25 @@ var _Http_toTask = F3(function(router, toTask, request)
 	return _Scheduler_binding(function(callback)
 	{
 		function done(response) {
-			callback(toTask(request.J.a(response)));
+			callback(toTask(request.M.a(response)));
 		}
 
 		var xhr = new XMLHttpRequest();
 		xhr.addEventListener('error', function() { done($elm$http$Http$NetworkError_); });
 		xhr.addEventListener('timeout', function() { done($elm$http$Http$Timeout_); });
-		xhr.addEventListener('load', function() { done(_Http_toResponse(request.J.b, xhr)); });
-		$elm$core$Maybe$isJust(request.bu) && _Http_track(router, xhr, request.bu.a);
+		xhr.addEventListener('load', function() { done(_Http_toResponse(request.M.b, xhr)); });
+		$elm$core$Maybe$isJust(request.bB) && _Http_track(router, xhr, request.bB.a);
 
 		try {
-			xhr.open(request.bb, request.R, true);
+			xhr.open(request.bi, request.V, true);
 		} catch (e) {
-			return done($elm$http$Http$BadUrl_(request.R));
+			return done($elm$http$Http$BadUrl_(request.V));
 		}
 
 		_Http_configureRequest(xhr, request);
 
-		request.X.a && xhr.setRequestHeader('Content-Type', request.X.a);
-		xhr.send(request.X.b);
+		request.aa.a && xhr.setRequestHeader('Content-Type', request.aa.a);
+		xhr.send(request.aa.b);
 
 		return function() { xhr.c = true; xhr.abort(); };
 	});
@@ -4409,13 +4409,13 @@ var _Http_toTask = F3(function(router, toTask, request)
 
 function _Http_configureRequest(xhr, request)
 {
-	for (var headers = request.a5; headers.b; headers = headers.b) // WHILE_CONS
+	for (var headers = request.bc; headers.b; headers = headers.b) // WHILE_CONS
 	{
 		xhr.setRequestHeader(headers.a.a, headers.a.b);
 	}
-	xhr.timeout = request.bs.a || 0;
-	xhr.responseType = request.J.d;
-	xhr.withCredentials = request.aV;
+	xhr.timeout = request.bz.a || 0;
+	xhr.responseType = request.M.d;
+	xhr.withCredentials = request.a0;
 }
 
 
@@ -4436,10 +4436,10 @@ function _Http_toResponse(toBody, xhr)
 function _Http_toMetadata(xhr)
 {
 	return {
-		R: xhr.responseURL,
-		bn: xhr.status,
-		bo: xhr.statusText,
-		a5: _Http_parseHeaders(xhr.getAllResponseHeaders())
+		V: xhr.responseURL,
+		bu: xhr.status,
+		bv: xhr.statusText,
+		bc: _Http_parseHeaders(xhr.getAllResponseHeaders())
 	};
 }
 
@@ -4534,15 +4534,15 @@ function _Http_track(router, xhr, tracker)
 	xhr.upload.addEventListener('progress', function(event) {
 		if (xhr.c) { return; }
 		_Scheduler_rawSpawn(A2($elm$core$Platform$sendToSelf, router, _Utils_Tuple2(tracker, $elm$http$Http$Sending({
-			bl: event.loaded,
-			aJ: event.total
+			bs: event.loaded,
+			aQ: event.total
 		}))));
 	});
 	xhr.addEventListener('progress', function(event) {
 		if (xhr.c) { return; }
 		_Scheduler_rawSpawn(A2($elm$core$Platform$sendToSelf, router, _Utils_Tuple2(tracker, $elm$http$Http$Receiving({
-			bj: event.loaded,
-			aJ: event.lengthComputable ? $elm$core$Maybe$Just(event.total) : $elm$core$Maybe$Nothing
+			bq: event.loaded,
+			aQ: event.lengthComputable ? $elm$core$Maybe$Just(event.total) : $elm$core$Maybe$Nothing
 		}))));
 	});
 }
@@ -5180,7 +5180,7 @@ var $elm$url$Url$Http = 0;
 var $elm$url$Url$Https = 1;
 var $elm$url$Url$Url = F6(
 	function (protocol, host, port_, path, query, fragment) {
-		return {ae: fragment, ah: host, at: path, av: port_, az: protocol, aA: query};
+		return {ai: fragment, al: host, aA: path, aC: port_, aG: protocol, aH: query};
 	});
 var $elm$core$String$contains = _String_contains;
 var $elm$core$String$length = _String_length;
@@ -6058,7 +6058,7 @@ var $elm$http$Http$resolve = F2(
 			case 3:
 				var metadata = response.a;
 				return $elm$core$Result$Err(
-					$elm$http$Http$BadStatus(metadata.bn));
+					$elm$http$Http$BadStatus(metadata.bu));
 			default:
 				var body = response.b;
 				return A2(
@@ -6086,7 +6086,7 @@ var $elm$http$Http$Request = function (a) {
 };
 var $elm$http$Http$State = F2(
 	function (reqs, subs) {
-		return {aC: reqs, aM: subs};
+		return {aJ: reqs, aT: subs};
 	});
 var $elm$http$Http$init = $elm$core$Task$succeed(
 	A2($elm$http$Http$State, $elm$core$Dict$empty, _List_Nil));
@@ -6130,7 +6130,7 @@ var $elm$http$Http$updateReqs = F3(
 					return A2(
 						$elm$core$Task$andThen,
 						function (pid) {
-							var _v4 = req.bu;
+							var _v4 = req.bB;
 							if (_v4.$ === 1) {
 								return A3($elm$http$Http$updateReqs, router, otherCmds, reqs);
 							} else {
@@ -6160,7 +6160,7 @@ var $elm$http$Http$onEffects = F4(
 				return $elm$core$Task$succeed(
 					A2($elm$http$Http$State, reqs, subs));
 			},
-			A3($elm$http$Http$updateReqs, router, cmds, state.aC));
+			A3($elm$http$Http$updateReqs, router, cmds, state.aJ));
 	});
 var $elm$core$List$maybeCons = F3(
 	function (f, mx, xs) {
@@ -6203,7 +6203,7 @@ var $elm$http$Http$onSelfMsg = F3(
 				A2(
 					$elm$core$List$filterMap,
 					A3($elm$http$Http$maybeSend, router, tracker, progress),
-					state.aM)));
+					state.aT)));
 	});
 var $elm$http$Http$Cancel = function (a) {
 	return {$: 0, a: a};
@@ -6217,14 +6217,14 @@ var $elm$http$Http$cmdMap = F2(
 			var r = cmd.a;
 			return $elm$http$Http$Request(
 				{
-					aV: r.aV,
-					X: r.X,
-					J: A2(_Http_mapExpect, func, r.J),
-					a5: r.a5,
-					bb: r.bb,
-					bs: r.bs,
-					bu: r.bu,
-					R: r.R
+					a0: r.a0,
+					aa: r.aa,
+					M: A2(_Http_mapExpect, func, r.M),
+					bc: r.bc,
+					bi: r.bi,
+					bz: r.bz,
+					bB: r.bB,
+					V: r.V
 				});
 		}
 	});
@@ -6247,32 +6247,38 @@ var $elm$http$Http$subscription = _Platform_leaf('Http');
 var $elm$http$Http$request = function (r) {
 	return $elm$http$Http$command(
 		$elm$http$Http$Request(
-			{aV: false, X: r.X, J: r.J, a5: r.a5, bb: r.bb, bs: r.bs, bu: r.bu, R: r.R}));
+			{a0: false, aa: r.aa, M: r.M, bc: r.bc, bi: r.bi, bz: r.bz, bB: r.bB, V: r.V}));
 };
 var $elm$http$Http$get = function (r) {
 	return $elm$http$Http$request(
-		{X: $elm$http$Http$emptyBody, J: r.J, a5: _List_Nil, bb: 'GET', bs: $elm$core$Maybe$Nothing, bu: $elm$core$Maybe$Nothing, R: r.R});
+		{aa: $elm$http$Http$emptyBody, M: r.M, bc: _List_Nil, bi: 'GET', bz: $elm$core$Maybe$Nothing, bB: $elm$core$Maybe$Nothing, V: r.V});
 };
 var $author$project$Api$getTasks = F3(
 	function (toMsg, decoder, url) {
 		return $elm$http$Http$get(
 			{
-				J: A2($elm$http$Http$expectJson, toMsg, decoder),
-				R: url
+				M: A2($elm$http$Http$expectJson, toMsg, decoder),
+				V: url
 			});
 	});
 var $author$project$WeeklyReview$Report = F6(
 	function (inboxCount, agingInbox, agingWaiting, agingSomeday, stuckProjects, overdueProjects) {
-		return {T: agingInbox, U: agingSomeday, V: agingWaiting, ai: inboxCount, as: overdueProjects, aL: stuckProjects};
+		return {X: agingInbox, Y: agingSomeday, Z: agingWaiting, am: inboxCount, az: overdueProjects, aS: stuckProjects};
 	});
 var $elm$json$Json$Decode$int = _Json_decodeInt;
 var $elm$json$Json$Decode$list = _Json_decodeList;
-var $elm$json$Json$Decode$map6 = _Json_map6;
+var $NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$custom = $elm$json$Json$Decode$map2($elm$core$Basics$apR);
+var $NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required = F3(
+	function (key, valDecoder, decoder) {
+		return A2(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$custom,
+			A2($elm$json$Json$Decode$field, key, valDecoder),
+			decoder);
+	});
 var $author$project$WeeklyReview$ReviewProject = F4(
 	function (id, name, status, outcome) {
-		return {a7: id, ap: name, ar: outcome, bm: status};
+		return {be: id, au: name, ay: outcome, bt: status};
 	});
-var $elm$json$Json$Decode$map4 = _Json_map4;
 var $elm$json$Json$Decode$null = _Json_decodeNull;
 var $elm$json$Json$Decode$oneOf = _Json_oneOf;
 var $elm$json$Json$Decode$nullable = function (decoder) {
@@ -6284,19 +6290,26 @@ var $elm$json$Json$Decode$nullable = function (decoder) {
 			]));
 };
 var $elm$json$Json$Decode$string = _Json_decodeString;
-var $author$project$WeeklyReview$reviewProjectDecoder = A5(
-	$elm$json$Json$Decode$map4,
-	$author$project$WeeklyReview$ReviewProject,
-	A2($elm$json$Json$Decode$field, 'id', $elm$json$Json$Decode$string),
-	A2($elm$json$Json$Decode$field, 'name', $elm$json$Json$Decode$string),
-	A2($elm$json$Json$Decode$field, 'status', $elm$json$Json$Decode$string),
-	A2(
-		$elm$json$Json$Decode$field,
-		'outcome',
-		$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)));
+var $author$project$WeeklyReview$reviewProjectDecoder = A3(
+	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+	'outcome',
+	$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+	A3(
+		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+		'status',
+		$elm$json$Json$Decode$string,
+		A3(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+			'name',
+			$elm$json$Json$Decode$string,
+			A3(
+				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+				'id',
+				$elm$json$Json$Decode$string,
+				$elm$json$Json$Decode$succeed($author$project$WeeklyReview$ReviewProject)))));
 var $author$project$WeeklyReview$ReviewTask = F2(
 	function (title, meta) {
-		return {an: meta, bt: title};
+		return {as: meta, bA: title};
 	});
 var $author$project$Dates$monthAbbrev = function (month) {
 	switch (month) {
@@ -6343,7 +6356,7 @@ var $elm$time$Time$toAdjustedMinutesHelp = F3(
 			} else {
 				var era = eras.a;
 				var olderEras = eras.b;
-				if (_Utils_cmp(era.P, posixMinutes) < 0) {
+				if (_Utils_cmp(era.T, posixMinutes) < 0) {
 					return posixMinutes + era.b;
 				} else {
 					var $temp$defaultOffset = defaultOffset,
@@ -6384,15 +6397,15 @@ var $elm$time$Time$toCivil = function (minutes) {
 	var month = mp + ((mp < 10) ? 3 : (-9));
 	var year = yearOfEra + (era * 400);
 	return {
-		_: (dayOfYear - ((((153 * mp) + 2) / 5) | 0)) + 1,
-		ao: month,
-		aT: year + ((month <= 2) ? 1 : 0)
+		ad: (dayOfYear - ((((153 * mp) + 2) / 5) | 0)) + 1,
+		at: month,
+		a_: year + ((month <= 2) ? 1 : 0)
 	};
 };
 var $elm$time$Time$toDay = F2(
 	function (zone, time) {
 		return $elm$time$Time$toCivil(
-			A2($elm$time$Time$toAdjustedMinutes, zone, time))._;
+			A2($elm$time$Time$toAdjustedMinutes, zone, time)).ad;
 	});
 var $elm$time$Time$Apr = 3;
 var $elm$time$Time$Aug = 7;
@@ -6409,7 +6422,7 @@ var $elm$time$Time$Sep = 8;
 var $elm$time$Time$toMonth = F2(
 	function (zone, time) {
 		var _v0 = $elm$time$Time$toCivil(
-			A2($elm$time$Time$toAdjustedMinutes, zone, time)).ao;
+			A2($elm$time$Time$toAdjustedMinutes, zone, time)).at;
 		switch (_v0) {
 			case 1:
 				return 0;
@@ -6483,7 +6496,7 @@ var $elm$parser$Parser$Advanced$AddRight = F2(
 	});
 var $elm$parser$Parser$Advanced$DeadEnd = F4(
 	function (row, col, problem, contextStack) {
-		return {Z: col, aZ: contextStack, aw: problem, aG: row};
+		return {ac: col, a4: contextStack, aD: problem, aN: row};
 	});
 var $elm$parser$Parser$Advanced$Empty = {$: 0};
 var $elm$parser$Parser$Advanced$fromState = F2(
@@ -6491,7 +6504,7 @@ var $elm$parser$Parser$Advanced$fromState = F2(
 		return A2(
 			$elm$parser$Parser$Advanced$AddRight,
 			$elm$parser$Parser$Advanced$Empty,
-			A4($elm$parser$Parser$Advanced$DeadEnd, s.aG, s.Z, x, s.aY));
+			A4($elm$parser$Parser$Advanced$DeadEnd, s.aN, s.ac, x, s.a3));
 	});
 var $elm$parser$Parser$Advanced$end = function (x) {
 	return function (s) {
@@ -6515,7 +6528,7 @@ var $elm$parser$Parser$Advanced$chompWhileHelp = F5(
 					$elm$parser$Parser$Advanced$Good,
 					_Utils_cmp(s0.b, offset) < 0,
 					0,
-					{Z: col, aY: s0.aY, c: s0.c, b: offset, aG: row, a: s0.a});
+					{ac: col, a3: s0.a3, c: s0.c, b: offset, aN: row, a: s0.a});
 			} else {
 				if (_Utils_eq(newOffset, -2)) {
 					var $temp$isGood = isGood,
@@ -6547,7 +6560,7 @@ var $elm$parser$Parser$Advanced$chompWhileHelp = F5(
 	});
 var $elm$parser$Parser$Advanced$chompWhile = function (isGood) {
 	return function (s) {
-		return A5($elm$parser$Parser$Advanced$chompWhileHelp, isGood, s.b, s.aG, s.Z, s);
+		return A5($elm$parser$Parser$Advanced$chompWhileHelp, isGood, s.b, s.aN, s.ac, s);
 	};
 };
 var $elm$parser$Parser$chompWhile = $elm$parser$Parser$Advanced$chompWhile;
@@ -6735,11 +6748,11 @@ var $elm$parser$Parser$Advanced$chompIf = F2(
 				$elm$parser$Parser$Advanced$Good,
 				true,
 				0,
-				{Z: 1, aY: s.aY, c: s.c, b: s.b + 1, aG: s.aG + 1, a: s.a}) : A3(
+				{ac: 1, a3: s.a3, c: s.c, b: s.b + 1, aN: s.aN + 1, a: s.a}) : A3(
 				$elm$parser$Parser$Advanced$Good,
 				true,
 				0,
-				{Z: s.Z + 1, aY: s.aY, c: s.c, b: newOffset, aG: s.aG, a: s.a}));
+				{ac: s.ac + 1, a3: s.a3, c: s.c, b: newOffset, aN: s.aN, a: s.a}));
 		};
 	});
 var $elm$parser$Parser$chompIf = function (isGood) {
@@ -6875,7 +6888,7 @@ var $elm$parser$Parser$Advanced$token = function (_v0) {
 	var expecting = _v0.b;
 	var progress = !$elm$core$String$isEmpty(str);
 	return function (s) {
-		var _v1 = A5($elm$parser$Parser$Advanced$isSubString, str, s.b, s.aG, s.Z, s.a);
+		var _v1 = A5($elm$parser$Parser$Advanced$isSubString, str, s.b, s.aN, s.ac, s.a);
 		var newOffset = _v1.a;
 		var newRow = _v1.b;
 		var newCol = _v1.c;
@@ -6886,7 +6899,7 @@ var $elm$parser$Parser$Advanced$token = function (_v0) {
 			$elm$parser$Parser$Advanced$Good,
 			progress,
 			0,
-			{Z: newCol, aY: s.aY, c: s.c, b: newOffset, aG: newRow, a: s.a});
+			{ac: newCol, a3: s.a3, c: s.c, b: newOffset, aN: newRow, a: s.a});
 	};
 };
 var $elm$parser$Parser$Advanced$symbol = $elm$parser$Parser$Advanced$token;
@@ -7126,10 +7139,10 @@ var $rtfeldman$elm_iso8601_date_strings$Iso8601$iso8601 = A2(
 	$rtfeldman$elm_iso8601_date_strings$Iso8601$monthYearDayInMs);
 var $elm$parser$Parser$DeadEnd = F3(
 	function (row, col, problem) {
-		return {Z: col, aw: problem, aG: row};
+		return {ac: col, aD: problem, aN: row};
 	});
 var $elm$parser$Parser$problemToDeadEnd = function (p) {
-	return A3($elm$parser$Parser$DeadEnd, p.aG, p.Z, p.aw);
+	return A3($elm$parser$Parser$DeadEnd, p.aN, p.ac, p.aD);
 };
 var $elm$parser$Parser$Advanced$bagToList = F2(
 	function (bag, list) {
@@ -7161,7 +7174,7 @@ var $elm$parser$Parser$Advanced$run = F2(
 	function (_v0, src) {
 		var parse = _v0;
 		var _v1 = parse(
-			{Z: 1, aY: _List_Nil, c: 1, b: 0, aG: 1, a: src});
+			{ac: 1, a3: _List_Nil, c: 1, b: 0, aN: 1, a: src});
 		if (!_v1.$) {
 			var value = _v1.b;
 			return $elm$core$Result$Ok(value);
@@ -7189,7 +7202,7 @@ var $rtfeldman$elm_iso8601_date_strings$Iso8601$toTime = function (str) {
 var $elm$time$Time$toYear = F2(
 	function (zone, time) {
 		return $elm$time$Time$toCivil(
-			A2($elm$time$Time$toAdjustedMinutes, zone, time)).aT;
+			A2($elm$time$Time$toAdjustedMinutes, zone, time)).a_;
 	});
 var $elm$time$Time$Zone = F2(
 	function (a, b) {
@@ -7234,12 +7247,12 @@ var $author$project$Ui$metaFragments = function (task) {
 		_List_fromArray(
 			[
 				$elm$core$Maybe$Just(
-				A2($elm$core$Maybe$withDefault, '@anywhere', task.aY)),
+				A2($elm$core$Maybe$withDefault, '@anywhere', task.a3)),
 				$elm$core$Maybe$Just(
-				A2($elm$core$Maybe$withDefault, 'energy open', task.a3)),
+				A2($elm$core$Maybe$withDefault, 'energy open', task.ba)),
 				$elm$core$Maybe$Just(
 				function () {
-					var _v0 = task.br;
+					var _v0 = task.by;
 					if (!_v0.$) {
 						var minutes = _v0.a;
 						return $elm$core$String$fromInt(minutes) + ' min';
@@ -7252,13 +7265,13 @@ var $author$project$Ui$metaFragments = function (task) {
 				function (who) {
 					return 'waiting on ' + who;
 				},
-				task.bx),
+				task.bE),
 				A2(
 				$elm$core$Maybe$map,
 				function (date) {
 					return 'deferred until ' + $author$project$Dates$format(date);
 				},
-				task.a$)
+				task.a6)
 			]));
 };
 var $author$project$Api$Task = function (id) {
@@ -7277,7 +7290,7 @@ var $author$project$Api$Task = function (id) {
 													return function (priority) {
 														return function (tags) {
 															return function (parentTaskId) {
-																return {aU: ageDays, aY: context, a_: createdAt, a$: deferUntil, a1: dueAt, a3: energy, a7: id, bc: notes, bg: parentTaskId, bh: priority, bi: projectId, bm: status, bq: tags, br: timeEstimateMinutes, bt: title, bx: waitingOn};
+																return {a$: ageDays, a3: context, a5: createdAt, a6: deferUntil, a8: dueAt, ba: energy, be: id, bj: notes, bn: parentTaskId, bo: priority, bp: projectId, bt: status, bx: tags, by: timeEstimateMinutes, bA: title, bE: waitingOn};
 															};
 														};
 													};
@@ -7294,7 +7307,6 @@ var $author$project$Api$Task = function (id) {
 		};
 	};
 };
-var $author$project$Api$andMap = $elm$json$Json$Decode$map2($elm$core$Basics$apR);
 var $elm$json$Json$Decode$maybe = function (decoder) {
 	return $elm$json$Json$Decode$oneOf(
 		_List_fromArray(
@@ -7308,122 +7320,105 @@ var $author$project$Api$optionalField = F2(
 		return $elm$json$Json$Decode$maybe(
 			A2($elm$json$Json$Decode$field, name, decoder));
 	});
-var $author$project$Api$taskDecoder = A2(
-	$author$project$Api$andMap,
-	A2(
-		$elm$json$Json$Decode$field,
-		'parentTaskId',
-		$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-	A2(
-		$author$project$Api$andMap,
-		A2(
-			$elm$json$Json$Decode$field,
-			'tags',
-			$elm$json$Json$Decode$list($elm$json$Json$Decode$string)),
-		A2(
-			$author$project$Api$andMap,
-			A2(
-				$elm$json$Json$Decode$field,
-				'priority',
-				$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-			A2(
-				$author$project$Api$andMap,
+var $author$project$Api$taskDecoder = A3(
+	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+	'parentTaskId',
+	$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+	A3(
+		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+		'tags',
+		$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
+		A3(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+			'priority',
+			$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+			A3(
+				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+				'dueAt',
+				$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
 				A2(
-					$elm$json$Json$Decode$field,
-					'dueAt',
-					$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-				A2(
-					$author$project$Api$andMap,
+					$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$custom,
 					A2($author$project$Api$optionalField, 'ageDays', $elm$json$Json$Decode$int),
-					A2(
-						$author$project$Api$andMap,
-						A2($elm$json$Json$Decode$field, 'createdAt', $elm$json$Json$Decode$string),
-						A2(
-							$author$project$Api$andMap,
-							A2(
-								$elm$json$Json$Decode$field,
-								'deferUntil',
-								$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-							A2(
-								$author$project$Api$andMap,
-								A2(
-									$elm$json$Json$Decode$field,
-									'notes',
-									$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-								A2(
-									$author$project$Api$andMap,
-									A2(
-										$elm$json$Json$Decode$field,
-										'waitingOn',
-										$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-									A2(
-										$author$project$Api$andMap,
-										A2(
-											$elm$json$Json$Decode$field,
-											'timeEstimateMinutes',
-											$elm$json$Json$Decode$nullable($elm$json$Json$Decode$int)),
-										A2(
-											$author$project$Api$andMap,
-											A2(
-												$elm$json$Json$Decode$field,
-												'energy',
-												$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-											A2(
-												$author$project$Api$andMap,
-												A2(
-													$elm$json$Json$Decode$field,
-													'context',
-													$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-												A2(
-													$author$project$Api$andMap,
-													A2(
-														$elm$json$Json$Decode$field,
-														'projectId',
-														$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string)),
-													A2(
-														$author$project$Api$andMap,
-														A2($elm$json$Json$Decode$field, 'status', $elm$json$Json$Decode$string),
-														A2(
-															$author$project$Api$andMap,
-															A2($elm$json$Json$Decode$field, 'title', $elm$json$Json$Decode$string),
-															A2(
-																$author$project$Api$andMap,
-																A2($elm$json$Json$Decode$field, 'id', $elm$json$Json$Decode$string),
+					A3(
+						$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+						'createdAt',
+						$elm$json$Json$Decode$string,
+						A3(
+							$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+							'deferUntil',
+							$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+							A3(
+								$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+								'notes',
+								$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+								A3(
+									$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+									'waitingOn',
+									$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+									A3(
+										$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+										'timeEstimateMinutes',
+										$elm$json$Json$Decode$nullable($elm$json$Json$Decode$int),
+										A3(
+											$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+											'energy',
+											$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+											A3(
+												$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+												'context',
+												$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+												A3(
+													$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+													'projectId',
+													$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+													A3(
+														$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+														'status',
+														$elm$json$Json$Decode$string,
+														A3(
+															$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+															'title',
+															$elm$json$Json$Decode$string,
+															A3(
+																$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+																'id',
+																$elm$json$Json$Decode$string,
 																$elm$json$Json$Decode$succeed($author$project$Api$Task)))))))))))))))));
 var $author$project$WeeklyReview$reviewTaskDecoder = A3(
 	$elm$json$Json$Decode$map2,
 	$author$project$WeeklyReview$ReviewTask,
 	A2($elm$json$Json$Decode$field, 'title', $elm$json$Json$Decode$string),
 	A2($elm$json$Json$Decode$map, $author$project$Ui$metaFragments, $author$project$Api$taskDecoder));
-var $author$project$WeeklyReview$reportDecoder = A7(
-	$elm$json$Json$Decode$map6,
-	$author$project$WeeklyReview$Report,
-	A2($elm$json$Json$Decode$field, 'inboxCount', $elm$json$Json$Decode$int),
-	A2(
-		$elm$json$Json$Decode$field,
-		'agingInbox',
-		$elm$json$Json$Decode$list($author$project$WeeklyReview$reviewTaskDecoder)),
-	A2(
-		$elm$json$Json$Decode$field,
-		'agingWaiting',
-		$elm$json$Json$Decode$list($author$project$WeeklyReview$reviewTaskDecoder)),
-	A2(
-		$elm$json$Json$Decode$field,
-		'agingSomeday',
-		$elm$json$Json$Decode$list($author$project$WeeklyReview$reviewTaskDecoder)),
-	A2(
-		$elm$json$Json$Decode$field,
+var $author$project$WeeklyReview$reportDecoder = A3(
+	$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+	'overdueProjects',
+	$elm$json$Json$Decode$list($author$project$WeeklyReview$reviewProjectDecoder),
+	A3(
+		$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
 		'stuckProjects',
-		$elm$json$Json$Decode$list($author$project$WeeklyReview$reviewProjectDecoder)),
-	A2(
-		$elm$json$Json$Decode$field,
-		'overdueProjects',
-		$elm$json$Json$Decode$list($author$project$WeeklyReview$reviewProjectDecoder)));
+		$elm$json$Json$Decode$list($author$project$WeeklyReview$reviewProjectDecoder),
+		A3(
+			$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+			'agingSomeday',
+			$elm$json$Json$Decode$list($author$project$WeeklyReview$reviewTaskDecoder),
+			A3(
+				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+				'agingWaiting',
+				$elm$json$Json$Decode$list($author$project$WeeklyReview$reviewTaskDecoder),
+				A3(
+					$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+					'agingInbox',
+					$elm$json$Json$Decode$list($author$project$WeeklyReview$reviewTaskDecoder),
+					A3(
+						$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+						'inboxCount',
+						$elm$json$Json$Decode$int,
+						$elm$json$Json$Decode$succeed($author$project$WeeklyReview$Report)))))));
 var $author$project$WeeklyReview$reportEnvelopeDecoder = A2($elm$json$Json$Decode$field, 'report', $author$project$WeeklyReview$reportDecoder);
 var $author$project$WeeklyReview$fetchReport = A3($author$project$Api$getTasks, $author$project$WeeklyReview$GotReport, $author$project$WeeklyReview$reportEnvelopeDecoder, '/api/v1/reviews/weekly');
 var $author$project$WeeklyReview$init = function (flags) {
 	return _Utils_Tuple2(
-		$author$project$WeeklyReview$Loading(flags.K),
+		$author$project$WeeklyReview$Loading(flags.N),
 		$author$project$WeeklyReview$fetchReport);
 };
 var $elm$core$Platform$Sub$batch = _Platform_batch;
@@ -7498,7 +7493,7 @@ var $elm$json$Json$Encode$object = function (pairs) {
 var $author$project$WeeklyReview$markReviewed = function (projectId) {
 	return $elm$http$Http$request(
 		{
-			X: $elm$http$Http$jsonBody(
+			aa: $elm$http$Http$jsonBody(
 				$elm$json$Json$Encode$object(
 					_List_fromArray(
 						[
@@ -7506,12 +7501,12 @@ var $author$project$WeeklyReview$markReviewed = function (projectId) {
 							'markReviewedNow',
 							$elm$json$Json$Encode$bool(true))
 						]))),
-			J: $elm$http$Http$expectWhatever($author$project$WeeklyReview$MarkedReviewed),
-			a5: _List_Nil,
-			bb: 'PATCH',
-			bs: $elm$core$Maybe$Nothing,
-			bu: $elm$core$Maybe$Nothing,
-			R: '/api/v1/projects/' + projectId
+			M: $elm$http$Http$expectWhatever($author$project$WeeklyReview$MarkedReviewed),
+			bc: _List_Nil,
+			bi: 'PATCH',
+			bz: $elm$core$Maybe$Nothing,
+			bB: $elm$core$Maybe$Nothing,
+			V: '/api/v1/projects/' + projectId
 		});
 };
 var $elm$core$Platform$Cmd$batch = _Platform_batch;
@@ -7531,7 +7526,7 @@ var $author$project$WeeklyReview$update = F2(
 							var step = _v0.b.a;
 							return _Utils_Tuple2(
 								$author$project$WeeklyReview$Loaded(
-									{C: report, D: step}),
+									{E: report, F: step}),
 								$elm$core$Platform$Cmd$none);
 						} else {
 							var err = _v0.a.a.a;
@@ -7552,7 +7547,7 @@ var $author$project$WeeklyReview$update = F2(
 								$author$project$WeeklyReview$Loaded(
 									_Utils_update(
 										state,
-										{D: step})),
+										{F: step})),
 								$author$project$WeeklyReview$setStep(step));
 						case 3:
 							var projectId = _v0.a.a;
@@ -7573,7 +7568,7 @@ var $author$project$WeeklyReview$update = F2(
 									$author$project$WeeklyReview$Loaded(
 										_Utils_update(
 											state,
-											{C: report})),
+											{E: report})),
 									$elm$core$Platform$Cmd$none);
 							} else {
 								return _Utils_Tuple2(model, $elm$core$Platform$Cmd$none);
@@ -7603,11 +7598,11 @@ var $author$project$Ui$bannerView = function (banner) {
 		$elm$html$Html$div,
 		_List_fromArray(
 			[
-				$elm$html$Html$Attributes$class('banner ' + banner.I)
+				$elm$html$Html$Attributes$class('banner ' + banner.L)
 			]),
 		_List_fromArray(
 			[
-				$elm$html$Html$text(banner.H)
+				$elm$html$Html$text(banner.K)
 			]));
 };
 var $author$project$WeeklyReview$stepClear = 'clear';
@@ -7673,7 +7668,7 @@ var $author$project$WeeklyReview$viewTaskRow = function (task) {
 					]),
 				_List_fromArray(
 					[
-						$elm$html$Html$text(task.bt)
+						$elm$html$Html$text(task.bA)
 					])),
 				A2(
 				$elm$html$Html$div,
@@ -7681,7 +7676,7 @@ var $author$project$WeeklyReview$viewTaskRow = function (task) {
 					[
 						$elm$html$Html$Attributes$class('task-meta')
 					]),
-				A2($elm$core$List$map, $author$project$Ui$metaTag, task.an))
+				A2($elm$core$List$map, $author$project$Ui$metaTag, task.as))
 			]));
 };
 var $author$project$WeeklyReview$viewTaskRows = function (tasks) {
@@ -7739,7 +7734,7 @@ var $author$project$WeeklyReview$viewClearStep = function (report) {
 								_List_fromArray(
 									[
 										$elm$html$Html$text(
-										$elm$core$String$fromInt(report.ai))
+										$elm$core$String$fromInt(report.am))
 									]))
 							]))
 					])),
@@ -7773,7 +7768,7 @@ var $author$project$WeeklyReview$viewClearStep = function (report) {
 							[
 								$elm$html$Html$Attributes$class('body list')
 							]),
-						$author$project$WeeklyReview$viewTaskRows(report.T))
+						$author$project$WeeklyReview$viewTaskRows(report.X))
 					]))
 			]));
 };
@@ -7821,7 +7816,7 @@ var $author$project$WeeklyReview$viewProjectRow = function (project) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text(project.ap)
+								$elm$html$Html$text(project.au)
 							])),
 						A2(
 						$elm$html$Html$span,
@@ -7831,7 +7826,7 @@ var $author$project$WeeklyReview$viewProjectRow = function (project) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text(project.bm)
+								$elm$html$Html$text(project.bt)
 							]))
 					])),
 				A2(
@@ -7851,7 +7846,7 @@ var $author$project$WeeklyReview$viewProjectRow = function (project) {
 						_List_fromArray(
 							[
 								$elm$html$Html$text(
-								A2($elm$core$Maybe$withDefault, 'No outcome yet.', project.ar))
+								A2($elm$core$Maybe$withDefault, 'No outcome yet.', project.ay))
 							])),
 						A2(
 						$elm$html$Html$div,
@@ -7868,7 +7863,7 @@ var $author$project$WeeklyReview$viewProjectRow = function (project) {
 										$elm$html$Html$Attributes$class('btn'),
 										$elm$html$Html$Attributes$type_('button'),
 										$elm$html$Html$Events$onClick(
-										$author$project$WeeklyReview$MarkReviewed(project.a7))
+										$author$project$WeeklyReview$MarkReviewed(project.be))
 									]),
 								_List_fromArray(
 									[
@@ -7927,7 +7922,7 @@ var $author$project$WeeklyReview$viewCurrentStep = function (report) {
 							[
 								$elm$html$Html$Attributes$class('body list')
 							]),
-						$author$project$WeeklyReview$viewProjectRows(report.aL))
+						$author$project$WeeklyReview$viewProjectRows(report.aS))
 					])),
 				A2(
 				$elm$html$Html$div,
@@ -7967,7 +7962,7 @@ var $author$project$WeeklyReview$viewCurrentStep = function (report) {
 									[
 										$elm$html$Html$Attributes$class('body list compact')
 									]),
-								$author$project$WeeklyReview$viewTaskRows(report.V))
+								$author$project$WeeklyReview$viewTaskRows(report.Z))
 							])),
 						A2(
 						$elm$html$Html$div,
@@ -7999,7 +7994,7 @@ var $author$project$WeeklyReview$viewCurrentStep = function (report) {
 									[
 										$elm$html$Html$Attributes$class('body list compact')
 									]),
-								$author$project$WeeklyReview$viewTaskRows(report.U))
+								$author$project$WeeklyReview$viewTaskRows(report.Y))
 							]))
 					])),
 				A2(
@@ -8032,7 +8027,7 @@ var $author$project$WeeklyReview$viewCurrentStep = function (report) {
 							[
 								$elm$html$Html$Attributes$class('body list')
 							]),
-						$author$project$WeeklyReview$viewProjectRows(report.as))
+						$author$project$WeeklyReview$viewProjectRows(report.az))
 					]))
 			]));
 };
@@ -8085,7 +8080,7 @@ var $author$project$WeeklyReview$viewTabRow = function (step) {
 			]));
 };
 var $author$project$Ui$warn = function (message) {
-	return {H: message, I: 'warn'};
+	return {K: message, L: 'warn'};
 };
 var $author$project$WeeklyReview$view = function (model) {
 	switch (model.$) {
@@ -8120,25 +8115,25 @@ var $author$project$WeeklyReview$view = function (model) {
 					]),
 				_List_fromArray(
 					[
-						$author$project$WeeklyReview$viewTabRow(state.D),
-						_Utils_eq(state.D, $author$project$WeeklyReview$stepClear) ? $author$project$WeeklyReview$viewClearStep(state.C) : $author$project$WeeklyReview$viewCurrentStep(state.C)
+						$author$project$WeeklyReview$viewTabRow(state.F),
+						_Utils_eq(state.F, $author$project$WeeklyReview$stepClear) ? $author$project$WeeklyReview$viewClearStep(state.E) : $author$project$WeeklyReview$viewCurrentStep(state.E)
 					]));
 	}
 };
 var $author$project$WeeklyReview$main = $elm$browser$Browser$element(
 	{
-		a9: $author$project$WeeklyReview$init,
-		bp: function (_v0) {
+		bg: $author$project$WeeklyReview$init,
+		bw: function (_v0) {
 			return $elm$core$Platform$Sub$none;
 		},
-		bv: $author$project$WeeklyReview$update,
-		bw: $author$project$WeeklyReview$view
+		bC: $author$project$WeeklyReview$update,
+		bD: $author$project$WeeklyReview$view
 	});
 _Platform_export({'WeeklyReview':{'init':$author$project$WeeklyReview$main(
 	A2(
 		$elm$json$Json$Decode$andThen,
 		function (initialStep) {
 			return $elm$json$Json$Decode$succeed(
-				{K: initialStep});
+				{N: initialStep});
 		},
 		A2($elm$json$Json$Decode$field, 'initialStep', $elm$json$Json$Decode$string)))(0)}});}(this));
