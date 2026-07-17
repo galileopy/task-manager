@@ -1066,6 +1066,7 @@ tickCell busy tickUi t =
                 , onInput (SetTickValue t.uuid)
                 ]
                 []
+            , button [ class "act-btn tick-set", type_ "submit", disabled busy ] [ text "set" ]
             ]
         ]
 
