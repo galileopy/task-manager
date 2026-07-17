@@ -875,7 +875,8 @@ listSection state opts tags =
                     [ tbody [] (List.map (taskRow state.busyId state.annotUi state.tickUi { showNext = showNext, hideSomeday = hideSomeday }) rows) ]
     in
     section []
-        [ div [ class "flex flex-wrap items-end justify-between gap-4 mb-5 border-b border-rule" ]
+        [ h2 [] [ text "Catalog" ]
+        , div [ class "flex flex-wrap items-end justify-between gap-4 mb-5 border-b border-rule" ]
             [ filterBar state.view state.counts
             , div [ class "flex flex-wrap items-center gap-4 pb-2" ]
                 [ projectControl state.view opts
@@ -969,8 +970,10 @@ taskRow busyId annotUi tickUi opts t =
             ]
         , td [ class "c-meta" ] [ rawHtml (String.join " · " t.metaBits) ]
         , td [ class "c-id" ]
-            [ span [ class "uuid" ] [ text t.shortUuid ]
-            , Ui.actionButton False "copy" False (CopyUuid t.uuid)
+            [ div [ class "inline-flex items-center gap-2 whitespace-nowrap" ]
+                [ span [ class "uuid" ] [ text t.shortUuid ]
+                , Ui.actionButton False "copy" False (CopyUuid t.uuid)
+                ]
             ]
         , td [ class "c-next" ]
             [ if opts.showNext then
@@ -994,7 +997,8 @@ taskRow busyId annotUi tickUi opts t =
                 Ui.actionButton busy "someday" False (RunAction t.uuid "someday")
             ]
         , td [ class "c-tick" ] (tickCell busy tickUi t)
-        , td [ class "c-done" ] [ Ui.actionButton busy "done" True (RunAction t.uuid "done") ]
+        , td [ class "c-done" ]
+            [ button [ class "btn", type_ "button", disabled busy, onClick (RunAction t.uuid "done") ] [ text "done" ] ]
         , td [ class "c-note" ] (annotCell busy annotUi t)
         ]
 
@@ -1048,7 +1052,7 @@ tickCell busy tickUi t =
         []
 
     else
-        [ button [ class "act-btn tick-toggle", type_ "button", disabled busy, onClick (ToggleTick t.uuid) ] [ text "tick" ]
+        [ button [ class "btn ghost tick-toggle", type_ "button", disabled busy, onClick (ToggleTick t.uuid) ] [ text "tick" ]
         , form
             [ class "tick-form"
             , hidden (rowUiValueFor tickUi t.uuid == Nothing)
@@ -1062,14 +1066,14 @@ tickCell busy tickUi t =
                 , onInput (SetTickValue t.uuid)
                 ]
                 []
-            , button [ class "act-btn tick-set", type_ "submit", disabled busy ] [ text "set" ]
+            , button [ class "btn ghost tick-set", type_ "submit", disabled busy ] [ text "set" ]
             ]
         ]
 
 
 annotCell : Bool -> RowUi -> DashTask -> List (Html Msg)
 annotCell busy annotUi t =
-    [ button [ class "act-btn annot-toggle", type_ "button", disabled busy, onClick (ToggleAnnot t.uuid) ] [ text "note" ]
+    [ button [ class "btn ghost annot-toggle", type_ "button", disabled busy, onClick (ToggleAnnot t.uuid) ] [ text "note" ]
     , form
         [ class "annot-form"
         , hidden (rowUiValueFor annotUi t.uuid == Nothing)
