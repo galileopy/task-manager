@@ -7049,7 +7049,7 @@ var $author$project$Dashboard$annotCell = F3(
 				$elm$html$Html$button,
 				_List_fromArray(
 					[
-						$elm$html$Html$Attributes$class('act-btn annot-toggle'),
+						$elm$html$Html$Attributes$class('btn ghost annot-toggle'),
 						$elm$html$Html$Attributes$type_('button'),
 						$elm$html$Html$Attributes$disabled(busy),
 						$elm$html$Html$Events$onClick(
@@ -7172,7 +7172,7 @@ var $author$project$Dashboard$tickCell = F3(
 				$elm$html$Html$button,
 				_List_fromArray(
 					[
-						$elm$html$Html$Attributes$class('act-btn tick-toggle'),
+						$elm$html$Html$Attributes$class('btn ghost tick-toggle'),
 						$elm$html$Html$Attributes$type_('button'),
 						$elm$html$Html$Attributes$disabled(busy),
 						$elm$html$Html$Events$onClick(
@@ -7216,7 +7216,7 @@ var $author$project$Dashboard$tickCell = F3(
 						$elm$html$Html$button,
 						_List_fromArray(
 							[
-								$elm$html$Html$Attributes$class('act-btn tick-set'),
+								$elm$html$Html$Attributes$class('btn ghost tick-set'),
 								$elm$html$Html$Attributes$type_('submit'),
 								$elm$html$Html$Attributes$disabled(busy)
 							]),
@@ -7290,21 +7290,30 @@ var $author$project$Dashboard$taskRow = F5(
 					_List_fromArray(
 						[
 							A2(
-							$elm$html$Html$span,
+							$elm$html$Html$div,
 							_List_fromArray(
 								[
-									$elm$html$Html$Attributes$class('uuid')
+									$elm$html$Html$Attributes$class('inline-flex items-center gap-2 whitespace-nowrap')
 								]),
 							_List_fromArray(
 								[
-									$elm$html$Html$text(t.a5)
-								])),
-							A4(
-							$author$project$Ui$actionButton,
-							false,
-							'copy',
-							false,
-							$author$project$Dashboard$CopyUuid(t.g))
+									A2(
+									$elm$html$Html$span,
+									_List_fromArray(
+										[
+											$elm$html$Html$Attributes$class('uuid')
+										]),
+									_List_fromArray(
+										[
+											$elm$html$Html$text(t.a5)
+										])),
+									A4(
+									$author$project$Ui$actionButton,
+									false,
+									'copy',
+									false,
+									$author$project$Dashboard$CopyUuid(t.g))
+								]))
 						])),
 					A2(
 					$elm$html$Html$td,
@@ -7371,12 +7380,20 @@ var $author$project$Dashboard$taskRow = F5(
 						]),
 					_List_fromArray(
 						[
-							A4(
-							$author$project$Ui$actionButton,
-							busy,
-							'done',
-							true,
-							A2($author$project$Dashboard$RunAction, t.g, 'done'))
+							A2(
+							$elm$html$Html$button,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('btn'),
+									$elm$html$Html$Attributes$type_('button'),
+									$elm$html$Html$Attributes$disabled(busy),
+									$elm$html$Html$Events$onClick(
+									A2($author$project$Dashboard$RunAction, t.g, 'done'))
+								]),
+							_List_fromArray(
+								[
+									$elm$html$Html$text('done')
+								]))
 						])),
 					A2(
 					$elm$html$Html$td,
@@ -7881,6 +7898,13 @@ var $author$project$Dashboard$listSection = F3(
 			_List_Nil,
 			_List_fromArray(
 				[
+					A2(
+					$elm$html$Html$h2,
+					_List_Nil,
+					_List_fromArray(
+						[
+							$elm$html$Html$text('Catalog')
+						])),
 					A2(
 					$elm$html$Html$div,
 					_List_fromArray(
