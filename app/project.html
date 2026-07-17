@@ -13,7 +13,7 @@
         <header class="page-header">
           <div class="stack-tight">
             <p class="text-muted text-label font-semibold tracking-label leading-label mb-2 uppercase">Task manager</p>
-            <h1 class="js-project-name">Project</h1>
+            <h1>Project detail</h1>
             <p class="text-fg-2">Outcome and task detail.</p>
           </div>
           <div class="page-header-actions">
@@ -21,63 +21,7 @@
           </div>
         </header>
 
-        <section class="panel">
-          <header><span class="who">Project settings</span></header>
-          <div class="body">
-            <form class="form-grid js-project-settings-form">
-              <div class="field">
-                <label for="project-name">Name</label>
-                <input class="input" id="project-name" name="name" type="text" />
-              </div>
-              <div class="field">
-                <label for="project-outcome">Outcome</label>
-                <textarea class="input" id="project-outcome" name="outcome"></textarea>
-              </div>
-              <div class="form-grid columns-2">
-                <div class="field">
-                  <label for="project-status">Status</label>
-                  <select class="input" id="project-status" name="status">
-                    <option value="active">Active</option>
-                    <option value="on_hold">On hold</option>
-                    <option value="completed">Completed</option>
-                    <option value="dropped">Dropped</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="reviewCadenceDays">Review cadence</label>
-                  <input class="input" id="reviewCadenceDays" name="reviewCadenceDays" type="number" min="1" />
-                </div>
-              </div>
-              <div class="actions">
-                <button class="btn" type="submit">Save project</button>
-              </div>
-            </form>
-          </div>
-        </section>
-
-        <div class="banner js-banner" hidden></div>
-        <section class="panel">
-          <header><span class="who">Tasks</span></header>
-          <div class="body list js-task-list"></div>
-        </section>
-
-        <template id="project-task-template">
-          <article class="comment">
-            <header>
-              <span class="who js-title"></span>
-              <span class="pill js-status"></span>
-            </header>
-            <div class="body stack-tight">
-              <div class="task-meta js-meta"></div>
-              <p class="task-notes js-notes hidden"></p>
-              <div class="actions">
-                <button class="btn js-complete" type="button">Complete</button>
-                <button class="btn ghost js-edit" type="button">Edit</button>
-                <button class="btn danger js-drop" type="button">Drop</button>
-              </div>
-            </div>
-          </article>
-        </template>
+        <div id="elm-project"></div>
       </main>
 
       <aside class="aside-column stack">
@@ -88,6 +32,16 @@
       </aside>
     </div>
 
-    <script type="module" src="/views/project.js"></script>
+    <script src="/project-elm.js"></script>
+    <script type="module">
+      import { initPage } from '/base.js';
+      initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the settings form + task list
+      // Adaptation: pass ?project=<id> in as a flag instead of reading
+      // window.location.search inside Elm (mirrors Inbox.elm's autoclarify flag).
+      Elm.ProjectDetail.init({
+        node: document.getElementById('elm-project'),
+        flags: { search: window.location.search },
+      });
+    </script>
   </body>
 </html>

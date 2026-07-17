@@ -24,26 +24,33 @@
           </div>
         </header>
 
-        <form id="capture" class="flex flex-col gap-4 mb-6">
-          <input class="input text-body p-4" name="description" placeholder="Capture a task…" autocomplete="off" required />
-          <div class="flex flex-wrap gap-3 items-center">
-            <input class="input grow shrink basis-[160px]" name="project" placeholder="project" autocomplete="off" />
-            <select class="input flex-none w-auto" name="priority">
-              <option value="">prio</option>
-              <option value="H">H</option>
-              <option value="M">M</option>
-              <option value="L">L</option>
-            </select>
-            <input class="input grow shrink basis-[200px]" name="due" placeholder="due (eod, friday…)" autocomplete="off" />
-            <input class="input grow-[2] shrink basis-[220px]" name="tags" placeholder="tags (space-sep)" autocomplete="off" />
-            <button class="btn flex-none ml-auto" type="submit">add</button>
-          </div>
-        </form>
-
-        <div class="js-dashboard"></div>
+        <div id="elm-dashboard"></div>
       </main>
     </div>
 
-    <script type="module" src="/views/dashboard.js"></script>
+    <script src="/dashboard-elm.js"></script>
+    <script type="module">
+      import { initPage } from '/base.js';
+      initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the list + controls
+
+      // Adaptation: pass the querystring in as a flag (mirrors ProjectDetail.elm/
+      // Inbox.elm) instead of reading window.location.search inside Elm.
+      const app = Elm.Dashboard.init({
+        node: document.getElementById('elm-dashboard'),
+        flags: { search: window.location.search },
+      });
+
+      // port out — Elm fires `pushQuery` on every control change; write it to
+      // the address bar via history.replaceState (same as dashboard.js's
+      // writeView), so the view survives a refresh without a navigation.
+      app.ports.pushQuery.subscribe((qs) => {
+        window.history.replaceState(null, '', window.location.pathname + qs);
+      });
+
+      // port out — Elm has no direct clipboard access; copy the uuid here.
+      app.ports.copyUuid.subscribe((uuid) => {
+        navigator.clipboard.writeText(uuid);
+      });
+    </script>
   </body>
 </html>
