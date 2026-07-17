@@ -40,7 +40,7 @@ import Api exposing (Task)
 import Browser
 import Html exposing (Html, button, div, form, h2, header, input, label, option, section, select, text, textarea)
 import Html.Attributes as A exposing (class, for, hidden, id, placeholder, selected, type_, value)
-import Html.Events exposing (onClick, onInput, onSubmit)
+import Html.Events exposing (onClick, onInput, onSubmit, stopPropagationOn)
 import Http
 import Json.Decode as D
 import Json.Encode as E
@@ -139,6 +139,7 @@ type Msg
     | SetEditParent String
     | SubmitEdit
     | ModalWrote (Result Http.Error ())
+    | NoOp
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
@@ -599,7 +600,9 @@ viewModal state =
         Just edit ->
             div [ class "modal-backdrop", onClick CloseModal ]
                 [ div
-                    [ class "w-[min(720px,100%)] max-h-[90vh] overflow-auto border border-solid border-rule rounded-3 bg-bg [box-shadow:var(--shadow-lg)]" ]
+                    [ class "w-[min(720px,100%)] max-h-[90vh] overflow-auto border border-solid border-rule rounded-3 bg-bg [box-shadow:var(--shadow-lg)]"
+                    , stopPropagationOn "click" (D.succeed ( NoOp, True ))
+                    ]
                     [ modalHeader edit
                     , div [ class "stack p-5" ]
                         [ viewModalBanner edit.banner
