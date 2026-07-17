@@ -2,29 +2,25 @@ module Someday exposing (main)
 
 {-| Elm spike: port of app/views/someday.js.
 
-Mirrors the static page's markup exactly (same classes — the built Tailwind
-app.css styles it): a flat list of tasks parked in someday/maybe, each row
-showing title, age (`Ui.ageLabel`), meta tags, optional notes, and the
-ROW_ACTIONS.full preset (→ Next / → Waiting / → Someday / Done / Drop,
-skipping whichever move matches the row's current status — always "someday"
-here, so only →Next/→Waiting/Done/Drop actually render).
+Embeds `TaskList` (extracted in E2.5): a flat list of tasks parked in
+someday/maybe, each row showing title, age (`Ui.ageLabel`), meta tags,
+optional notes, and the ROW_ACTIONS.full preset (→ Next / → Waiting /
+→ Someday / Done / Drop, skipping whichever move matches the row's current
+status — always "someday" here, so only →Next/→Waiting/Done/Drop actually
+render). This page owns only the fetch and the age-label/notes
+customization; busy row-disable, the inline "waiting on whom?" widget,
+error banner, empty state, and reload-after-action all live in TaskList.
 
-Adaptation (mirrors Today.elm/Inbox.elm): the JS "→ Waiting" action uses
-`window.prompt("Waiting on whom?", …)`; here it reveals an inline input on the
-row instead.
-
-Shared with the other list pages via Api.elm (Task/decoder/HTTP helpers) and
-Ui.elm (meta tags, banner, empty state, busy-disable action button, age label).
+Shared with the other list pages via Api.elm (Task/decoder/HTTP helpers),
+Ui.elm (meta tags, age label) and TaskList.elm (the list skeleton itself).
 -}
 
 import Api exposing (Task)
 import Browser
-import Html exposing (Html, article, button, div, form, header, input, p, section, span, text)
-import Html.Attributes exposing (class, hidden, placeholder, type_, value)
-import Html.Events exposing (onClick, onInput, onSubmit)
+import Html exposing (Html)
 import Http
 import Json.Decode as D
-import Json.Encode as E
+import TaskList
 import Ui
 
 
@@ -51,246 +47,111 @@ statusSomeday =
 -- MODEL
 
 
-{-| Which row currently has the inline "waiting on" prompt open. -}
-type WaitingUi
-    = NoWaitingUi
-    | WaitingOpen String String
+type alias Model =
+    TaskList.Model
 
 
-type alias State =
-    { tasks : List Task
-    , waitingUi : WaitingUi
-    , busyId : Maybe String
-    , banner : Maybe Ui.Banner
-    }
-
-
-type Model
-    = Loading
-    | Failed String
-    | Loaded State
-
-
-init : () -> ( Model, Cmd Msg )
+init : () -> ( Model, Cmd TaskList.Msg )
 init _ =
-    ( Loading, fetchSomeday )
+    ( TaskList.init, fetchSomeday )
 
 
 
 -- UPDATE
 
 
-type Msg
-    = GotSomeday (Result Http.Error (List Task))
-    | RunMove String String
-    | ToggleWaiting String
-    | SetWaitingValue String
-    | SubmitWaiting String
-    | CancelWaiting
-    | RunDone String
-    | RunDrop String
-    | Wrote (Result Http.Error ())
-
-
-update : Msg -> Model -> ( Model, Cmd Msg )
+update : TaskList.Msg -> Model -> ( Model, Cmd TaskList.Msg )
 update msg model =
-    case msg of
-        GotSomeday (Ok tasks) ->
-            ( Loaded { tasks = tasks, waitingUi = NoWaitingUi, busyId = Nothing, banner = Nothing }, Cmd.none )
+    let
+        ( newModel, cmd, out ) =
+            TaskList.update config msg model
 
-        GotSomeday (Err err) ->
-            ( Failed (Api.httpErrorLabel err), Cmd.none )
+        reloadCmd =
+            case out of
+                TaskList.Reload ->
+                    fetchSomeday
 
-        _ ->
-            case model of
-                Loaded state ->
-                    updateLoaded msg state
-
-                _ ->
-                    ( model, Cmd.none )
-
-
-updateLoaded : Msg -> State -> ( Model, Cmd Msg )
-updateLoaded msg state =
-    case msg of
-        RunMove tid status ->
-            ( Loaded { state | busyId = Just tid }
-            , Api.patchTask Wrote tid (E.object [ ( "status", E.string status ) ])
-            )
-
-        ToggleWaiting tid ->
-            case state.waitingUi of
-                WaitingOpen openId _ ->
-                    if openId == tid then
-                        ( Loaded { state | waitingUi = NoWaitingUi }, Cmd.none )
-
-                    else
-                        ( Loaded { state | waitingUi = WaitingOpen tid "" }, Cmd.none )
-
-                NoWaitingUi ->
-                    ( Loaded { state | waitingUi = WaitingOpen tid "" }, Cmd.none )
-
-        SetWaitingValue v ->
-            case state.waitingUi of
-                WaitingOpen tid _ ->
-                    ( Loaded { state | waitingUi = WaitingOpen tid v }, Cmd.none )
-
-                NoWaitingUi ->
-                    ( Loaded state, Cmd.none )
-
-        CancelWaiting ->
-            ( Loaded { state | waitingUi = NoWaitingUi }, Cmd.none )
-
-        SubmitWaiting tid ->
-            case state.waitingUi of
-                WaitingOpen openId who ->
-                    if openId == tid && String.trim who /= "" then
-                        ( Loaded { state | busyId = Just tid, waitingUi = NoWaitingUi }
-                        , Api.patchTask Wrote
-                            tid
-                            (E.object
-                                [ ( "status", E.string statusWaiting )
-                                , ( "waitingOn", E.string (String.trim who) )
-                                ]
-                            )
-                        )
-
-                    else
-                        ( Loaded state, Cmd.none )
-
-                NoWaitingUi ->
-                    ( Loaded state, Cmd.none )
-
-        RunDone tid ->
-            ( Loaded { state | busyId = Just tid }, Api.completeTask Wrote tid )
-
-        RunDrop tid ->
-            ( Loaded { state | busyId = Just tid }, Api.dropTask Wrote tid )
-
-        Wrote (Ok ()) ->
-            ( Loaded state, fetchSomeday )
-
-        Wrote (Err err) ->
-            ( Loaded { state | busyId = Nothing, banner = Just (Ui.warn (Api.httpErrorLabel err)) }, Cmd.none )
-
-        _ ->
-            ( Loaded state, Cmd.none )
+                TaskList.None ->
+                    Cmd.none
+    in
+    ( newModel, Cmd.batch [ cmd, reloadCmd ] )
 
 
 
 -- HTTP
 
 
-fetchSomeday : Cmd Msg
+fetchSomeday : Cmd TaskList.Msg
 fetchSomeday =
-    Http.get { url = "/api/v1/tasks/someday", expect = Http.expectJson GotSomeday (D.list Api.taskDecoder) }
+    Api.getTasks toListMsg (D.list Api.taskDecoder) "/api/v1/tasks/someday"
+
+
+toListMsg : Result Http.Error (List Task) -> TaskList.Msg
+toListMsg result =
+    case result of
+        Ok tasks ->
+            TaskList.SetTasks tasks
+
+        Err err ->
+            TaskList.SetFailed (Api.httpErrorLabel err)
+
+
+
+-- CONFIG
+
+
+config : TaskList.Config
+config =
+    { loadingView = Ui.emptyState True emptyMessage
+    , emptyMessage = emptyMessage
+    , compactRow = False
+    , rightLabel = \task -> Ui.ageLabel (Maybe.withDefault 0 task.ageDays)
+    , extraMeta = \_ -> []
+    , notesText = \task -> task.notes
+    , primaryActions = \_ -> []
+    , moveActions = moveActions
+    , waitingPrefill = \_ -> ""
+    }
+
+
+emptyMessage : String
+emptyMessage =
+    "Nothing is parked in someday/maybe."
+
+
+moveActions : Task -> List TaskList.RowAction
+moveActions task =
+    List.filterMap identity
+        [ if task.status /= statusNext then
+            Just (TaskList.MoveAction { label = "→ Next", danger = False, status = statusNext })
+
+          else
+            Nothing
+        , if task.status /= statusWaiting then
+            Just (TaskList.ToggleWaitingRow { label = "→ Waiting" })
+
+          else
+            Nothing
+        , if task.status /= statusSomeday then
+            Just (TaskList.MoveAction { label = "→ Someday", danger = False, status = statusSomeday })
+
+          else
+            Nothing
+        , Just (TaskList.CompleteAction { label = "Done", danger = False })
+        , Just (TaskList.DropAction { label = "Drop" })
+        ]
 
 
 
 -- VIEW
 
 
-view : Model -> Html Msg
+view : Model -> Html TaskList.Msg
 view model =
-    case model of
-        Loading ->
-            Ui.emptyState True "Nothing is parked in someday/maybe."
-
-        Failed message ->
-            Ui.bannerView (Ui.warn message)
-
-        Loaded state ->
-            div [ class "stack" ]
-                [ case state.banner of
-                    Just b ->
-                        Ui.bannerView b
-
-                    Nothing ->
-                        text ""
-                , section [ class "list" ] (List.map (viewTask state.waitingUi state.busyId) state.tasks)
-                , Ui.emptyState (List.isEmpty state.tasks) "Nothing is parked in someday/maybe."
-                ]
+    TaskList.view config model
 
 
-viewTask : WaitingUi -> Maybe String -> Task -> Html Msg
-viewTask waitingUi busyId task =
-    let
-        busy =
-            busyId == Just task.id
-    in
-    article [ class "comment" ]
-        [ header []
-            [ span [ class "who" ] [ text task.title ]
-            , span [ class "text-fg-2" ] [ text (Ui.ageLabel (Maybe.withDefault 0 task.ageDays)) ]
-            ]
-        , div [ class "body stack-tight" ]
-            [ div [ class "task-meta" ] (List.map Ui.metaTag (Ui.metaFragments task))
-            , viewNotes task
-            , div [ class "row-actions inline-actions" ] (moveButtons busy task)
-            , viewWaitingUi waitingUi task
-            ]
-        ]
-
-
-viewNotes : Task -> Html Msg
-viewNotes task =
-    case task.notes of
-        Just notes ->
-            p [ class "task-notes" ] [ text notes ]
-
-        Nothing ->
-            p [ class "task-notes", hidden True ] []
-
-
-moveButtons : Bool -> Task -> List (Html Msg)
-moveButtons busy task =
-    List.filterMap identity
-        [ if task.status /= statusNext then
-            Just (Ui.actionButton busy "→ Next" False (RunMove task.id statusNext))
-
-          else
-            Nothing
-        , if task.status /= statusWaiting then
-            Just (Ui.actionButton busy "→ Waiting" False (ToggleWaiting task.id))
-
-          else
-            Nothing
-        , if task.status /= statusSomeday then
-            Just (Ui.actionButton busy "→ Someday" False (RunMove task.id statusSomeday))
-
-          else
-            Nothing
-        , Just (Ui.actionButton busy "Done" False (RunDone task.id))
-        , Just (Ui.actionButton busy "Drop" True (RunDrop task.id))
-        ]
-
-
-viewWaitingUi : WaitingUi -> Task -> Html Msg
-viewWaitingUi waitingUi task =
-    case waitingUi of
-        WaitingOpen tid who ->
-            if tid == task.id then
-                form [ class "toolbar", onSubmit (SubmitWaiting task.id) ]
-                    [ input
-                        [ class "input"
-                        , type_ "text"
-                        , placeholder "Waiting on whom?"
-                        , value who
-                        , onInput SetWaitingValue
-                        ]
-                        []
-                    , button [ class "btn", type_ "submit" ] [ text "Set" ]
-                    , button [ class "btn ghost", type_ "button", onClick CancelWaiting ] [ text "Cancel" ]
-                    ]
-
-            else
-                text ""
-
-        NoWaitingUi ->
-            text ""
-
-
-main : Program () Model Msg
+main : Program () Model TaskList.Msg
 main =
     Browser.element
         { init = init

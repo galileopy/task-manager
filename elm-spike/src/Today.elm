@@ -2,30 +2,30 @@ module Today exposing (main)
 
 {-| Elm spike: port of app/views/today.js.
 
-Mirrors the static page's markup exactly (same classes — the built Tailwind
-app.css styles it): three count tiles (inbox/ready/overdue), then two panels
-("Ready in the default context", "Overdue") each rendering the same row shape
-with the ROW_ACTIONS.full preset (→ Next / → Waiting / → Someday / Done /
-Drop, skipping whichever move matches the row's current status). Overdue rows
-additionally show an age pill when the API sends `ageDays` (ready rows never
-do — see today.js's `if (task.ageDays !== undefined)`).
+Three count tiles (inbox/ready/overdue), then two panels ("Ready in the
+default context", "Overdue") each embedding a `TaskList` (extracted in
+E2.5) instance sharing the ROW_ACTIONS.full preset (→ Next / → Waiting /
+→ Someday / Done / Drop, skipping whichever move matches the row's current
+status). Overdue rows additionally show an age pill when the API sends
+`ageDays` (ready rows never do — see `today.js`'s
+`if (task.ageDays !== undefined)`), expressed here via TaskList's
+`extraMeta` config hook, shared by both panels' config since it is a no-op
+when `ageDays` is absent.
 
-Adaptation (mirrors Inbox.elm's #2): the JS "→ Waiting" action uses
-`window.prompt("Waiting on whom?", …)`; here it reveals an inline input on the
-row instead, submitted or cancelled explicitly — no imperative prompt.
-
-Shared with the other list pages via Api.elm (Task/decoder/HTTP helpers) and
-Ui.elm (meta tags, banner, empty state, busy-disable action button).
+This page owns the combined `{inboxCount, ready, overdue}` fetch (TaskList
+does not — its endpoint doesn't return a bare task list) and the two-panel
+layout/count tiles; each panel forwards writes into its own TaskList
+instance and refetches the whole page (both panels + counts) afterwards,
+same as the pre-extraction version did.
 -}
 
 import Api exposing (Task)
 import Browser
-import Html exposing (Html, article, button, div, form, header, input, section, span, strong, text)
-import Html.Attributes exposing (class, placeholder, type_, value)
-import Html.Events exposing (onClick, onInput, onSubmit)
+import Html exposing (Html, article, div, header, section, span, strong, text)
+import Html.Attributes exposing (class)
 import Http
 import Json.Decode as D
-import Json.Encode as E
+import TaskList
 import Ui
 
 
@@ -59,20 +59,12 @@ type alias TodayData =
     }
 
 
-{-| Which row currently has the inline "waiting on" prompt open — at most one,
-matching the JS where only one row-level widget is shown at a time. -}
-type WaitingUi
-    = NoWaitingUi
-    | WaitingOpen String String
-
-
 type alias State =
     { inboxCount : Int
-    , ready : List Task
-    , overdue : List Task
-    , waitingUi : WaitingUi
-    , busyId : Maybe String
-    , banner : Maybe Ui.Banner
+    , readyCount : Int
+    , overdueCount : Int
+    , ready : TaskList.Model
+    , overdue : TaskList.Model
     }
 
 
@@ -93,14 +85,8 @@ init _ =
 
 type Msg
     = GotToday (Result Http.Error TodayData)
-    | RunMove String String
-    | ToggleWaiting String
-    | SetWaitingValue String
-    | SubmitWaiting String
-    | CancelWaiting
-    | RunDone String
-    | RunDrop String
-    | Wrote (Result Http.Error ())
+    | ReadyMsg TaskList.Msg
+    | OverdueMsg TaskList.Msg
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
@@ -109,11 +95,10 @@ update msg model =
         GotToday (Ok data) ->
             ( Loaded
                 { inboxCount = data.inboxCount
-                , ready = data.ready
-                , overdue = data.overdue
-                , waitingUi = NoWaitingUi
-                , busyId = Nothing
-                , banner = Nothing
+                , readyCount = List.length data.ready
+                , overdueCount = List.length data.overdue
+                , ready = TaskList.setTasks data.ready
+                , overdue = TaskList.setTasks data.overdue
                 }
             , Cmd.none
             )
@@ -121,80 +106,39 @@ update msg model =
         GotToday (Err err) ->
             ( Failed (Api.httpErrorLabel err), Cmd.none )
 
-        _ ->
+        ReadyMsg sub ->
             case model of
                 Loaded state ->
-                    updateLoaded msg state
+                    let
+                        ( newList, cmd, out ) =
+                            TaskList.update readyConfig sub state.ready
+                    in
+                    ( Loaded { state | ready = newList }, Cmd.batch [ Cmd.map ReadyMsg cmd, reloadCmd out ] )
+
+                _ ->
+                    ( model, Cmd.none )
+
+        OverdueMsg sub ->
+            case model of
+                Loaded state ->
+                    let
+                        ( newList, cmd, out ) =
+                            TaskList.update overdueConfig sub state.overdue
+                    in
+                    ( Loaded { state | overdue = newList }, Cmd.batch [ Cmd.map OverdueMsg cmd, reloadCmd out ] )
 
                 _ ->
                     ( model, Cmd.none )
 
 
-updateLoaded : Msg -> State -> ( Model, Cmd Msg )
-updateLoaded msg state =
-    case msg of
-        RunMove tid status ->
-            ( Loaded { state | busyId = Just tid }
-            , Api.patchTask Wrote tid (E.object [ ( "status", E.string status ) ])
-            )
+reloadCmd : TaskList.OutMsg -> Cmd Msg
+reloadCmd out =
+    case out of
+        TaskList.Reload ->
+            fetchToday
 
-        ToggleWaiting tid ->
-            case state.waitingUi of
-                WaitingOpen openId _ ->
-                    if openId == tid then
-                        ( Loaded { state | waitingUi = NoWaitingUi }, Cmd.none )
-
-                    else
-                        ( Loaded { state | waitingUi = WaitingOpen tid "" }, Cmd.none )
-
-                NoWaitingUi ->
-                    ( Loaded { state | waitingUi = WaitingOpen tid "" }, Cmd.none )
-
-        SetWaitingValue v ->
-            case state.waitingUi of
-                WaitingOpen tid _ ->
-                    ( Loaded { state | waitingUi = WaitingOpen tid v }, Cmd.none )
-
-                NoWaitingUi ->
-                    ( Loaded state, Cmd.none )
-
-        CancelWaiting ->
-            ( Loaded { state | waitingUi = NoWaitingUi }, Cmd.none )
-
-        SubmitWaiting tid ->
-            case state.waitingUi of
-                WaitingOpen openId who ->
-                    if openId == tid && String.trim who /= "" then
-                        ( Loaded { state | busyId = Just tid, waitingUi = NoWaitingUi }
-                        , Api.patchTask Wrote
-                            tid
-                            (E.object
-                                [ ( "status", E.string statusWaiting )
-                                , ( "waitingOn", E.string (String.trim who) )
-                                ]
-                            )
-                        )
-
-                    else
-                        ( Loaded state, Cmd.none )
-
-                NoWaitingUi ->
-                    ( Loaded state, Cmd.none )
-
-        RunDone tid ->
-            ( Loaded { state | busyId = Just tid }, Api.completeTask Wrote tid )
-
-        RunDrop tid ->
-            ( Loaded { state | busyId = Just tid }, Api.dropTask Wrote tid )
-
-        Wrote (Ok ()) ->
-            ( Loaded state, fetchToday )
-
-        Wrote (Err err) ->
-            ( Loaded { state | busyId = Nothing, banner = Just (Ui.warn (Api.httpErrorLabel err)) }, Cmd.none )
-
-        _ ->
-            ( Loaded state, Cmd.none )
+        TaskList.None ->
+            Cmd.none
 
 
 
@@ -215,6 +159,69 @@ todayDecoder =
 
 
 
+-- CONFIG
+
+
+moveActions : Task -> List TaskList.RowAction
+moveActions task =
+    List.filterMap identity
+        [ if task.status /= statusNext then
+            Just (TaskList.MoveAction { label = "→ Next", danger = False, status = statusNext })
+
+          else
+            Nothing
+        , if task.status /= statusWaiting then
+            Just (TaskList.ToggleWaitingRow { label = "→ Waiting" })
+
+          else
+            Nothing
+        , if task.status /= statusSomeday then
+            Just (TaskList.MoveAction { label = "→ Someday", danger = False, status = statusSomeday })
+
+          else
+            Nothing
+        , Just (TaskList.CompleteAction { label = "Done", danger = False })
+        , Just (TaskList.DropAction { label = "Drop" })
+        ]
+
+
+{-| Shared by both panels: a no-op unless the API sent `ageDays` (only
+overdue rows do). -}
+ageMeta : Task -> List (Html TaskList.Msg)
+ageMeta task =
+    case task.ageDays of
+        Just days ->
+            [ span [ class "pill warning" ] [ text (String.fromInt days ++ "d") ] ]
+
+        Nothing ->
+            []
+
+
+baseConfig : String -> TaskList.Config
+baseConfig emptyMessage =
+    { loadingView = text ""
+    , emptyMessage = emptyMessage
+    , compactRow = True
+    , rightLabel = \_ -> ""
+    , extraMeta = ageMeta
+    , notesText = \_ -> Nothing
+    , primaryActions = \_ -> []
+    , moveActions = moveActions
+    , waitingPrefill = \_ -> ""
+    }
+
+
+readyConfig : TaskList.Config
+readyConfig =
+    baseConfig "Nothing to show here."
+
+
+overdueConfig : TaskList.Config
+overdueConfig =
+    baseConfig "Nothing to show here."
+
+
+
 -- VIEW
 
 
@@ -229,16 +236,10 @@ view model =
 
         Loaded state ->
             div [ class "stack" ]
-                [ case state.banner of
-                    Just b ->
-                        Ui.bannerView b
-
-                    Nothing ->
-                        text ""
-                , viewCounts state
+                [ viewCounts state
                 , section [ class "stack" ]
-                    [ viewPanel "Ready in the default context" state.waitingUi state.busyId state.ready
-                    , viewPanel "Overdue" state.waitingUi state.busyId state.overdue
+                    [ viewPanel "Ready in the default context" ReadyMsg readyConfig state.ready
+                    , viewPanel "Overdue" OverdueMsg overdueConfig state.overdue
                     ]
                 ]
 
@@ -247,8 +248,8 @@ viewCounts : State -> Html Msg
 viewCounts state =
     section [ class "grid gap-4 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]" ]
         [ countTile "Inbox" state.inboxCount
-        , countTile "Ready" (List.length state.ready)
-        , countTile "Overdue" (List.length state.overdue)
+        , countTile "Ready" state.readyCount
+        , countTile "Overdue" state.overdueCount
         ]
 
 
@@ -260,89 +261,12 @@ countTile label count =
         ]
 
 
-viewPanel : String -> WaitingUi -> Maybe String -> List Task -> Html Msg
-viewPanel title waitingUi busyId tasks =
+viewPanel : String -> (TaskList.Msg -> Msg) -> TaskList.Config -> TaskList.Model -> Html Msg
+viewPanel title toMsg cfg model =
     div [ class "panel" ]
         [ header [] [ span [ class "who" ] [ text title ] ]
-        , div [ class "body list" ]
-            (if List.isEmpty tasks then
-                [ Ui.emptyState True "Nothing to show here." ]
-
-             else
-                List.map (viewTask waitingUi busyId) tasks
-            )
+        , div [ class "body list" ] [ Html.map toMsg (TaskList.view cfg model) ]
         ]
-
-
-viewTask : WaitingUi -> Maybe String -> Task -> Html Msg
-viewTask waitingUi busyId task =
-    let
-        busy =
-            busyId == Just task.id
-    in
-    article [ class "stack-tight" ]
-        [ div [ class "text-h3 font-semibold text-strong" ] [ text task.title ]
-        , div [ class "task-meta" ]
-            (List.map Ui.metaTag (Ui.metaFragments task)
-                ++ (case task.ageDays of
-                        Just days ->
-                            [ span [ class "pill warning" ] [ text (String.fromInt days ++ "d") ] ]
-
-                        Nothing ->
-                            []
-                   )
-            )
-        , div [ class "row-actions inline-actions" ] (moveButtons busy task)
-        , viewWaitingUi waitingUi task
-        ]
-
-
-moveButtons : Bool -> Task -> List (Html Msg)
-moveButtons busy task =
-    List.filterMap identity
-        [ if task.status /= statusNext then
-            Just (Ui.actionButton busy "→ Next" False (RunMove task.id statusNext))
-
-          else
-            Nothing
-        , if task.status /= statusWaiting then
-            Just (Ui.actionButton busy "→ Waiting" False (ToggleWaiting task.id))
-
-          else
-            Nothing
-        , if task.status /= statusSomeday then
-            Just (Ui.actionButton busy "→ Someday" False (RunMove task.id statusSomeday))
-
-          else
-            Nothing
-        , Just (Ui.actionButton busy "Done" False (RunDone task.id))
-        , Just (Ui.actionButton busy "Drop" True (RunDrop task.id))
-        ]
-
-
-viewWaitingUi : WaitingUi -> Task -> Html Msg
-viewWaitingUi waitingUi task =
-    case waitingUi of
-        WaitingOpen tid who ->
-            if tid == task.id then
-                form [ class "toolbar", onSubmit (SubmitWaiting task.id) ]
-                    [ input
-                        [ class "input"
-                        , type_ "text"
-                        , placeholder "Waiting on whom?"
-                        , value who
-                        , onInput SetWaitingValue
-                        ]
-                        []
-                    , button [ class "btn", type_ "submit" ] [ text "Set" ]
-                    , button [ class "btn ghost", type_ "button", onClick CancelWaiting ] [ text "Cancel" ]
-                    ]
-
-            else
-                text ""
-
-        NoWaitingUi ->
-            text ""
 
 
 main : Program () Model Msg

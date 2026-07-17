@@ -2,17 +2,26 @@ module Ready exposing (main)
 
 {-| Elm spike: port of app/views/ready.js.
 
-Mirrors the static page's markup exactly (same classes — the built Tailwind
-app.css styles it): a filter form (context / max energy / max minutes), the
-ready-task list (each row has its own Complete/Edit/Drop buttons plus the
-ROW_ACTIONS.move preset — →Waiting/→Someday, since every row here is already
-status "next" so →Next never renders), and an edit modal.
+A filter form (context / max energy / max minutes), the ready-task list
+embedded as a `TaskList` (extracted in E2.5) instance — each row has its own
+Complete/Edit/Drop buttons (TaskList's `primaryActions`) plus the
+ROW_ACTIONS.move preset (`moveActions`) — →Waiting/→Someday, since every row
+here is already status "next" so →Next never renders — and an edit modal.
+
+This page keeps its filter bar and edit modal local (per the phase's
+guidance: behavior that exists on only one page stays on that page). The
+Edit button is wired through TaskList's `ExtraAction`/`Extra` escape hatch:
+TaskList fires `Extra task` and never interprets it itself — Ready
+intercepts that message in its own `update` (before delegating anything
+else to `TaskList.update`) to open the modal, since only Ready knows what
+"Edit" means.
 
 Adaptations away from browser APIs Elm lacks (mirrors Inbox.elm's clarify
-modal and Today/Someday/Waiting's inline "waiting on" widget):
+modal and Today/Someday/Waiting's inline "waiting on whom?" widget,
+now living in TaskList):
 
 1.  The JS "→ Waiting" row action uses `window.prompt("Waiting on whom?", …)`
-    — replaced with an inline input revealed on the row.
+    — replaced by TaskList's inline input revealed on the row.
 2.  task-editor.js's Edit flow is a **sequence of `window.prompt()` calls**
     (title, notes, status, project name, context label, energy, time
     estimate, due date, defer date, waiting-on, priority, tags, parent id),
@@ -22,19 +31,21 @@ modal and Today/Someday/Waiting's inline "waiting on" widget):
     does for project/context/energy) instead of free-text prompts anchored
     to a printed "available: …" list.
 
-Shared with the other list pages via Api.elm (Task/decoder/HTTP helpers) and
-Ui.elm (meta tags, banner, empty state, busy-disable action button).
+Shared with the other list pages via Api.elm (Task/decoder/HTTP helpers),
+Ui.elm (meta tags, banner, empty state) and TaskList.elm (the list skeleton,
+busy-disable action row, and waiting-on widget).
 -}
 
 import Api exposing (Task)
 import Browser
-import Html exposing (Html, article, button, div, form, h2, header, input, label, option, p, section, select, span, text, textarea)
-import Html.Attributes as A exposing (class, disabled, for, hidden, id, name, placeholder, selected, type_, value)
+import Html exposing (Html, button, div, form, h2, header, input, label, option, section, select, text, textarea)
+import Html.Attributes as A exposing (class, for, hidden, id, placeholder, selected, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
 import Http
 import Json.Decode as D
 import Json.Encode as E
 import Task
+import TaskList
 import Ui
 
 
@@ -61,12 +72,6 @@ type alias Filters =
     { context : String, maxEnergy : String, maxMinutes : String }
 
 
-{-| Which row currently has the inline "waiting on" prompt open. -}
-type WaitingUi
-    = NoWaitingUi
-    | WaitingOpen String String
-
-
 type alias Edit =
     { taskId : String
     , title : String
@@ -90,10 +95,7 @@ type alias State =
     { contexts : List Context
     , projects : List Project
     , filters : Filters
-    , tasks : List Task
-    , waitingUi : WaitingUi
-    , busyId : Maybe String
-    , banner : Maybe Ui.Banner
+    , list : TaskList.Model
     , modal : Maybe Edit
     }
 
@@ -115,21 +117,12 @@ init _ =
 
 type Msg
     = GotBoot (Result Http.Error Boot)
-    | GotReady (Result Http.Error (List Task))
     | SetContextFilter String
     | SetEnergyFilter String
     | SetMinutesFilter String
     | ApplyFilters
-      -- row actions
-    | RunMove String String
-    | ToggleWaiting String
-    | SetWaitingValue String
-    | SubmitWaiting String
-    | CancelWaiting
-    | RunComplete String
-    | RunDrop String
+    | ListMsg TaskList.Msg
       -- edit modal
-    | OpenEdit Task
     | CloseModal
     | SetEditTitle String
     | SetEditNotes String
@@ -145,8 +138,7 @@ type Msg
     | SetEditTags String
     | SetEditParent String
     | SubmitEdit
-      -- HTTP results
-    | Wrote (Result Http.Error ())
+    | ModalWrote (Result Http.Error ())
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
@@ -161,23 +153,32 @@ update msg model =
                     { contexts = boot.contexts
                     , projects = boot.projects
                     , filters = filters
-                    , tasks = []
-                    , waitingUi = NoWaitingUi
-                    , busyId = Nothing
-                    , banner = Nothing
+                    , list = TaskList.init
                     , modal = Nothing
                     }
             in
-            ( Loaded state, fetchReady filters )
+            ( Loaded state, Cmd.map ListMsg (fetchReady filters) )
 
         ( GotBoot (Err err), _ ) ->
             ( Failed (Api.httpErrorLabel err), Cmd.none )
 
-        ( GotReady (Ok tasks), Loaded state ) ->
-            ( Loaded { state | tasks = tasks, waitingUi = NoWaitingUi }, Cmd.none )
+        ( ListMsg (TaskList.Extra task), Loaded state ) ->
+            ( Loaded { state | modal = Just (openEditFor task) }, Cmd.none )
 
-        ( GotReady (Err err), Loaded state ) ->
-            ( Loaded { state | banner = Just (Ui.warn (Api.httpErrorLabel err)) }, Cmd.none )
+        ( ListMsg sub, Loaded state ) ->
+            let
+                ( newList, cmd, out ) =
+                    TaskList.update config sub state.list
+
+                reloadCmd =
+                    case out of
+                        TaskList.Reload ->
+                            Cmd.map ListMsg (fetchReady state.filters)
+
+                        TaskList.None ->
+                            Cmd.none
+            in
+            ( Loaded { state | list = newList }, Cmd.batch [ Cmd.map ListMsg cmd, reloadCmd ] )
 
         ( _, Loaded state ) ->
             updateLoaded msg state
@@ -199,72 +200,15 @@ updateLoaded msg state =
             ( Loaded (mapFilters (\f -> { f | maxMinutes = v }) state), Cmd.none )
 
         ApplyFilters ->
-            ( Loaded state, fetchReady state.filters )
-
-        RunMove tid status ->
-            ( Loaded { state | busyId = Just tid }
-            , Api.patchTask Wrote tid (E.object [ ( "status", E.string status ) ])
-            )
-
-        ToggleWaiting tid ->
-            case state.waitingUi of
-                WaitingOpen openId _ ->
-                    if openId == tid then
-                        ( Loaded { state | waitingUi = NoWaitingUi }, Cmd.none )
-
-                    else
-                        ( Loaded { state | waitingUi = WaitingOpen tid "" }, Cmd.none )
-
-                NoWaitingUi ->
-                    ( Loaded { state | waitingUi = WaitingOpen tid "" }, Cmd.none )
-
-        SetWaitingValue v ->
-            case state.waitingUi of
-                WaitingOpen tid _ ->
-                    ( Loaded { state | waitingUi = WaitingOpen tid v }, Cmd.none )
-
-                NoWaitingUi ->
-                    ( Loaded state, Cmd.none )
-
-        CancelWaiting ->
-            ( Loaded { state | waitingUi = NoWaitingUi }, Cmd.none )
-
-        SubmitWaiting tid ->
-            case state.waitingUi of
-                WaitingOpen openId who ->
-                    if openId == tid && String.trim who /= "" then
-                        ( Loaded { state | busyId = Just tid, waitingUi = NoWaitingUi }
-                        , Api.patchTask Wrote
-                            tid
-                            (E.object
-                                [ ( "status", E.string "waiting" )
-                                , ( "waitingOn", E.string (String.trim who) )
-                                ]
-                            )
-                        )
-
-                    else
-                        ( Loaded state, Cmd.none )
-
-                NoWaitingUi ->
-                    ( Loaded state, Cmd.none )
-
-        RunComplete tid ->
-            ( Loaded { state | busyId = Just tid }, Api.completeTask Wrote tid )
-
-        RunDrop tid ->
-            ( Loaded { state | busyId = Just tid }, Api.dropTask Wrote tid )
-
-        OpenEdit task ->
-            ( Loaded { state | modal = Just (openEditFor task) }, Cmd.none )
+            ( Loaded state, Cmd.map ListMsg (fetchReady state.filters) )
 
         CloseModal ->
             ( Loaded { state | modal = Nothing }, Cmd.none )
 
-        Wrote (Ok ()) ->
-            ( Loaded { state | modal = Nothing }, fetchReady state.filters )
+        ModalWrote (Ok ()) ->
+            ( Loaded { state | modal = Nothing }, Cmd.map ListMsg (fetchReady state.filters) )
 
-        Wrote (Err err) ->
+        ModalWrote (Err err) ->
             ( Loaded (setBanner state (Ui.warn (Api.httpErrorLabel err))), Cmd.none )
 
         _ ->
@@ -323,7 +267,7 @@ updateModal msg state edit =
             set { edit | parentTaskId = v }
 
         SubmitEdit ->
-            ( Loaded state, Api.patchTask Wrote edit.taskId (editPayload edit) )
+            ( Loaded state, Api.patchTask ModalWrote edit.taskId (editPayload edit) )
 
         _ ->
             ( Loaded state, Cmd.none )
@@ -345,7 +289,7 @@ setBanner state banner =
             { state | modal = Just { edit | banner = Just banner } }
 
         Nothing ->
-            { state | banner = Just banner }
+            { state | modal = state.modal }
 
 
 openEditFor : Task -> Edit
@@ -485,9 +429,19 @@ contextDecoder =
         (D.field "archivedAt" (D.nullable D.string))
 
 
-fetchReady : Filters -> Cmd Msg
+fetchReady : Filters -> Cmd TaskList.Msg
 fetchReady filters =
-    Http.get { url = readyUrl filters, expect = Http.expectJson GotReady (D.list Api.taskDecoder) }
+    Api.getTasks toListMsg (D.list Api.taskDecoder) (readyUrl filters)
+
+
+toListMsg : Result Http.Error (List Task) -> TaskList.Msg
+toListMsg result =
+    case result of
+        Ok tasks ->
+            TaskList.SetTasks tasks
+
+        Err err ->
+            TaskList.SetFailed (Api.httpErrorLabel err)
 
 
 readyUrl : Filters -> String
@@ -519,6 +473,56 @@ nonBlankParam key v =
 
 
 
+-- LIST CONFIG
+
+
+{-| ROW_ACTIONS.move: →Next/→Waiting/→Someday, skipping whichever matches the
+row's current status (every row here is "next", so only →Waiting/→Someday
+ever render — matches base.js's rowActions filter). -}
+moveActions : Task -> List TaskList.RowAction
+moveActions task =
+    List.filterMap identity
+        [ if task.status /= "next" then
+            Just (TaskList.MoveAction { label = "→ Next", danger = False, status = "next" })
+
+          else
+            Nothing
+        , if task.status /= "waiting" then
+            Just (TaskList.ToggleWaitingRow { label = "→ Waiting" })
+
+          else
+            Nothing
+        , if task.status /= "someday" then
+            Just (TaskList.MoveAction { label = "→ Someday", danger = False, status = "someday" })
+
+          else
+            Nothing
+        ]
+
+
+primaryActions : Task -> List TaskList.RowAction
+primaryActions _ =
+    [ TaskList.CompleteAction { label = "Complete", danger = False }
+    , TaskList.ExtraAction { label = "Edit", danger = False }
+    , TaskList.DropAction { label = "Drop" }
+    ]
+
+
+config : TaskList.Config
+config =
+    { loadingView = div [ class "toolbar" ] [ Html.strong [] [ text "Loading…" ] ]
+    , emptyMessage = "No ready tasks match these filters."
+    , compactRow = False
+    , rightLabel = \task -> task.status
+    , extraMeta = \_ -> []
+    , notesText = \task -> task.notes
+    , primaryActions = primaryActions
+    , moveActions = moveActions
+    , waitingPrefill = \_ -> ""
+    }
+
+
+
 -- VIEW
 
 
@@ -534,18 +538,17 @@ view model =
         Loaded state ->
             div [ class "stack" ]
                 [ viewFilters state
-                , viewBanner state.banner
-                , section [ class "list" ] (List.map (viewTask state.waitingUi state.busyId) state.tasks)
-                , Ui.emptyState (List.isEmpty state.tasks) "No ready tasks match these filters."
+                , viewBanner state.modal
+                , Html.map ListMsg (TaskList.view config state.list)
                 , viewModal state
                 ]
 
 
-viewBanner : Maybe Ui.Banner -> Html Msg
-viewBanner banner =
-    case banner of
-        Just b ->
-            Ui.bannerView b
+viewBanner : Maybe Edit -> Html Msg
+viewBanner modal =
+    case modal of
+        Just _ ->
+            text ""
 
         Nothing ->
             Ui.hiddenBannerView
@@ -581,90 +584,6 @@ viewFilters state =
             []
         , button [ class "btn", type_ "submit" ] [ text "Apply" ]
         ]
-
-
-viewTask : WaitingUi -> Maybe String -> Task -> Html Msg
-viewTask waitingUi busyId task =
-    let
-        busy =
-            busyId == Just task.id
-    in
-    article [ class "comment" ]
-        [ header []
-            [ span [ class "who" ] [ text task.title ]
-            , span [ class "text-fg-2" ] [ text task.status ]
-            ]
-        , div [ class "body stack-tight" ]
-            [ div [ class "task-meta" ] (List.map Ui.metaTag (Ui.metaFragments task))
-            , viewNotes task
-            , div [ class "actions" ]
-                [ Ui.actionButton busy "Complete" False (RunComplete task.id)
-                , Ui.actionButton busy "Edit" False (OpenEdit task)
-                , Ui.actionButton busy "Drop" True (RunDrop task.id)
-                ]
-            , div [ class "row-actions inline-actions" ] (moveButtons busy task)
-            , viewWaitingUi waitingUi task
-            ]
-        ]
-
-
-viewNotes : Task -> Html Msg
-viewNotes task =
-    case task.notes of
-        Just notes ->
-            p [ class "task-notes" ] [ text notes ]
-
-        Nothing ->
-            p [ class "task-notes", hidden True ] []
-
-
-{-| ROW_ACTIONS.move: →Next/→Waiting/→Someday, skipping whichever matches the
-row's current status (every row here is "next", so only →Waiting/→Someday
-ever render — matches base.js's rowActions filter). -}
-moveButtons : Bool -> Task -> List (Html Msg)
-moveButtons busy task =
-    List.filterMap identity
-        [ if task.status /= "next" then
-            Just (Ui.actionButton busy "→ Next" False (RunMove task.id "next"))
-
-          else
-            Nothing
-        , if task.status /= "waiting" then
-            Just (Ui.actionButton busy "→ Waiting" False (ToggleWaiting task.id))
-
-          else
-            Nothing
-        , if task.status /= "someday" then
-            Just (Ui.actionButton busy "→ Someday" False (RunMove task.id "someday"))
-
-          else
-            Nothing
-        ]
-
-
-viewWaitingUi : WaitingUi -> Task -> Html Msg
-viewWaitingUi waitingUi task =
-    case waitingUi of
-        WaitingOpen tid who ->
-            if tid == task.id then
-                form [ class "toolbar", onSubmit (SubmitWaiting task.id) ]
-                    [ input
-                        [ class "input"
-                        , type_ "text"
-                        , placeholder "Waiting on whom?"
-                        , value who
-                        , onInput SetWaitingValue
-                        ]
-                        []
-                    , button [ class "btn", type_ "submit" ] [ text "Set" ]
-                    , button [ class "btn ghost", type_ "button", onClick CancelWaiting ] [ text "Cancel" ]
-                    ]
-
-            else
-                text ""
-
-        NoWaitingUi ->
-            text ""
 
 
 
