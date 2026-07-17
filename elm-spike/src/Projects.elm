@@ -4,7 +4,7 @@ module Projects exposing (main)
 
 The project list with a new-project form. Each card shows name/status/
 outcome, a "stuck" pill when the project is active with no next action, a
-next-action callout when one exists, and a link to `/project.html?id=…`
+next-action callout when one exists, and a link to `/project.html?project=…`
 (kept as a plain JS page link — E3d ports that page separately as
 ProjectDetail.elm).
 
@@ -249,7 +249,7 @@ viewProjectCard project =
                             []
                    )
                 ++ [ div [ class "actions" ]
-                        [ a [ class "btn ghost", href ("/project.html?id=" ++ project.id) ] [ text "Open project" ] ]
+                        [ a [ class "btn ghost", href ("/project.html?project=" ++ project.id) ] [ text "Open project" ] ]
                    ]
             )
         ]
