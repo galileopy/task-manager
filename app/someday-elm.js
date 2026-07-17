@@ -80,271 +80,6 @@ function A9(fun, a, b, c, d, e, f, g, h, i) {
 
 
 
-// EQUALITY
-
-function _Utils_eq(x, y)
-{
-	for (
-		var pair, stack = [], isEqual = _Utils_eqHelp(x, y, 0, stack);
-		isEqual && (pair = stack.pop());
-		isEqual = _Utils_eqHelp(pair.a, pair.b, 0, stack)
-		)
-	{}
-
-	return isEqual;
-}
-
-function _Utils_eqHelp(x, y, depth, stack)
-{
-	if (x === y)
-	{
-		return true;
-	}
-
-	if (typeof x !== 'object' || x === null || y === null)
-	{
-		typeof x === 'function' && _Debug_crash(5);
-		return false;
-	}
-
-	if (depth > 100)
-	{
-		stack.push(_Utils_Tuple2(x,y));
-		return true;
-	}
-
-	/**_UNUSED/
-	if (x.$ === 'Set_elm_builtin')
-	{
-		x = $elm$core$Set$toList(x);
-		y = $elm$core$Set$toList(y);
-	}
-	if (x.$ === 'RBNode_elm_builtin' || x.$ === 'RBEmpty_elm_builtin')
-	{
-		x = $elm$core$Dict$toList(x);
-		y = $elm$core$Dict$toList(y);
-	}
-	//*/
-
-	/**/
-	if (x.$ < 0)
-	{
-		x = $elm$core$Dict$toList(x);
-		y = $elm$core$Dict$toList(y);
-	}
-	//*/
-
-	for (var key in x)
-	{
-		if (!_Utils_eqHelp(x[key], y[key], depth + 1, stack))
-		{
-			return false;
-		}
-	}
-	return true;
-}
-
-var _Utils_equal = F2(_Utils_eq);
-var _Utils_notEqual = F2(function(a, b) { return !_Utils_eq(a,b); });
-
-
-
-// COMPARISONS
-
-// Code in Generate/JavaScript.hs, Basics.js, and List.js depends on
-// the particular integer values assigned to LT, EQ, and GT.
-
-function _Utils_cmp(x, y, ord)
-{
-	if (typeof x !== 'object')
-	{
-		return x === y ? /*EQ*/ 0 : x < y ? /*LT*/ -1 : /*GT*/ 1;
-	}
-
-	/**_UNUSED/
-	if (x instanceof String)
-	{
-		var a = x.valueOf();
-		var b = y.valueOf();
-		return a === b ? 0 : a < b ? -1 : 1;
-	}
-	//*/
-
-	/**/
-	if (typeof x.$ === 'undefined')
-	//*/
-	/**_UNUSED/
-	if (x.$[0] === '#')
-	//*/
-	{
-		return (ord = _Utils_cmp(x.a, y.a))
-			? ord
-			: (ord = _Utils_cmp(x.b, y.b))
-				? ord
-				: _Utils_cmp(x.c, y.c);
-	}
-
-	// traverse conses until end of a list or a mismatch
-	for (; x.b && y.b && !(ord = _Utils_cmp(x.a, y.a)); x = x.b, y = y.b) {} // WHILE_CONSES
-	return ord || (x.b ? /*GT*/ 1 : y.b ? /*LT*/ -1 : /*EQ*/ 0);
-}
-
-var _Utils_lt = F2(function(a, b) { return _Utils_cmp(a, b) < 0; });
-var _Utils_le = F2(function(a, b) { return _Utils_cmp(a, b) < 1; });
-var _Utils_gt = F2(function(a, b) { return _Utils_cmp(a, b) > 0; });
-var _Utils_ge = F2(function(a, b) { return _Utils_cmp(a, b) >= 0; });
-
-var _Utils_compare = F2(function(x, y)
-{
-	var n = _Utils_cmp(x, y);
-	return n < 0 ? $elm$core$Basics$LT : n ? $elm$core$Basics$GT : $elm$core$Basics$EQ;
-});
-
-
-// COMMON VALUES
-
-var _Utils_Tuple0 = 0;
-var _Utils_Tuple0_UNUSED = { $: '#0' };
-
-function _Utils_Tuple2(a, b) { return { a: a, b: b }; }
-function _Utils_Tuple2_UNUSED(a, b) { return { $: '#2', a: a, b: b }; }
-
-function _Utils_Tuple3(a, b, c) { return { a: a, b: b, c: c }; }
-function _Utils_Tuple3_UNUSED(a, b, c) { return { $: '#3', a: a, b: b, c: c }; }
-
-function _Utils_chr(c) { return c; }
-function _Utils_chr_UNUSED(c) { return new String(c); }
-
-
-// RECORDS
-
-function _Utils_update(oldRecord, updatedFields)
-{
-	var newRecord = {};
-
-	for (var key in oldRecord)
-	{
-		newRecord[key] = oldRecord[key];
-	}
-
-	for (var key in updatedFields)
-	{
-		newRecord[key] = updatedFields[key];
-	}
-
-	return newRecord;
-}
-
-
-// APPEND
-
-var _Utils_append = F2(_Utils_ap);
-
-function _Utils_ap(xs, ys)
-{
-	// append Strings
-	if (typeof xs === 'string')
-	{
-		return xs + ys;
-	}
-
-	// append Lists
-	if (!xs.b)
-	{
-		return ys;
-	}
-	var root = _List_Cons(xs.a, ys);
-	xs = xs.b
-	for (var curr = root; xs.b; xs = xs.b) // WHILE_CONS
-	{
-		curr = curr.b = _List_Cons(xs.a, ys);
-	}
-	return root;
-}
-
-
-
-var _List_Nil = { $: 0 };
-var _List_Nil_UNUSED = { $: '[]' };
-
-function _List_Cons(hd, tl) { return { $: 1, a: hd, b: tl }; }
-function _List_Cons_UNUSED(hd, tl) { return { $: '::', a: hd, b: tl }; }
-
-
-var _List_cons = F2(_List_Cons);
-
-function _List_fromArray(arr)
-{
-	var out = _List_Nil;
-	for (var i = arr.length; i--; )
-	{
-		out = _List_Cons(arr[i], out);
-	}
-	return out;
-}
-
-function _List_toArray(xs)
-{
-	for (var out = []; xs.b; xs = xs.b) // WHILE_CONS
-	{
-		out.push(xs.a);
-	}
-	return out;
-}
-
-var _List_map2 = F3(function(f, xs, ys)
-{
-	for (var arr = []; xs.b && ys.b; xs = xs.b, ys = ys.b) // WHILE_CONSES
-	{
-		arr.push(A2(f, xs.a, ys.a));
-	}
-	return _List_fromArray(arr);
-});
-
-var _List_map3 = F4(function(f, xs, ys, zs)
-{
-	for (var arr = []; xs.b && ys.b && zs.b; xs = xs.b, ys = ys.b, zs = zs.b) // WHILE_CONSES
-	{
-		arr.push(A3(f, xs.a, ys.a, zs.a));
-	}
-	return _List_fromArray(arr);
-});
-
-var _List_map4 = F5(function(f, ws, xs, ys, zs)
-{
-	for (var arr = []; ws.b && xs.b && ys.b && zs.b; ws = ws.b, xs = xs.b, ys = ys.b, zs = zs.b) // WHILE_CONSES
-	{
-		arr.push(A4(f, ws.a, xs.a, ys.a, zs.a));
-	}
-	return _List_fromArray(arr);
-});
-
-var _List_map5 = F6(function(f, vs, ws, xs, ys, zs)
-{
-	for (var arr = []; vs.b && ws.b && xs.b && ys.b && zs.b; vs = vs.b, ws = ws.b, xs = xs.b, ys = ys.b, zs = zs.b) // WHILE_CONSES
-	{
-		arr.push(A5(f, vs.a, ws.a, xs.a, ys.a, zs.a));
-	}
-	return _List_fromArray(arr);
-});
-
-var _List_sortBy = F2(function(f, xs)
-{
-	return _List_fromArray(_List_toArray(xs).sort(function(a, b) {
-		return _Utils_cmp(f(a), f(b));
-	}));
-});
-
-var _List_sortWith = F2(function(f, xs)
-{
-	return _List_fromArray(_List_toArray(xs).sort(function(a, b) {
-		var ord = A2(f, a, b);
-		return ord === $elm$core$Basics$EQ ? 0 : ord === $elm$core$Basics$LT ? -1 : 1;
-	}));
-});
-
-
-
 var _JsArray_empty = [];
 
 function _JsArray_singleton(value)
@@ -784,72 +519,277 @@ function _Debug_crash_UNUSED(identifier, fact1, fact2, fact3, fact4)
 
 function _Debug_regionToString(region)
 {
-	if (region.S.F === region.aa.F)
+	if (region.T.F === region.ab.F)
 	{
-		return 'on line ' + region.S.F;
+		return 'on line ' + region.T.F;
 	}
-	return 'on lines ' + region.S.F + ' through ' + region.aa.F;
+	return 'on lines ' + region.T.F + ' through ' + region.ab.F;
 }
 
 
 
-// MATH
+// EQUALITY
 
-var _Basics_add = F2(function(a, b) { return a + b; });
-var _Basics_sub = F2(function(a, b) { return a - b; });
-var _Basics_mul = F2(function(a, b) { return a * b; });
-var _Basics_fdiv = F2(function(a, b) { return a / b; });
-var _Basics_idiv = F2(function(a, b) { return (a / b) | 0; });
-var _Basics_pow = F2(Math.pow);
-
-var _Basics_remainderBy = F2(function(b, a) { return a % b; });
-
-// https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/divmodnote-letter.pdf
-var _Basics_modBy = F2(function(modulus, x)
+function _Utils_eq(x, y)
 {
-	var answer = x % modulus;
-	return modulus === 0
-		? _Debug_crash(11)
-		:
-	((answer > 0 && modulus < 0) || (answer < 0 && modulus > 0))
-		? answer + modulus
-		: answer;
+	for (
+		var pair, stack = [], isEqual = _Utils_eqHelp(x, y, 0, stack);
+		isEqual && (pair = stack.pop());
+		isEqual = _Utils_eqHelp(pair.a, pair.b, 0, stack)
+		)
+	{}
+
+	return isEqual;
+}
+
+function _Utils_eqHelp(x, y, depth, stack)
+{
+	if (x === y)
+	{
+		return true;
+	}
+
+	if (typeof x !== 'object' || x === null || y === null)
+	{
+		typeof x === 'function' && _Debug_crash(5);
+		return false;
+	}
+
+	if (depth > 100)
+	{
+		stack.push(_Utils_Tuple2(x,y));
+		return true;
+	}
+
+	/**_UNUSED/
+	if (x.$ === 'Set_elm_builtin')
+	{
+		x = $elm$core$Set$toList(x);
+		y = $elm$core$Set$toList(y);
+	}
+	if (x.$ === 'RBNode_elm_builtin' || x.$ === 'RBEmpty_elm_builtin')
+	{
+		x = $elm$core$Dict$toList(x);
+		y = $elm$core$Dict$toList(y);
+	}
+	//*/
+
+	/**/
+	if (x.$ < 0)
+	{
+		x = $elm$core$Dict$toList(x);
+		y = $elm$core$Dict$toList(y);
+	}
+	//*/
+
+	for (var key in x)
+	{
+		if (!_Utils_eqHelp(x[key], y[key], depth + 1, stack))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+var _Utils_equal = F2(_Utils_eq);
+var _Utils_notEqual = F2(function(a, b) { return !_Utils_eq(a,b); });
+
+
+
+// COMPARISONS
+
+// Code in Generate/JavaScript.hs, Basics.js, and List.js depends on
+// the particular integer values assigned to LT, EQ, and GT.
+
+function _Utils_cmp(x, y, ord)
+{
+	if (typeof x !== 'object')
+	{
+		return x === y ? /*EQ*/ 0 : x < y ? /*LT*/ -1 : /*GT*/ 1;
+	}
+
+	/**_UNUSED/
+	if (x instanceof String)
+	{
+		var a = x.valueOf();
+		var b = y.valueOf();
+		return a === b ? 0 : a < b ? -1 : 1;
+	}
+	//*/
+
+	/**/
+	if (typeof x.$ === 'undefined')
+	//*/
+	/**_UNUSED/
+	if (x.$[0] === '#')
+	//*/
+	{
+		return (ord = _Utils_cmp(x.a, y.a))
+			? ord
+			: (ord = _Utils_cmp(x.b, y.b))
+				? ord
+				: _Utils_cmp(x.c, y.c);
+	}
+
+	// traverse conses until end of a list or a mismatch
+	for (; x.b && y.b && !(ord = _Utils_cmp(x.a, y.a)); x = x.b, y = y.b) {} // WHILE_CONSES
+	return ord || (x.b ? /*GT*/ 1 : y.b ? /*LT*/ -1 : /*EQ*/ 0);
+}
+
+var _Utils_lt = F2(function(a, b) { return _Utils_cmp(a, b) < 0; });
+var _Utils_le = F2(function(a, b) { return _Utils_cmp(a, b) < 1; });
+var _Utils_gt = F2(function(a, b) { return _Utils_cmp(a, b) > 0; });
+var _Utils_ge = F2(function(a, b) { return _Utils_cmp(a, b) >= 0; });
+
+var _Utils_compare = F2(function(x, y)
+{
+	var n = _Utils_cmp(x, y);
+	return n < 0 ? $elm$core$Basics$LT : n ? $elm$core$Basics$GT : $elm$core$Basics$EQ;
 });
 
 
-// TRIGONOMETRY
+// COMMON VALUES
 
-var _Basics_pi = Math.PI;
-var _Basics_e = Math.E;
-var _Basics_cos = Math.cos;
-var _Basics_sin = Math.sin;
-var _Basics_tan = Math.tan;
-var _Basics_acos = Math.acos;
-var _Basics_asin = Math.asin;
-var _Basics_atan = Math.atan;
-var _Basics_atan2 = F2(Math.atan2);
+var _Utils_Tuple0 = 0;
+var _Utils_Tuple0_UNUSED = { $: '#0' };
 
+function _Utils_Tuple2(a, b) { return { a: a, b: b }; }
+function _Utils_Tuple2_UNUSED(a, b) { return { $: '#2', a: a, b: b }; }
 
-// MORE MATH
+function _Utils_Tuple3(a, b, c) { return { a: a, b: b, c: c }; }
+function _Utils_Tuple3_UNUSED(a, b, c) { return { $: '#3', a: a, b: b, c: c }; }
 
-function _Basics_toFloat(x) { return x; }
-function _Basics_truncate(n) { return n | 0; }
-function _Basics_isInfinite(n) { return n === Infinity || n === -Infinity; }
-
-var _Basics_ceiling = Math.ceil;
-var _Basics_floor = Math.floor;
-var _Basics_round = Math.round;
-var _Basics_sqrt = Math.sqrt;
-var _Basics_log = Math.log;
-var _Basics_isNaN = isNaN;
+function _Utils_chr(c) { return c; }
+function _Utils_chr_UNUSED(c) { return new String(c); }
 
 
-// BOOLEANS
+// RECORDS
 
-function _Basics_not(bool) { return !bool; }
-var _Basics_and = F2(function(a, b) { return a && b; });
-var _Basics_or  = F2(function(a, b) { return a || b; });
-var _Basics_xor = F2(function(a, b) { return a !== b; });
+function _Utils_update(oldRecord, updatedFields)
+{
+	var newRecord = {};
+
+	for (var key in oldRecord)
+	{
+		newRecord[key] = oldRecord[key];
+	}
+
+	for (var key in updatedFields)
+	{
+		newRecord[key] = updatedFields[key];
+	}
+
+	return newRecord;
+}
+
+
+// APPEND
+
+var _Utils_append = F2(_Utils_ap);
+
+function _Utils_ap(xs, ys)
+{
+	// append Strings
+	if (typeof xs === 'string')
+	{
+		return xs + ys;
+	}
+
+	// append Lists
+	if (!xs.b)
+	{
+		return ys;
+	}
+	var root = _List_Cons(xs.a, ys);
+	xs = xs.b
+	for (var curr = root; xs.b; xs = xs.b) // WHILE_CONS
+	{
+		curr = curr.b = _List_Cons(xs.a, ys);
+	}
+	return root;
+}
+
+
+
+var _List_Nil = { $: 0 };
+var _List_Nil_UNUSED = { $: '[]' };
+
+function _List_Cons(hd, tl) { return { $: 1, a: hd, b: tl }; }
+function _List_Cons_UNUSED(hd, tl) { return { $: '::', a: hd, b: tl }; }
+
+
+var _List_cons = F2(_List_Cons);
+
+function _List_fromArray(arr)
+{
+	var out = _List_Nil;
+	for (var i = arr.length; i--; )
+	{
+		out = _List_Cons(arr[i], out);
+	}
+	return out;
+}
+
+function _List_toArray(xs)
+{
+	for (var out = []; xs.b; xs = xs.b) // WHILE_CONS
+	{
+		out.push(xs.a);
+	}
+	return out;
+}
+
+var _List_map2 = F3(function(f, xs, ys)
+{
+	for (var arr = []; xs.b && ys.b; xs = xs.b, ys = ys.b) // WHILE_CONSES
+	{
+		arr.push(A2(f, xs.a, ys.a));
+	}
+	return _List_fromArray(arr);
+});
+
+var _List_map3 = F4(function(f, xs, ys, zs)
+{
+	for (var arr = []; xs.b && ys.b && zs.b; xs = xs.b, ys = ys.b, zs = zs.b) // WHILE_CONSES
+	{
+		arr.push(A3(f, xs.a, ys.a, zs.a));
+	}
+	return _List_fromArray(arr);
+});
+
+var _List_map4 = F5(function(f, ws, xs, ys, zs)
+{
+	for (var arr = []; ws.b && xs.b && ys.b && zs.b; ws = ws.b, xs = xs.b, ys = ys.b, zs = zs.b) // WHILE_CONSES
+	{
+		arr.push(A4(f, ws.a, xs.a, ys.a, zs.a));
+	}
+	return _List_fromArray(arr);
+});
+
+var _List_map5 = F6(function(f, vs, ws, xs, ys, zs)
+{
+	for (var arr = []; vs.b && ws.b && xs.b && ys.b && zs.b; vs = vs.b, ws = ws.b, xs = xs.b, ys = ys.b, zs = zs.b) // WHILE_CONSES
+	{
+		arr.push(A5(f, vs.a, ws.a, xs.a, ys.a, zs.a));
+	}
+	return _List_fromArray(arr);
+});
+
+var _List_sortBy = F2(function(f, xs)
+{
+	return _List_fromArray(_List_toArray(xs).sort(function(a, b) {
+		return _Utils_cmp(f(a), f(b));
+	}));
+});
+
+var _List_sortWith = F2(function(f, xs)
+{
+	return _List_fromArray(_List_toArray(xs).sort(function(a, b) {
+		var ord = A2(f, a, b);
+		return ord === $elm$core$Basics$EQ ? 0 : ord === $elm$core$Basics$LT ? -1 : 1;
+	}));
+});
 
 
 
@@ -1162,6 +1102,66 @@ function _String_fromList(chars)
 	return _List_toArray(chars).join('');
 }
 
+
+
+
+// MATH
+
+var _Basics_add = F2(function(a, b) { return a + b; });
+var _Basics_sub = F2(function(a, b) { return a - b; });
+var _Basics_mul = F2(function(a, b) { return a * b; });
+var _Basics_fdiv = F2(function(a, b) { return a / b; });
+var _Basics_idiv = F2(function(a, b) { return (a / b) | 0; });
+var _Basics_pow = F2(Math.pow);
+
+var _Basics_remainderBy = F2(function(b, a) { return a % b; });
+
+// https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/divmodnote-letter.pdf
+var _Basics_modBy = F2(function(modulus, x)
+{
+	var answer = x % modulus;
+	return modulus === 0
+		? _Debug_crash(11)
+		:
+	((answer > 0 && modulus < 0) || (answer < 0 && modulus > 0))
+		? answer + modulus
+		: answer;
+});
+
+
+// TRIGONOMETRY
+
+var _Basics_pi = Math.PI;
+var _Basics_e = Math.E;
+var _Basics_cos = Math.cos;
+var _Basics_sin = Math.sin;
+var _Basics_tan = Math.tan;
+var _Basics_acos = Math.acos;
+var _Basics_asin = Math.asin;
+var _Basics_atan = Math.atan;
+var _Basics_atan2 = F2(Math.atan2);
+
+
+// MORE MATH
+
+function _Basics_toFloat(x) { return x; }
+function _Basics_truncate(n) { return n | 0; }
+function _Basics_isInfinite(n) { return n === Infinity || n === -Infinity; }
+
+var _Basics_ceiling = Math.ceil;
+var _Basics_floor = Math.floor;
+var _Basics_round = Math.round;
+var _Basics_sqrt = Math.sqrt;
+var _Basics_log = Math.log;
+var _Basics_isNaN = isNaN;
+
+
+// BOOLEANS
+
+function _Basics_not(bool) { return !bool; }
+var _Basics_and = F2(function(a, b) { return a && b; });
+var _Basics_or  = F2(function(a, b) { return a || b; });
+var _Basics_xor = F2(function(a, b) { return a !== b; });
 
 
 
@@ -1857,9 +1857,9 @@ var _Platform_worker = F4(function(impl, flagDecoder, debugMetadata, args)
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.a6,
-		impl.by,
-		impl.bs,
+		impl.bb,
+		impl.bD,
+		impl.bx,
 		function() { return function() {} }
 	);
 });
@@ -2720,8 +2720,8 @@ var _VirtualDom_mapEventRecord = F2(function(func, record)
 {
 	return {
 		K: func(record.K),
-		T: record.T,
-		Q: record.Q
+		U: record.U,
+		R: record.R
 	}
 });
 
@@ -2990,10 +2990,10 @@ function _VirtualDom_makeCallback(eventNode, initialHandler)
 
 		var value = result.a;
 		var message = !tag ? value : tag < 3 ? value.a : value.K;
-		var stopPropagation = tag == 1 ? value.b : tag == 3 && value.T;
+		var stopPropagation = tag == 1 ? value.b : tag == 3 && value.U;
 		var currentEventNode = (
 			stopPropagation && event.stopPropagation(),
-			(tag == 2 ? value.b : tag == 3 && value.Q) && event.preventDefault(),
+			(tag == 2 ? value.b : tag == 3 && value.R) && event.preventDefault(),
 			eventNode
 		);
 		var tagger;
@@ -3943,11 +3943,11 @@ var _Browser_element = _Debugger_element || F4(function(impl, flagDecoder, debug
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.a6,
-		impl.by,
-		impl.bs,
+		impl.bb,
+		impl.bD,
+		impl.bx,
 		function(sendToApp, initialModel) {
-			var view = impl.bz;
+			var view = impl.bE;
 			/**/
 			var domNode = args['node'];
 			//*/
@@ -3979,12 +3979,12 @@ var _Browser_document = _Debugger_document || F4(function(impl, flagDecoder, deb
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.a6,
-		impl.by,
-		impl.bs,
+		impl.bb,
+		impl.bD,
+		impl.bx,
 		function(sendToApp, initialModel) {
-			var divertHrefToApp = impl.R && impl.R(sendToApp)
-			var view = impl.bz;
+			var divertHrefToApp = impl.S && impl.S(sendToApp)
+			var view = impl.bE;
 			var title = _VirtualDom_doc.title;
 			var bodyNode = _VirtualDom_doc.body;
 			var currNode = _VirtualDom_virtualize(bodyNode);
@@ -3992,12 +3992,12 @@ var _Browser_document = _Debugger_document || F4(function(impl, flagDecoder, deb
 			{
 				_VirtualDom_divertHrefToApp = divertHrefToApp;
 				var doc = view(model);
-				var nextNode = _VirtualDom_node('body')(_List_Nil)(doc.X);
+				var nextNode = _VirtualDom_node('body')(_List_Nil)(doc.Y);
 				var patches = _VirtualDom_diff(currNode, nextNode);
 				bodyNode = _VirtualDom_applyPatches(bodyNode, currNode, patches, sendToApp);
 				currNode = nextNode;
 				_VirtualDom_divertHrefToApp = 0;
-				(title !== doc.bw) && (_VirtualDom_doc.title = title = doc.bw);
+				(title !== doc.bB) && (_VirtualDom_doc.title = title = doc.bB);
 			});
 		}
 	);
@@ -4053,12 +4053,12 @@ function _Browser_makeAnimator(model, draw)
 
 function _Browser_application(impl)
 {
-	var onUrlChange = impl.be;
-	var onUrlRequest = impl.bf;
+	var onUrlChange = impl.bj;
+	var onUrlRequest = impl.bk;
 	var key = function() { key.a(onUrlChange(_Browser_getUrl())); };
 
 	return _Browser_document({
-		R: function(sendToApp)
+		S: function(sendToApp)
 		{
 			key.a = sendToApp;
 			_Browser_window.addEventListener('popstate', key);
@@ -4074,9 +4074,9 @@ function _Browser_application(impl)
 					var next = $elm$url$Url$fromString(href).a;
 					sendToApp(onUrlRequest(
 						(next
-							&& curr.au === next.au
-							&& curr.ah === next.ah
-							&& curr.aq.a === next.aq.a
+							&& curr.ax === next.ax
+							&& curr.ai === next.ai
+							&& curr.at.a === next.at.a
 						)
 							? $elm$browser$Browser$Internal(next)
 							: $elm$browser$Browser$External(href)
@@ -4084,13 +4084,13 @@ function _Browser_application(impl)
 				}
 			});
 		},
-		a6: function(flags)
+		bb: function(flags)
 		{
-			return A3(impl.a6, flags, _Browser_getUrl(), key);
+			return A3(impl.bb, flags, _Browser_getUrl(), key);
 		},
-		bz: impl.bz,
-		by: impl.by,
-		bs: impl.bs
+		bE: impl.bE,
+		bD: impl.bD,
+		bx: impl.bx
 	});
 }
 
@@ -4156,17 +4156,17 @@ var _Browser_decodeEvent = F2(function(decoder, event)
 function _Browser_visibilityInfo()
 {
 	return (typeof _VirtualDom_doc.hidden !== 'undefined')
-		? { a3: 'hidden', aR: 'visibilitychange' }
+		? { a8: 'hidden', aU: 'visibilitychange' }
 		:
 	(typeof _VirtualDom_doc.mozHidden !== 'undefined')
-		? { a3: 'mozHidden', aR: 'mozvisibilitychange' }
+		? { a8: 'mozHidden', aU: 'mozvisibilitychange' }
 		:
 	(typeof _VirtualDom_doc.msHidden !== 'undefined')
-		? { a3: 'msHidden', aR: 'msvisibilitychange' }
+		? { a8: 'msHidden', aU: 'msvisibilitychange' }
 		:
 	(typeof _VirtualDom_doc.webkitHidden !== 'undefined')
-		? { a3: 'webkitHidden', aR: 'webkitvisibilitychange' }
-		: { a3: 'hidden', aR: 'visibilitychange' };
+		? { a8: 'webkitHidden', aU: 'webkitvisibilitychange' }
+		: { a8: 'hidden', aU: 'visibilitychange' };
 }
 
 
@@ -4247,12 +4247,12 @@ var _Browser_call = F2(function(functionName, id)
 function _Browser_getViewport()
 {
 	return {
-		aC: _Browser_getScene(),
-		aJ: {
-			aL: _Browser_window.pageXOffset,
-			aM: _Browser_window.pageYOffset,
-			aK: _Browser_doc.documentElement.clientWidth,
-			af: _Browser_doc.documentElement.clientHeight
+		aF: _Browser_getScene(),
+		aM: {
+			aO: _Browser_window.pageXOffset,
+			aP: _Browser_window.pageYOffset,
+			aN: _Browser_doc.documentElement.clientWidth,
+			ag: _Browser_doc.documentElement.clientHeight
 		}
 	};
 }
@@ -4262,8 +4262,8 @@ function _Browser_getScene()
 	var body = _Browser_doc.body;
 	var elem = _Browser_doc.documentElement;
 	return {
-		aK: Math.max(body.scrollWidth, body.offsetWidth, elem.scrollWidth, elem.offsetWidth, elem.clientWidth),
-		af: Math.max(body.scrollHeight, body.offsetHeight, elem.scrollHeight, elem.offsetHeight, elem.clientHeight)
+		aN: Math.max(body.scrollWidth, body.offsetWidth, elem.scrollWidth, elem.offsetWidth, elem.clientWidth),
+		ag: Math.max(body.scrollHeight, body.offsetHeight, elem.scrollHeight, elem.offsetHeight, elem.clientHeight)
 	};
 }
 
@@ -4286,15 +4286,15 @@ function _Browser_getViewportOf(id)
 	return _Browser_withNode(id, function(node)
 	{
 		return {
-			aC: {
-				aK: node.scrollWidth,
-				af: node.scrollHeight
+			aF: {
+				aN: node.scrollWidth,
+				ag: node.scrollHeight
 			},
-			aJ: {
-				aL: node.scrollLeft,
-				aM: node.scrollTop,
-				aK: node.clientWidth,
-				af: node.clientHeight
+			aM: {
+				aO: node.scrollLeft,
+				aP: node.scrollTop,
+				aN: node.clientWidth,
+				ag: node.clientHeight
 			}
 		};
 	});
@@ -4324,18 +4324,18 @@ function _Browser_getElement(id)
 		var x = _Browser_window.pageXOffset;
 		var y = _Browser_window.pageYOffset;
 		return {
-			aC: _Browser_getScene(),
-			aJ: {
-				aL: x,
-				aM: y,
-				aK: _Browser_doc.documentElement.clientWidth,
-				af: _Browser_doc.documentElement.clientHeight
+			aF: _Browser_getScene(),
+			aM: {
+				aO: x,
+				aP: y,
+				aN: _Browser_doc.documentElement.clientWidth,
+				ag: _Browser_doc.documentElement.clientHeight
 			},
-			aZ: {
-				aL: x + rect.left,
-				aM: y + rect.top,
-				aK: rect.width,
-				af: rect.height
+			a1: {
+				aO: x + rect.left,
+				aP: y + rect.top,
+				aN: rect.width,
+				ag: rect.height
 			}
 		};
 	});
@@ -4387,18 +4387,18 @@ var _Http_toTask = F3(function(router, toTask, request)
 		xhr.addEventListener('error', function() { done($elm$http$Http$NetworkError_); });
 		xhr.addEventListener('timeout', function() { done($elm$http$Http$Timeout_); });
 		xhr.addEventListener('load', function() { done(_Http_toResponse(request.N.b, xhr)); });
-		$elm$core$Maybe$isJust(request.bx) && _Http_track(router, xhr, request.bx.a);
+		$elm$core$Maybe$isJust(request.bC) && _Http_track(router, xhr, request.bC.a);
 
 		try {
-			xhr.open(request.a9, request.U, true);
+			xhr.open(request.be, request.V, true);
 		} catch (e) {
-			return done($elm$http$Http$BadUrl_(request.U));
+			return done($elm$http$Http$BadUrl_(request.V));
 		}
 
 		_Http_configureRequest(xhr, request);
 
-		request.X.a && xhr.setRequestHeader('Content-Type', request.X.a);
-		xhr.send(request.X.b);
+		request.Y.a && xhr.setRequestHeader('Content-Type', request.Y.a);
+		xhr.send(request.Y.b);
 
 		return function() { xhr.c = true; xhr.abort(); };
 	});
@@ -4409,13 +4409,13 @@ var _Http_toTask = F3(function(router, toTask, request)
 
 function _Http_configureRequest(xhr, request)
 {
-	for (var headers = request.a2; headers.b; headers = headers.b) // WHILE_CONS
+	for (var headers = request.a7; headers.b; headers = headers.b) // WHILE_CONS
 	{
 		xhr.setRequestHeader(headers.a.a, headers.a.b);
 	}
-	xhr.timeout = request.bv.a || 0;
+	xhr.timeout = request.bA.a || 0;
 	xhr.responseType = request.N.d;
-	xhr.withCredentials = request.aP;
+	xhr.withCredentials = request.aS;
 }
 
 
@@ -4436,10 +4436,10 @@ function _Http_toResponse(toBody, xhr)
 function _Http_toMetadata(xhr)
 {
 	return {
-		U: xhr.responseURL,
-		bq: xhr.status,
-		br: xhr.statusText,
-		a2: _Http_parseHeaders(xhr.getAllResponseHeaders())
+		V: xhr.responseURL,
+		bv: xhr.status,
+		bw: xhr.statusText,
+		a7: _Http_parseHeaders(xhr.getAllResponseHeaders())
 	};
 }
 
@@ -4534,15 +4534,15 @@ function _Http_track(router, xhr, tracker)
 	xhr.upload.addEventListener('progress', function(event) {
 		if (xhr.c) { return; }
 		_Scheduler_rawSpawn(A2($elm$core$Platform$sendToSelf, router, _Utils_Tuple2(tracker, $elm$http$Http$Sending({
-			bo: event.loaded,
-			aE: event.total
+			bt: event.loaded,
+			aH: event.total
 		}))));
 	});
 	xhr.addEventListener('progress', function(event) {
 		if (xhr.c) { return; }
 		_Scheduler_rawSpawn(A2($elm$core$Platform$sendToSelf, router, _Utils_Tuple2(tracker, $elm$http$Http$Receiving({
-			bl: event.loaded,
-			aE: event.lengthComputable ? $elm$core$Maybe$Just(event.total) : $elm$core$Maybe$Nothing
+			bq: event.loaded,
+			aH: event.lengthComputable ? $elm$core$Maybe$Just(event.total) : $elm$core$Maybe$Nothing
 		}))));
 	});
 }
@@ -4675,10 +4675,31 @@ var _Parser_findSubString = F5(function(smallString, offset, row, col, bigString
 
 	return _Utils_Tuple3(newOffset, row, col);
 });
-var $elm$core$Basics$EQ = 1;
-var $elm$core$Basics$GT = 2;
-var $elm$core$Basics$LT = 0;
 var $elm$core$List$cons = _List_cons;
+var $elm$core$Elm$JsArray$foldr = _JsArray_foldr;
+var $elm$core$Array$foldr = F3(
+	function (func, baseCase, _v0) {
+		var tree = _v0.c;
+		var tail = _v0.d;
+		var helper = F2(
+			function (node, acc) {
+				if (!node.$) {
+					var subTree = node.a;
+					return A3($elm$core$Elm$JsArray$foldr, helper, acc, subTree);
+				} else {
+					var values = node.a;
+					return A3($elm$core$Elm$JsArray$foldr, func, acc, values);
+				}
+			});
+		return A3(
+			$elm$core$Elm$JsArray$foldr,
+			helper,
+			A3($elm$core$Elm$JsArray$foldr, func, baseCase, tail),
+			tree);
+	});
+var $elm$core$Array$toList = function (array) {
+	return A3($elm$core$Array$foldr, $elm$core$List$cons, _List_Nil, array);
+};
 var $elm$core$Dict$foldr = F3(
 	function (func, acc, t) {
 		foldr:
@@ -4731,30 +4752,23 @@ var $elm$core$Set$toList = function (_v0) {
 	var dict = _v0;
 	return $elm$core$Dict$keys(dict);
 };
-var $elm$core$Elm$JsArray$foldr = _JsArray_foldr;
-var $elm$core$Array$foldr = F3(
-	function (func, baseCase, _v0) {
-		var tree = _v0.c;
-		var tail = _v0.d;
-		var helper = F2(
-			function (node, acc) {
-				if (!node.$) {
-					var subTree = node.a;
-					return A3($elm$core$Elm$JsArray$foldr, helper, acc, subTree);
-				} else {
-					var values = node.a;
-					return A3($elm$core$Elm$JsArray$foldr, func, acc, values);
-				}
-			});
-		return A3(
-			$elm$core$Elm$JsArray$foldr,
-			helper,
-			A3($elm$core$Elm$JsArray$foldr, func, baseCase, tail),
-			tree);
-	});
-var $elm$core$Array$toList = function (array) {
-	return A3($elm$core$Array$foldr, $elm$core$List$cons, _List_Nil, array);
+var $elm$core$Basics$EQ = 1;
+var $elm$core$Basics$GT = 2;
+var $elm$core$Basics$LT = 0;
+var $elm$core$Basics$False = 1;
+var $elm$core$Basics$True = 0;
+var $elm$core$Basics$append = _Utils_append;
+var $elm$core$Basics$eq = _Utils_equal;
+var $elm$core$Maybe$Just = function (a) {
+	return {$: 0, a: a};
 };
+var $elm$core$Maybe$Nothing = {$: 1};
+var $elm$core$String$fromInt = _String_fromNumber;
+var $elm$core$Basics$le = _Utils_le;
+var $author$project$Ui$ageLabel = function (days) {
+	return (days <= 0) ? 'Today' : ((days === 1) ? '1 day old' : ($elm$core$String$fromInt(days) + ' days old'));
+};
+var $author$project$Someday$emptyMessage = 'Nothing is parked in someday/maybe.';
 var $elm$core$Result$Err = function (a) {
 	return {$: 1, a: a};
 };
@@ -4776,17 +4790,10 @@ var $elm$core$Result$Ok = function (a) {
 var $elm$json$Json$Decode$OneOf = function (a) {
 	return {$: 2, a: a};
 };
-var $elm$core$Basics$False = 1;
 var $elm$core$Basics$add = _Basics_add;
-var $elm$core$Maybe$Just = function (a) {
-	return {$: 0, a: a};
-};
-var $elm$core$Maybe$Nothing = {$: 1};
 var $elm$core$String$all = _String_all;
 var $elm$core$Basics$and = _Basics_and;
-var $elm$core$Basics$append = _Utils_append;
 var $elm$json$Json$Encode$encode = _Json_encode;
-var $elm$core$String$fromInt = _String_fromNumber;
 var $elm$core$String$join = F2(
 	function (sep, chunks) {
 		return A2(
@@ -4835,7 +4842,6 @@ var $elm$core$List$length = function (xs) {
 		xs);
 };
 var $elm$core$List$map2 = _List_map2;
-var $elm$core$Basics$le = _Utils_le;
 var $elm$core$Basics$sub = _Basics_sub;
 var $elm$core$List$rangeHelp = F3(
 	function (lo, hi, list) {
@@ -5024,7 +5030,6 @@ var $elm$core$Basics$apR = F2(
 	function (x, f) {
 		return f(x);
 	});
-var $elm$core$Basics$eq = _Utils_equal;
 var $elm$core$Basics$floor = _Basics_floor;
 var $elm$core$Elm$JsArray$length = _JsArray_length;
 var $elm$core$Basics$gt = _Utils_gt;
@@ -5142,7 +5147,6 @@ var $elm$core$Array$initialize = F2(
 			return A5($elm$core$Array$initializeHelp, fn, initialFromIndex, len, _List_Nil, tail);
 		}
 	});
-var $elm$core$Basics$True = 0;
 var $elm$core$Result$isOk = function (result) {
 	if (!result.$) {
 		return true;
@@ -5165,21 +5169,200 @@ var $elm$virtual_dom$VirtualDom$toHandlerInt = function (handler) {
 			return 3;
 	}
 };
+var $elm$json$Json$Encode$string = _Json_wrap;
+var $elm$html$Html$Attributes$stringProperty = F2(
+	function (key, string) {
+		return A2(
+			_VirtualDom_property,
+			key,
+			$elm$json$Json$Encode$string(string));
+	});
+var $elm$html$Html$Attributes$class = $elm$html$Html$Attributes$stringProperty('className');
+var $elm$html$Html$div = _VirtualDom_node('div');
+var $elm$json$Json$Encode$bool = _Json_wrap;
+var $elm$html$Html$Attributes$boolProperty = F2(
+	function (key, bool) {
+		return A2(
+			_VirtualDom_property,
+			key,
+			$elm$json$Json$Encode$bool(bool));
+	});
+var $elm$html$Html$Attributes$hidden = $elm$html$Html$Attributes$boolProperty('hidden');
+var $elm$core$Basics$not = _Basics_not;
+var $elm$virtual_dom$VirtualDom$text = _VirtualDom_text;
+var $elm$html$Html$text = $elm$virtual_dom$VirtualDom$text;
+var $author$project$Ui$emptyState = F2(
+	function (show, message) {
+		return A2(
+			$elm$html$Html$div,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('p-6 border border-dashed border-rule rounded-2 text-fg-2 bg-bg-soft'),
+					$elm$html$Html$Attributes$hidden(!show)
+				]),
+			_List_fromArray(
+				[
+					$elm$html$Html$text(message)
+				]));
+	});
+var $author$project$TaskList$CompleteAction = function (a) {
+	return {$: 2, a: a};
+};
+var $author$project$TaskList$DropAction = function (a) {
+	return {$: 3, a: a};
+};
+var $author$project$TaskList$MoveAction = function (a) {
+	return {$: 0, a: a};
+};
+var $author$project$TaskList$ToggleWaitingRow = function (a) {
+	return {$: 1, a: a};
+};
+var $elm$core$List$foldrHelper = F4(
+	function (fn, acc, ctr, ls) {
+		if (!ls.b) {
+			return acc;
+		} else {
+			var a = ls.a;
+			var r1 = ls.b;
+			if (!r1.b) {
+				return A2(fn, a, acc);
+			} else {
+				var b = r1.a;
+				var r2 = r1.b;
+				if (!r2.b) {
+					return A2(
+						fn,
+						a,
+						A2(fn, b, acc));
+				} else {
+					var c = r2.a;
+					var r3 = r2.b;
+					if (!r3.b) {
+						return A2(
+							fn,
+							a,
+							A2(
+								fn,
+								b,
+								A2(fn, c, acc)));
+					} else {
+						var d = r3.a;
+						var r4 = r3.b;
+						var res = (ctr > 500) ? A3(
+							$elm$core$List$foldl,
+							fn,
+							acc,
+							$elm$core$List$reverse(r4)) : A4($elm$core$List$foldrHelper, fn, acc, ctr + 1, r4);
+						return A2(
+							fn,
+							a,
+							A2(
+								fn,
+								b,
+								A2(
+									fn,
+									c,
+									A2(fn, d, res))));
+					}
+				}
+			}
+		}
+	});
+var $elm$core$List$foldr = F3(
+	function (fn, acc, ls) {
+		return A4($elm$core$List$foldrHelper, fn, acc, 0, ls);
+	});
+var $elm$core$List$maybeCons = F3(
+	function (f, mx, xs) {
+		var _v0 = f(mx);
+		if (!_v0.$) {
+			var x = _v0.a;
+			return A2($elm$core$List$cons, x, xs);
+		} else {
+			return xs;
+		}
+	});
+var $elm$core$List$filterMap = F2(
+	function (f, xs) {
+		return A3(
+			$elm$core$List$foldr,
+			$elm$core$List$maybeCons(f),
+			_List_Nil,
+			xs);
+	});
+var $elm$core$Basics$identity = function (x) {
+	return x;
+};
+var $elm$core$Basics$neq = _Utils_notEqual;
+var $author$project$Someday$statusNext = 'next';
+var $author$project$Someday$statusSomeday = 'someday';
+var $author$project$Someday$statusWaiting = 'waiting';
+var $author$project$Someday$moveActions = function (task) {
+	return A2(
+		$elm$core$List$filterMap,
+		$elm$core$Basics$identity,
+		_List_fromArray(
+			[
+				(!_Utils_eq(task.bu, $author$project$Someday$statusNext)) ? $elm$core$Maybe$Just(
+				$author$project$TaskList$MoveAction(
+					{M: false, E: '→ Next', bu: $author$project$Someday$statusNext})) : $elm$core$Maybe$Nothing,
+				(!_Utils_eq(task.bu, $author$project$Someday$statusWaiting)) ? $elm$core$Maybe$Just(
+				$author$project$TaskList$ToggleWaitingRow(
+					{E: '→ Waiting'})) : $elm$core$Maybe$Nothing,
+				(!_Utils_eq(task.bu, $author$project$Someday$statusSomeday)) ? $elm$core$Maybe$Just(
+				$author$project$TaskList$MoveAction(
+					{M: false, E: '→ Someday', bu: $author$project$Someday$statusSomeday})) : $elm$core$Maybe$Nothing,
+				$elm$core$Maybe$Just(
+				$author$project$TaskList$CompleteAction(
+					{M: false, E: 'Done'})),
+				$elm$core$Maybe$Just(
+				$author$project$TaskList$DropAction(
+					{E: 'Drop'}))
+			]));
+};
+var $elm$core$Maybe$withDefault = F2(
+	function (_default, maybe) {
+		if (!maybe.$) {
+			var value = maybe.a;
+			return value;
+		} else {
+			return _default;
+		}
+	});
+var $author$project$Someday$config = {
+	aV: false,
+	a2: $author$project$Someday$emptyMessage,
+	a6: function (_v0) {
+		return _List_Nil;
+	},
+	bd: A2($author$project$Ui$emptyState, true, $author$project$Someday$emptyMessage),
+	bf: $author$project$Someday$moveActions,
+	bi: function (task) {
+		return task.bh;
+	},
+	bn: function (_v1) {
+		return _List_Nil;
+	},
+	bs: function (task) {
+		return $author$project$Ui$ageLabel(
+			A2($elm$core$Maybe$withDefault, 0, task.aR));
+	},
+	bG: function (_v2) {
+		return '';
+	}
+};
 var $elm$browser$Browser$External = function (a) {
 	return {$: 1, a: a};
 };
 var $elm$browser$Browser$Internal = function (a) {
 	return {$: 0, a: a};
 };
-var $elm$core$Basics$identity = function (x) {
-	return x;
-};
 var $elm$browser$Browser$Dom$NotFound = $elm$core$Basics$identity;
 var $elm$url$Url$Http = 0;
 var $elm$url$Url$Https = 1;
 var $elm$url$Url$Url = F6(
 	function (protocol, host, port_, path, query, fragment) {
-		return {ae: fragment, ah: host, ao: path, aq: port_, au: protocol, av: query};
+		return {af: fragment, ai: host, ar: path, at: port_, ax: protocol, ay: query};
 	});
 var $elm$core$String$contains = _String_contains;
 var $elm$core$String$length = _String_length;
@@ -5316,61 +5499,6 @@ var $elm$core$Basics$never = function (_v0) {
 var $elm$core$Task$Perform = $elm$core$Basics$identity;
 var $elm$core$Task$succeed = _Scheduler_succeed;
 var $elm$core$Task$init = $elm$core$Task$succeed(0);
-var $elm$core$List$foldrHelper = F4(
-	function (fn, acc, ctr, ls) {
-		if (!ls.b) {
-			return acc;
-		} else {
-			var a = ls.a;
-			var r1 = ls.b;
-			if (!r1.b) {
-				return A2(fn, a, acc);
-			} else {
-				var b = r1.a;
-				var r2 = r1.b;
-				if (!r2.b) {
-					return A2(
-						fn,
-						a,
-						A2(fn, b, acc));
-				} else {
-					var c = r2.a;
-					var r3 = r2.b;
-					if (!r3.b) {
-						return A2(
-							fn,
-							a,
-							A2(
-								fn,
-								b,
-								A2(fn, c, acc)));
-					} else {
-						var d = r3.a;
-						var r4 = r3.b;
-						var res = (ctr > 500) ? A3(
-							$elm$core$List$foldl,
-							fn,
-							acc,
-							$elm$core$List$reverse(r4)) : A4($elm$core$List$foldrHelper, fn, acc, ctr + 1, r4);
-						return A2(
-							fn,
-							a,
-							A2(
-								fn,
-								b,
-								A2(
-									fn,
-									c,
-									A2(fn, d, res))));
-					}
-				}
-			}
-		}
-	});
-var $elm$core$List$foldr = F3(
-	function (fn, acc, ls) {
-		return A4($elm$core$List$foldrHelper, fn, acc, 0, ls);
-	});
 var $elm$core$List$map = F2(
 	function (f, xs) {
 		return A3(
@@ -6050,7 +6178,7 @@ var $elm$http$Http$resolve = F2(
 			case 3:
 				var metadata = response.a;
 				return $elm$core$Result$Err(
-					$elm$http$Http$BadStatus(metadata.bq));
+					$elm$http$Http$BadStatus(metadata.bv));
 			default:
 				var body = response.b;
 				return A2(
@@ -6078,7 +6206,7 @@ var $elm$http$Http$Request = function (a) {
 };
 var $elm$http$Http$State = F2(
 	function (reqs, subs) {
-		return {ax: reqs, aG: subs};
+		return {aA: reqs, aJ: subs};
 	});
 var $elm$http$Http$init = $elm$core$Task$succeed(
 	A2($elm$http$Http$State, $elm$core$Dict$empty, _List_Nil));
@@ -6122,7 +6250,7 @@ var $elm$http$Http$updateReqs = F3(
 					return A2(
 						$elm$core$Task$andThen,
 						function (pid) {
-							var _v4 = req.bx;
+							var _v4 = req.bC;
 							if (_v4.$ === 1) {
 								return A3($elm$http$Http$updateReqs, router, otherCmds, reqs);
 							} else {
@@ -6152,25 +6280,7 @@ var $elm$http$Http$onEffects = F4(
 				return $elm$core$Task$succeed(
 					A2($elm$http$Http$State, reqs, subs));
 			},
-			A3($elm$http$Http$updateReqs, router, cmds, state.ax));
-	});
-var $elm$core$List$maybeCons = F3(
-	function (f, mx, xs) {
-		var _v0 = f(mx);
-		if (!_v0.$) {
-			var x = _v0.a;
-			return A2($elm$core$List$cons, x, xs);
-		} else {
-			return xs;
-		}
-	});
-var $elm$core$List$filterMap = F2(
-	function (f, xs) {
-		return A3(
-			$elm$core$List$foldr,
-			$elm$core$List$maybeCons(f),
-			_List_Nil,
-			xs);
+			A3($elm$http$Http$updateReqs, router, cmds, state.aA));
 	});
 var $elm$http$Http$maybeSend = F4(
 	function (router, desiredTracker, progress, _v0) {
@@ -6195,7 +6305,7 @@ var $elm$http$Http$onSelfMsg = F3(
 				A2(
 					$elm$core$List$filterMap,
 					A3($elm$http$Http$maybeSend, router, tracker, progress),
-					state.aG)));
+					state.aJ)));
 	});
 var $elm$http$Http$Cancel = function (a) {
 	return {$: 0, a: a};
@@ -6209,14 +6319,14 @@ var $elm$http$Http$cmdMap = F2(
 			var r = cmd.a;
 			return $elm$http$Http$Request(
 				{
-					aP: r.aP,
-					X: r.X,
+					aS: r.aS,
+					Y: r.Y,
 					N: A2(_Http_mapExpect, func, r.N),
-					a2: r.a2,
-					a9: r.a9,
-					bv: r.bv,
-					bx: r.bx,
-					U: r.U
+					a7: r.a7,
+					be: r.be,
+					bA: r.bA,
+					bC: r.bC,
+					V: r.V
 				});
 		}
 	});
@@ -6239,18 +6349,18 @@ var $elm$http$Http$subscription = _Platform_leaf('Http');
 var $elm$http$Http$request = function (r) {
 	return $elm$http$Http$command(
 		$elm$http$Http$Request(
-			{aP: false, X: r.X, N: r.N, a2: r.a2, a9: r.a9, bv: r.bv, bx: r.bx, U: r.U}));
+			{aS: false, Y: r.Y, N: r.N, a7: r.a7, be: r.be, bA: r.bA, bC: r.bC, V: r.V}));
 };
 var $elm$http$Http$get = function (r) {
 	return $elm$http$Http$request(
-		{X: $elm$http$Http$emptyBody, N: r.N, a2: _List_Nil, a9: 'GET', bv: $elm$core$Maybe$Nothing, bx: $elm$core$Maybe$Nothing, U: r.U});
+		{Y: $elm$http$Http$emptyBody, N: r.N, a7: _List_Nil, be: 'GET', bA: $elm$core$Maybe$Nothing, bC: $elm$core$Maybe$Nothing, V: r.V});
 };
 var $author$project$Api$getTasks = F3(
 	function (toMsg, decoder, url) {
 		return $elm$http$Http$get(
 			{
 				N: A2($elm$http$Http$expectJson, toMsg, decoder),
-				U: url
+				V: url
 			});
 	});
 var $elm$json$Json$Decode$list = _Json_decodeList;
@@ -6270,7 +6380,7 @@ var $author$project$Api$Task = function (id) {
 													return function (priority) {
 														return function (tags) {
 															return function (parentTaskId) {
-																return {aO: ageDays, aT: context, aV: createdAt, aW: deferUntil, aY: dueAt, a$: energy, a4: id, bc: notes, bh: parentTaskId, bj: priority, bk: projectId, bp: status, bt: tags, bu: timeEstimateMinutes, bw: title, bA: waitingOn};
+																return {aR: ageDays, aX: context, aZ: createdAt, a_: deferUntil, a0: dueAt, a4: energy, a9: id, bh: notes, bm: parentTaskId, bo: priority, bp: projectId, bu: status, by: tags, bz: timeEstimateMinutes, bB: title, bF: waitingOn};
 															};
 														};
 													};
@@ -6419,7 +6529,7 @@ var $author$project$Api$httpErrorLabel = function (err) {
 			return 'Bad URL: ' + url;
 	}
 };
-var $author$project$Someday$toListMsg = function (result) {
+var $author$project$TaskList$toListMsg = function (result) {
 	if (!result.$) {
 		var tasks = result.a;
 		return $author$project$TaskList$SetTasks(tasks);
@@ -6429,129 +6539,18 @@ var $author$project$Someday$toListMsg = function (result) {
 			$author$project$Api$httpErrorLabel(err));
 	}
 };
-var $author$project$Someday$fetchSomeday = A3(
-	$author$project$Api$getTasks,
-	$author$project$Someday$toListMsg,
-	$elm$json$Json$Decode$list($author$project$Api$taskDecoder),
-	'/api/v1/tasks/someday');
+var $author$project$TaskList$fetchTasks = function (endpoint) {
+	return A3(
+		$author$project$Api$getTasks,
+		$author$project$TaskList$toListMsg,
+		$elm$json$Json$Decode$list($author$project$Api$taskDecoder),
+		endpoint);
+};
 var $author$project$TaskList$Loading = {$: 0};
 var $author$project$TaskList$init = $author$project$TaskList$Loading;
-var $author$project$Someday$init = function (_v0) {
-	return _Utils_Tuple2($author$project$TaskList$init, $author$project$Someday$fetchSomeday);
-};
 var $elm$core$Platform$Sub$batch = _Platform_batch;
 var $elm$core$Platform$Sub$none = $elm$core$Platform$Sub$batch(_List_Nil);
 var $elm$core$Platform$Cmd$batch = _Platform_batch;
-var $author$project$Ui$ageLabel = function (days) {
-	return (days <= 0) ? 'Today' : ((days === 1) ? '1 day old' : ($elm$core$String$fromInt(days) + ' days old'));
-};
-var $author$project$Someday$emptyMessage = 'Nothing is parked in someday/maybe.';
-var $elm$json$Json$Encode$string = _Json_wrap;
-var $elm$html$Html$Attributes$stringProperty = F2(
-	function (key, string) {
-		return A2(
-			_VirtualDom_property,
-			key,
-			$elm$json$Json$Encode$string(string));
-	});
-var $elm$html$Html$Attributes$class = $elm$html$Html$Attributes$stringProperty('className');
-var $elm$html$Html$div = _VirtualDom_node('div');
-var $elm$json$Json$Encode$bool = _Json_wrap;
-var $elm$html$Html$Attributes$boolProperty = F2(
-	function (key, bool) {
-		return A2(
-			_VirtualDom_property,
-			key,
-			$elm$json$Json$Encode$bool(bool));
-	});
-var $elm$html$Html$Attributes$hidden = $elm$html$Html$Attributes$boolProperty('hidden');
-var $elm$core$Basics$not = _Basics_not;
-var $elm$virtual_dom$VirtualDom$text = _VirtualDom_text;
-var $elm$html$Html$text = $elm$virtual_dom$VirtualDom$text;
-var $author$project$Ui$emptyState = F2(
-	function (show, message) {
-		return A2(
-			$elm$html$Html$div,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('p-6 border border-dashed border-rule rounded-2 text-fg-2 bg-bg-soft'),
-					$elm$html$Html$Attributes$hidden(!show)
-				]),
-			_List_fromArray(
-				[
-					$elm$html$Html$text(message)
-				]));
-	});
-var $author$project$TaskList$CompleteAction = function (a) {
-	return {$: 2, a: a};
-};
-var $author$project$TaskList$DropAction = function (a) {
-	return {$: 3, a: a};
-};
-var $author$project$TaskList$MoveAction = function (a) {
-	return {$: 0, a: a};
-};
-var $author$project$TaskList$ToggleWaitingRow = function (a) {
-	return {$: 1, a: a};
-};
-var $elm$core$Basics$neq = _Utils_notEqual;
-var $author$project$Someday$statusNext = 'next';
-var $author$project$Someday$statusSomeday = 'someday';
-var $author$project$Someday$statusWaiting = 'waiting';
-var $author$project$Someday$moveActions = function (task) {
-	return A2(
-		$elm$core$List$filterMap,
-		$elm$core$Basics$identity,
-		_List_fromArray(
-			[
-				(!_Utils_eq(task.bp, $author$project$Someday$statusNext)) ? $elm$core$Maybe$Just(
-				$author$project$TaskList$MoveAction(
-					{M: false, E: '→ Next', bp: $author$project$Someday$statusNext})) : $elm$core$Maybe$Nothing,
-				(!_Utils_eq(task.bp, $author$project$Someday$statusWaiting)) ? $elm$core$Maybe$Just(
-				$author$project$TaskList$ToggleWaitingRow(
-					{E: '→ Waiting'})) : $elm$core$Maybe$Nothing,
-				(!_Utils_eq(task.bp, $author$project$Someday$statusSomeday)) ? $elm$core$Maybe$Just(
-				$author$project$TaskList$MoveAction(
-					{M: false, E: '→ Someday', bp: $author$project$Someday$statusSomeday})) : $elm$core$Maybe$Nothing,
-				$elm$core$Maybe$Just(
-				$author$project$TaskList$CompleteAction(
-					{M: false, E: 'Done'})),
-				$elm$core$Maybe$Just(
-				$author$project$TaskList$DropAction(
-					{E: 'Drop'}))
-			]));
-};
-var $elm$core$Maybe$withDefault = F2(
-	function (_default, maybe) {
-		if (!maybe.$) {
-			var value = maybe.a;
-			return value;
-		} else {
-			return _default;
-		}
-	});
-var $author$project$Someday$config = {
-	aS: false,
-	a_: $author$project$Someday$emptyMessage,
-	a1: function (_v0) {
-		return _List_Nil;
-	},
-	a8: A2($author$project$Ui$emptyState, true, $author$project$Someday$emptyMessage),
-	ba: $author$project$Someday$moveActions,
-	bd: function (task) {
-		return task.bc;
-	},
-	bi: function (_v1) {
-		return _List_Nil;
-	},
-	bn: function (task) {
-		return $author$project$Ui$ageLabel(
-			A2($elm$core$Maybe$withDefault, 0, task.aO));
-	},
-	bB: function (_v2) {
-		return '';
-	}
-};
 var $elm$core$Platform$Cmd$none = $elm$core$Platform$Cmd$batch(_List_Nil);
 var $author$project$TaskList$Failed = function (a) {
 	return {$: 1, a: a};
@@ -6616,26 +6615,26 @@ var $author$project$Api$patchTask = F3(
 	function (toMsg, id, body) {
 		return $elm$http$Http$request(
 			{
-				X: $elm$http$Http$jsonBody(body),
+				Y: $elm$http$Http$jsonBody(body),
 				N: $elm$http$Http$expectWhatever(toMsg),
-				a2: _List_Nil,
-				a9: 'PATCH',
-				bv: $elm$core$Maybe$Nothing,
-				bx: $elm$core$Maybe$Nothing,
-				U: $author$project$Api$taskUrl(id)
+				a7: _List_Nil,
+				be: 'PATCH',
+				bA: $elm$core$Maybe$Nothing,
+				bC: $elm$core$Maybe$Nothing,
+				V: $author$project$Api$taskUrl(id)
 			});
 	});
 var $elm$http$Http$post = function (r) {
 	return $elm$http$Http$request(
-		{X: r.X, N: r.N, a2: _List_Nil, a9: 'POST', bv: $elm$core$Maybe$Nothing, bx: $elm$core$Maybe$Nothing, U: r.U});
+		{Y: r.Y, N: r.N, a7: _List_Nil, be: 'POST', bA: $elm$core$Maybe$Nothing, bC: $elm$core$Maybe$Nothing, V: r.V});
 };
 var $author$project$Api$postAction = F3(
 	function (toMsg, url, body) {
 		return $elm$http$Http$post(
 			{
-				X: $elm$http$Http$jsonBody(body),
+				Y: $elm$http$Http$jsonBody(body),
 				N: $elm$http$Http$expectWhatever(toMsg),
-				U: url
+				V: url
 			});
 	});
 var $author$project$Api$completeTask = F2(
@@ -6658,11 +6657,11 @@ var $author$project$TaskList$runAction = F2(
 	function (task, action) {
 		switch (action.$) {
 			case 0:
-				var status = action.a.bp;
+				var status = action.a.bu;
 				return A3(
 					$author$project$Api$patchTask,
 					$author$project$TaskList$Wrote,
-					task.a4,
+					task.a9,
 					$elm$json$Json$Encode$object(
 						_List_fromArray(
 							[
@@ -6671,12 +6670,12 @@ var $author$project$TaskList$runAction = F2(
 								$elm$json$Json$Encode$string(status))
 							])));
 			case 2:
-				return A2($author$project$Api$completeTask, $author$project$TaskList$Wrote, task.a4);
+				return A2($author$project$Api$completeTask, $author$project$TaskList$Wrote, task.a9);
 			case 3:
-				return A2($author$project$Api$dropTask, $author$project$TaskList$Wrote, task.a4);
+				return A2($author$project$Api$dropTask, $author$project$TaskList$Wrote, task.a9);
 			case 4:
-				var body = action.a.X;
-				return A3($author$project$Api$patchTask, $author$project$TaskList$Wrote, task.a4, body);
+				var body = action.a.Y;
+				return A3($author$project$Api$patchTask, $author$project$TaskList$Wrote, task.a9, body);
 			case 1:
 				return $elm$core$Platform$Cmd$none;
 			default:
@@ -6721,12 +6720,12 @@ var $author$project$TaskList$waitingPrefillFor = F3(
 			'',
 			A2(
 				$elm$core$Maybe$map,
-				config.bB,
+				config.bG,
 				$elm$core$List$head(
 					A2(
 						$elm$core$List$filter,
 						function (t) {
-							return _Utils_eq(t.a4, tid);
+							return _Utils_eq(t.a9, tid);
 						},
 						tasks))));
 	});
@@ -6744,7 +6743,7 @@ var $author$project$TaskList$updateLoaded = F3(
 						_Utils_update(
 							state,
 							{
-								y: $elm$core$Maybe$Just(task.a4)
+								y: $elm$core$Maybe$Just(task.a9)
 							})),
 					A2($author$project$TaskList$runAction, task, action),
 					0);
@@ -6914,15 +6913,15 @@ var $author$project$TaskList$update = F3(
 				}
 		}
 	});
-var $author$project$Someday$update = F2(
-	function (msg, model) {
-		var _v0 = A3($author$project$TaskList$update, $author$project$Someday$config, msg, model);
+var $author$project$TaskList$programUpdate = F3(
+	function (pageConfig, msg, model) {
+		var _v0 = A3($author$project$TaskList$update, pageConfig.aW, msg, model);
 		var newModel = _v0.a;
 		var cmd = _v0.b;
 		var out = _v0.c;
 		var reloadCmd = function () {
 			if (out === 1) {
-				return $author$project$Someday$fetchSomeday;
+				return $author$project$TaskList$fetchTasks(pageConfig.a3);
 			} else {
 				return $elm$core$Platform$Cmd$none;
 			}
@@ -7001,7 +7000,7 @@ var $elm$time$Time$toAdjustedMinutesHelp = F3(
 			} else {
 				var era = eras.a;
 				var olderEras = eras.b;
-				if (_Utils_cmp(era.S, posixMinutes) < 0) {
+				if (_Utils_cmp(era.T, posixMinutes) < 0) {
 					return posixMinutes + era.b;
 				} else {
 					var $temp$defaultOffset = defaultOffset,
@@ -7042,15 +7041,15 @@ var $elm$time$Time$toCivil = function (minutes) {
 	var month = mp + ((mp < 10) ? 3 : (-9));
 	var year = yearOfEra + (era * 400);
 	return {
-		_: (dayOfYear - ((((153 * mp) + 2) / 5) | 0)) + 1,
-		am: month,
-		aN: year + ((month <= 2) ? 1 : 0)
+		aa: (dayOfYear - ((((153 * mp) + 2) / 5) | 0)) + 1,
+		ao: month,
+		aQ: year + ((month <= 2) ? 1 : 0)
 	};
 };
 var $elm$time$Time$toDay = F2(
 	function (zone, time) {
 		return $elm$time$Time$toCivil(
-			A2($elm$time$Time$toAdjustedMinutes, zone, time))._;
+			A2($elm$time$Time$toAdjustedMinutes, zone, time)).aa;
 	});
 var $elm$time$Time$Apr = 3;
 var $elm$time$Time$Aug = 7;
@@ -7067,7 +7066,7 @@ var $elm$time$Time$Sep = 8;
 var $elm$time$Time$toMonth = F2(
 	function (zone, time) {
 		var _v0 = $elm$time$Time$toCivil(
-			A2($elm$time$Time$toAdjustedMinutes, zone, time)).am;
+			A2($elm$time$Time$toAdjustedMinutes, zone, time)).ao;
 		switch (_v0) {
 			case 1:
 				return 0;
@@ -7141,7 +7140,7 @@ var $elm$parser$Parser$Advanced$AddRight = F2(
 	});
 var $elm$parser$Parser$Advanced$DeadEnd = F4(
 	function (row, col, problem, contextStack) {
-		return {Z: col, aU: contextStack, ar: problem, aB: row};
+		return {_: col, aY: contextStack, au: problem, aE: row};
 	});
 var $elm$parser$Parser$Advanced$Empty = {$: 0};
 var $elm$parser$Parser$Advanced$fromState = F2(
@@ -7149,7 +7148,7 @@ var $elm$parser$Parser$Advanced$fromState = F2(
 		return A2(
 			$elm$parser$Parser$Advanced$AddRight,
 			$elm$parser$Parser$Advanced$Empty,
-			A4($elm$parser$Parser$Advanced$DeadEnd, s.aB, s.Z, x, s.aT));
+			A4($elm$parser$Parser$Advanced$DeadEnd, s.aE, s._, x, s.aX));
 	});
 var $elm$parser$Parser$Advanced$end = function (x) {
 	return function (s) {
@@ -7173,7 +7172,7 @@ var $elm$parser$Parser$Advanced$chompWhileHelp = F5(
 					$elm$parser$Parser$Advanced$Good,
 					_Utils_cmp(s0.b, offset) < 0,
 					0,
-					{Z: col, aT: s0.aT, c: s0.c, b: offset, aB: row, a: s0.a});
+					{_: col, aX: s0.aX, c: s0.c, b: offset, aE: row, a: s0.a});
 			} else {
 				if (_Utils_eq(newOffset, -2)) {
 					var $temp$isGood = isGood,
@@ -7205,7 +7204,7 @@ var $elm$parser$Parser$Advanced$chompWhileHelp = F5(
 	});
 var $elm$parser$Parser$Advanced$chompWhile = function (isGood) {
 	return function (s) {
-		return A5($elm$parser$Parser$Advanced$chompWhileHelp, isGood, s.b, s.aB, s.Z, s);
+		return A5($elm$parser$Parser$Advanced$chompWhileHelp, isGood, s.b, s.aE, s._, s);
 	};
 };
 var $elm$parser$Parser$chompWhile = $elm$parser$Parser$Advanced$chompWhile;
@@ -7393,11 +7392,11 @@ var $elm$parser$Parser$Advanced$chompIf = F2(
 				$elm$parser$Parser$Advanced$Good,
 				true,
 				0,
-				{Z: 1, aT: s.aT, c: s.c, b: s.b + 1, aB: s.aB + 1, a: s.a}) : A3(
+				{_: 1, aX: s.aX, c: s.c, b: s.b + 1, aE: s.aE + 1, a: s.a}) : A3(
 				$elm$parser$Parser$Advanced$Good,
 				true,
 				0,
-				{Z: s.Z + 1, aT: s.aT, c: s.c, b: newOffset, aB: s.aB, a: s.a}));
+				{_: s._ + 1, aX: s.aX, c: s.c, b: newOffset, aE: s.aE, a: s.a}));
 		};
 	});
 var $elm$parser$Parser$chompIf = function (isGood) {
@@ -7532,7 +7531,7 @@ var $elm$parser$Parser$Advanced$token = function (_v0) {
 	var expecting = _v0.b;
 	var progress = !$elm$core$String$isEmpty(str);
 	return function (s) {
-		var _v1 = A5($elm$parser$Parser$Advanced$isSubString, str, s.b, s.aB, s.Z, s.a);
+		var _v1 = A5($elm$parser$Parser$Advanced$isSubString, str, s.b, s.aE, s._, s.a);
 		var newOffset = _v1.a;
 		var newRow = _v1.b;
 		var newCol = _v1.c;
@@ -7543,7 +7542,7 @@ var $elm$parser$Parser$Advanced$token = function (_v0) {
 			$elm$parser$Parser$Advanced$Good,
 			progress,
 			0,
-			{Z: newCol, aT: s.aT, c: s.c, b: newOffset, aB: newRow, a: s.a});
+			{_: newCol, aX: s.aX, c: s.c, b: newOffset, aE: newRow, a: s.a});
 	};
 };
 var $elm$parser$Parser$Advanced$symbol = $elm$parser$Parser$Advanced$token;
@@ -7782,10 +7781,10 @@ var $rtfeldman$elm_iso8601_date_strings$Iso8601$iso8601 = A2(
 	$rtfeldman$elm_iso8601_date_strings$Iso8601$monthYearDayInMs);
 var $elm$parser$Parser$DeadEnd = F3(
 	function (row, col, problem) {
-		return {Z: col, ar: problem, aB: row};
+		return {_: col, au: problem, aE: row};
 	});
 var $elm$parser$Parser$problemToDeadEnd = function (p) {
-	return A3($elm$parser$Parser$DeadEnd, p.aB, p.Z, p.ar);
+	return A3($elm$parser$Parser$DeadEnd, p.aE, p._, p.au);
 };
 var $elm$parser$Parser$Advanced$bagToList = F2(
 	function (bag, list) {
@@ -7817,7 +7816,7 @@ var $elm$parser$Parser$Advanced$run = F2(
 	function (_v0, src) {
 		var parse = _v0;
 		var _v1 = parse(
-			{Z: 1, aT: _List_Nil, c: 1, b: 0, aB: 1, a: src});
+			{_: 1, aX: _List_Nil, c: 1, b: 0, aE: 1, a: src});
 		if (!_v1.$) {
 			var value = _v1.b;
 			return $elm$core$Result$Ok(value);
@@ -7845,7 +7844,7 @@ var $rtfeldman$elm_iso8601_date_strings$Iso8601$toTime = function (str) {
 var $elm$time$Time$toYear = F2(
 	function (zone, time) {
 		return $elm$time$Time$toCivil(
-			A2($elm$time$Time$toAdjustedMinutes, zone, time)).aN;
+			A2($elm$time$Time$toAdjustedMinutes, zone, time)).aQ;
 	});
 var $elm$time$Time$Zone = F2(
 	function (a, b) {
@@ -7871,12 +7870,12 @@ var $author$project$Ui$metaFragments = function (task) {
 		_List_fromArray(
 			[
 				$elm$core$Maybe$Just(
-				A2($elm$core$Maybe$withDefault, '@anywhere', task.aT)),
+				A2($elm$core$Maybe$withDefault, '@anywhere', task.aX)),
 				$elm$core$Maybe$Just(
-				A2($elm$core$Maybe$withDefault, 'energy open', task.a$)),
+				A2($elm$core$Maybe$withDefault, 'energy open', task.a4)),
 				$elm$core$Maybe$Just(
 				function () {
-					var _v0 = task.bu;
+					var _v0 = task.bz;
 					if (!_v0.$) {
 						var minutes = _v0.a;
 						return $elm$core$String$fromInt(minutes) + ' min';
@@ -7889,13 +7888,13 @@ var $author$project$Ui$metaFragments = function (task) {
 				function (who) {
 					return 'waiting on ' + who;
 				},
-				task.bA),
+				task.bF),
 				A2(
 				$elm$core$Maybe$map,
 				function (date) {
 					return 'deferred until ' + $author$project$Dates$format(date);
 				},
-				task.aW)
+				task.a_)
 			]));
 };
 var $author$project$Ui$metaTag = function (fragment) {
@@ -7923,7 +7922,7 @@ var $author$project$TaskList$viewMeta = F2(
 					$elm$core$List$map,
 					$author$project$Ui$metaTag,
 					$author$project$Ui$metaFragments(task)),
-				config.a1(task)));
+				config.a6(task)));
 	});
 var $author$project$TaskList$Extra = function (a) {
 	return {$: 8, a: a};
@@ -7989,7 +7988,7 @@ var $author$project$TaskList$viewRowAction = F3(
 					busy,
 					label,
 					false,
-					$author$project$TaskList$ToggleWaiting(task.a4));
+					$author$project$TaskList$ToggleWaiting(task.a9));
 			case 2:
 				var danger = action.a.M;
 				var label = action.a.E;
@@ -8038,12 +8037,12 @@ var $author$project$TaskList$viewMoveActions = F3(
 			A2(
 				$elm$core$List$map,
 				A2($author$project$TaskList$viewRowAction, busy, task),
-				config.ba(task)));
+				config.bf(task)));
 	});
 var $elm$html$Html$p = _VirtualDom_node('p');
 var $author$project$TaskList$viewNotes = F2(
 	function (config, task) {
-		var _v0 = config.bd(task);
+		var _v0 = config.bi(task);
 		if (!_v0.$) {
 			var notes = _v0.a;
 			return _List_fromArray(
@@ -8065,7 +8064,7 @@ var $author$project$TaskList$viewNotes = F2(
 	});
 var $author$project$TaskList$viewPrimaryActions = F3(
 	function (config, busy, task) {
-		var _v0 = config.bi(task);
+		var _v0 = config.bn(task);
 		if (!_v0.b) {
 			return _List_Nil;
 		} else {
@@ -8155,13 +8154,13 @@ var $author$project$TaskList$viewWaitingUi = F2(
 		if (waitingUi.$ === 1) {
 			var tid = waitingUi.a;
 			var who = waitingUi.b;
-			return _Utils_eq(tid, task.a4) ? A2(
+			return _Utils_eq(tid, task.a9) ? A2(
 				$elm$html$Html$form,
 				_List_fromArray(
 					[
 						$elm$html$Html$Attributes$class('toolbar'),
 						$elm$html$Html$Events$onSubmit(
-						$author$project$TaskList$SubmitWaiting(task.a4))
+						$author$project$TaskList$SubmitWaiting(task.a9))
 					]),
 				_List_fromArray(
 					[
@@ -8208,8 +8207,8 @@ var $author$project$TaskList$viewTask = F4(
 	function (config, waitingUi, busyId, task) {
 		var busy = _Utils_eq(
 			busyId,
-			$elm$core$Maybe$Just(task.a4));
-		return config.aS ? A2(
+			$elm$core$Maybe$Just(task.a9));
+		return config.aV ? A2(
 			$elm$html$Html$article,
 			_List_fromArray(
 				[
@@ -8226,7 +8225,7 @@ var $author$project$TaskList$viewTask = F4(
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text(task.bw)
+								$elm$html$Html$text(task.bB)
 							])),
 						A2($author$project$TaskList$viewMeta, config, task)
 					]),
@@ -8259,7 +8258,7 @@ var $author$project$TaskList$viewTask = F4(
 								]),
 							_List_fromArray(
 								[
-									$elm$html$Html$text(task.bw)
+									$elm$html$Html$text(task.bB)
 								])),
 							A2(
 							$elm$html$Html$span,
@@ -8270,7 +8269,7 @@ var $author$project$TaskList$viewTask = F4(
 							_List_fromArray(
 								[
 									$elm$html$Html$text(
-									config.bn(task))
+									config.bs(task))
 								]))
 						])),
 					A2(
@@ -8299,7 +8298,7 @@ var $author$project$TaskList$view = F2(
 	function (config, model) {
 		switch (model.$) {
 			case 0:
-				return config.a8;
+				return config.bd;
 			case 1:
 				var message = model.a;
 				return $author$project$Ui$bannerView(
@@ -8336,21 +8335,26 @@ var $author$project$TaskList$view = F2(
 							A2(
 							$author$project$Ui$emptyState,
 							$elm$core$List$isEmpty(state.B),
-							config.a_)
+							config.a2)
 						]));
 		}
 	});
-var $author$project$Someday$view = function (model) {
-	return A2($author$project$TaskList$view, $author$project$Someday$config, model);
+var $author$project$TaskList$program = function (pageConfig) {
+	return $elm$browser$Browser$element(
+		{
+			bb: function (_v0) {
+				return _Utils_Tuple2(
+					$author$project$TaskList$init,
+					$author$project$TaskList$fetchTasks(pageConfig.a3));
+			},
+			bx: function (_v1) {
+				return $elm$core$Platform$Sub$none;
+			},
+			bD: $author$project$TaskList$programUpdate(pageConfig),
+			bE: $author$project$TaskList$view(pageConfig.aW)
+		});
 };
-var $author$project$Someday$main = $elm$browser$Browser$element(
-	{
-		a6: $author$project$Someday$init,
-		bs: function (_v0) {
-			return $elm$core$Platform$Sub$none;
-		},
-		by: $author$project$Someday$update,
-		bz: $author$project$Someday$view
-	});
+var $author$project$Someday$main = $author$project$TaskList$program(
+	{aW: $author$project$Someday$config, a3: '/api/v1/tasks/someday'});
 _Platform_export({'Someday':{'init':$author$project$Someday$main(
 	$elm$json$Json$Decode$succeed(0))(0)}});}(this));

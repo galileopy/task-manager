@@ -2,24 +2,21 @@ module Someday exposing (main)
 
 {-| Elm spike: port of app/views/someday.js.
 
-Embeds `TaskList` (extracted in E2.5): a flat list of tasks parked in
+Uses `TaskList.program` (extracted in G2): a flat list of tasks parked in
 someday/maybe, each row showing title, age (`Ui.ageLabel`), meta tags,
 optional notes, and the ROW_ACTIONS.full preset (→ Next / → Waiting /
 → Someday / Done / Drop, skipping whichever move matches the row's current
 status — always "someday" here, so only →Next/→Waiting/Done/Drop actually
-render). This page owns only the fetch and the age-label/notes
-customization; busy row-disable, the inline "waiting on whom?" widget,
-error banner, empty state, and reload-after-action all live in TaskList.
+render). This page owns only the endpoint and the age-label/notes
+customization; fetch/init/update/reload/Browser.element wiring all live in
+TaskList.program.
 
 Shared with the other list pages via Api.elm (Task/decoder/HTTP helpers),
-Ui.elm (meta tags, age label) and TaskList.elm (the list skeleton itself).
+Ui.elm (meta tags, age label) and TaskList.elm (the list skeleton + program
+factory).
 -}
 
 import Api exposing (Task)
-import Browser
-import Html exposing (Html)
-import Http
-import Json.Decode as D
 import TaskList
 import Ui
 
@@ -41,59 +38,6 @@ statusWaiting =
 statusSomeday : String
 statusSomeday =
     "someday"
-
-
-
--- MODEL
-
-
-type alias Model =
-    TaskList.Model
-
-
-init : () -> ( Model, Cmd TaskList.Msg )
-init _ =
-    ( TaskList.init, fetchSomeday )
-
-
-
--- UPDATE
-
-
-update : TaskList.Msg -> Model -> ( Model, Cmd TaskList.Msg )
-update msg model =
-    let
-        ( newModel, cmd, out ) =
-            TaskList.update config msg model
-
-        reloadCmd =
-            case out of
-                TaskList.Reload ->
-                    fetchSomeday
-
-                TaskList.None ->
-                    Cmd.none
-    in
-    ( newModel, Cmd.batch [ cmd, reloadCmd ] )
-
-
-
--- HTTP
-
-
-fetchSomeday : Cmd TaskList.Msg
-fetchSomeday =
-    Api.getTasks toListMsg (D.list Api.taskDecoder) "/api/v1/tasks/someday"
-
-
-toListMsg : Result Http.Error (List Task) -> TaskList.Msg
-toListMsg result =
-    case result of
-        Ok tasks ->
-            TaskList.SetTasks tasks
-
-        Err err ->
-            TaskList.SetFailed (Api.httpErrorLabel err)
 
 
 
@@ -143,19 +87,9 @@ moveActions task =
 
 
 
--- VIEW
+-- MAIN
 
 
-view : Model -> Html TaskList.Msg
-view model =
-    TaskList.view config model
-
-
-main : Program () Model TaskList.Msg
+main : Program () TaskList.Model TaskList.Msg
 main =
-    Browser.element
-        { init = init
-        , update = update
-        , view = view
-        , subscriptions = \_ -> Sub.none
-        }
+    TaskList.program { endpoint = "/api/v1/tasks/someday", config = config }
