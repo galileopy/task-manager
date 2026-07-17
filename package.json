@@ -11,7 +11,8 @@
     "start": "pnpm --filter @tasks/server start",
     "mcp": "pnpm --filter @tasks/mcp start",
     "setup": "pnpm --filter @tasks/mcp setup",
-    "test": "pnpm --filter @tasks/server test"
+    "test": "pnpm --filter @tasks/server test",
+    "test:e2e": "playwright test --config e2e/playwright.config.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.61.1",
