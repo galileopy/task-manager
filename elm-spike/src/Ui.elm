@@ -9,6 +9,8 @@ module Ui exposing
     , metaFragments
     , actionButton
     , ageLabel
+    , ModalConfig
+    , modal
     )
 
 {-| Shared view helpers duplicated across the elm-spike pages (Tickler,
@@ -18,9 +20,10 @@ the busy-disable action-button pattern.
 
 import Api exposing (Task)
 import Dates
-import Html exposing (Html, button, div, span, text)
-import Html.Attributes exposing (class, disabled, hidden)
-import Html.Events exposing (onClick)
+import Html exposing (Html, button, div, h2, header, span, text)
+import Html.Attributes exposing (class, disabled, hidden, type_)
+import Html.Events exposing (onClick, stopPropagationOn)
+import Json.Decode as D
 
 
 
@@ -129,3 +132,49 @@ actionButton busy label danger msg =
         , onClick msg
         ]
         [ text label ]
+
+
+
+-- MODAL SHELL
+
+
+{-| Config for the shared modal shell. `noOp` is a message that does nothing
+on `update` — it's what the content wrapper's `stopPropagationOn "click"`
+decodes to, which is the whole point: clicking anywhere inside the modal
+must not bubble to the backdrop and hit `onClose` (see commit 1f14c97,
+the backdrop-click bug this shell makes structurally impossible).
+-}
+type alias ModalConfig msg =
+    { onClose : msg
+    , noOp : msg
+    , kicker : String
+    , title : String
+    }
+
+
+{-| The shared modal shell: backdrop (click closes), content wrapper (click
+stays inside), sticky header with kicker/title and a Close button. `body` is
+the caller's form/content, rendered inside the content wrapper below the
+header.
+-}
+modal : ModalConfig msg -> List (Html msg) -> Html msg
+modal config body =
+    div
+        [ class "modal-backdrop", onClick config.onClose ]
+        [ div
+            [ class "w-[min(720px,100%)] max-h-[90vh] overflow-auto border border-solid border-rule rounded-3 bg-bg [box-shadow:var(--shadow-lg)]"
+            , stopPropagationOn "click" (D.succeed ( config.noOp, True ))
+            ]
+            (modalHeader config :: body)
+        ]
+
+
+modalHeader : ModalConfig msg -> Html msg
+modalHeader config =
+    header [ class "sticky top-0 bg-bg-2 py-4 px-5 flex justify-between items-center [border-bottom:1px_solid_var(--color-rule)]" ]
+        [ div [ class "stack-tight" ]
+            [ Html.p [ class "text-muted text-label font-semibold tracking-label leading-label mb-2 uppercase" ] [ text config.kicker ]
+            , h2 [] [ text config.title ]
+            ]
+        , button [ class "btn ghost", type_ "button", onClick config.onClose ] [ text "Close" ]
+        ]
