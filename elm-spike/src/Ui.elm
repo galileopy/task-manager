@@ -11,6 +11,12 @@ module Ui exposing
     , ageLabel
     , ModalConfig
     , modal
+    , TextFieldConfig
+    , textField
+    , NumberFieldConfig
+    , numberField
+    , SelectFieldConfig
+    , selectField
     )
 
 {-| Shared view helpers duplicated across the elm-spike pages (Tickler,
@@ -20,9 +26,9 @@ the busy-disable action-button pattern.
 
 import Api exposing (Task)
 import Dates
-import Html exposing (Html, button, div, h2, header, span, text)
-import Html.Attributes exposing (class, disabled, hidden, type_)
-import Html.Events exposing (onClick, stopPropagationOn)
+import Html exposing (Html, button, div, h2, header, input, label, option, select, span, text)
+import Html.Attributes exposing (class, disabled, for, hidden, id, selected, type_, value)
+import Html.Events exposing (onClick, onInput, stopPropagationOn)
 import Json.Decode as D
 
 
@@ -177,4 +183,87 @@ modalHeader config =
             , h2 [] [ text config.title ]
             ]
         , button [ class "btn ghost", type_ "button", onClick config.onClose ] [ text "Close" ]
+        ]
+
+
+
+-- FORM FIELDS
+
+
+{-| The `label` + wrapping `div.field` markup shared by every labeled form
+control across Settings, Ready's edit modal, and Inbox's clarify modal.
+-}
+labeledField : String -> String -> List (Html msg) -> Html msg
+labeledField fieldId labelText controls =
+    div [ class "field" ]
+        (label [ for fieldId ] [ text labelText ] :: controls)
+
+
+{-| A labeled single-line text input. `attrs` is an escape hatch for any
+extra attribute a call site needs (none currently do; kept for parity with
+`numberField`).
+-}
+type alias TextFieldConfig msg =
+    { id : String
+    , label : String
+    , value : String
+    , onInput : String -> msg
+    , attrs : List (Html.Attribute msg)
+    }
+
+
+textField : TextFieldConfig msg -> Html msg
+textField config =
+    labeledField config.id
+        config.label
+        [ input
+            ([ class "input", id config.id, type_ "text", value config.value, onInput config.onInput ] ++ config.attrs)
+            []
+        ]
+
+
+{-| A labeled numeric input. Bakes in `min="1"`, the value every current
+call site (Settings' thresholds, Ready/Inbox's time estimate) uses.
+-}
+type alias NumberFieldConfig msg =
+    { id : String
+    , label : String
+    , value : String
+    , onInput : String -> msg
+    , attrs : List (Html.Attribute msg)
+    }
+
+
+numberField : NumberFieldConfig msg -> Html msg
+numberField config =
+    labeledField config.id
+        config.label
+        [ input
+            ([ class "input", id config.id, type_ "number", Html.Attributes.min "1", value config.value, onInput config.onInput ] ++ config.attrs)
+            []
+        ]
+
+
+{-| A labeled `<select>` built from `(value, label)` option pairs. Matches
+Ready's and Inbox's `selectInput` exactly (no `id` on the `select` itself —
+that's the existing DOM, unchanged).
+-}
+type alias SelectFieldConfig msg =
+    { id : String
+    , label : String
+    , value : String
+    , onInput : String -> msg
+    , options : List ( String, String )
+    }
+
+
+selectField : SelectFieldConfig msg -> Html msg
+selectField config =
+    labeledField config.id
+        config.label
+        [ select [ class "input", onInput config.onInput ]
+            (List.map
+                (\( v, l ) -> option [ value v, selected (v == config.value) ] [ text l ])
+                config.options
+            )
         ]
