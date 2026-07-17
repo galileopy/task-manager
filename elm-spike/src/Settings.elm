@@ -18,6 +18,7 @@ import Html.Attributes exposing (class, disabled, for, hidden, id, placeholder, 
 import Html.Events exposing (onClick, onInput, onSubmit)
 import Http
 import Json.Decode as D
+import Json.Decode.Pipeline exposing (required)
 import Json.Encode as E
 import Task
 import Ui
@@ -263,20 +264,20 @@ jsonResolver decoder response =
 
 contextDecoder : D.Decoder Context
 contextDecoder =
-    D.map4 Context
-        (D.field "id" D.string)
-        (D.field "label" D.string)
-        (D.field "archivedAt" (D.nullable D.string))
-        (D.field "sortOrder" D.int)
+    D.succeed Context
+        |> required "id" D.string
+        |> required "label" D.string
+        |> required "archivedAt" (D.nullable D.string)
+        |> required "sortOrder" D.int
 
 
 thresholdsDecoder : D.Decoder Thresholds
 thresholdsDecoder =
-    D.map4 Thresholds
-        (D.field "defaultContext" (D.oneOf [ D.string, D.null "" ]))
-        (D.field "inboxAgeThresholdDays" (D.map String.fromInt D.int))
-        (D.field "waitingAgeThresholdDays" (D.map String.fromInt D.int))
-        (D.field "somedayAgeThresholdDays" (D.map String.fromInt D.int))
+    D.succeed Thresholds
+        |> required "defaultContext" (D.oneOf [ D.string, D.null "" ])
+        |> required "inboxAgeThresholdDays" (D.map String.fromInt D.int)
+        |> required "waitingAgeThresholdDays" (D.map String.fromInt D.int)
+        |> required "somedayAgeThresholdDays" (D.map String.fromInt D.int)
 
 
 saveThresholds : Thresholds -> Cmd Msg

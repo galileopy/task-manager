@@ -30,6 +30,7 @@ import Html.Attributes exposing (class, hidden)
 import Html.Events exposing (onClick)
 import Http
 import Json.Decode as D
+import Json.Decode.Pipeline exposing (required)
 import Json.Encode as E
 import Ui
 
@@ -171,13 +172,13 @@ reportEnvelopeDecoder =
 
 reportDecoder : D.Decoder Report
 reportDecoder =
-    D.map6 Report
-        (D.field "inboxCount" D.int)
-        (D.field "agingInbox" (D.list reviewTaskDecoder))
-        (D.field "agingWaiting" (D.list reviewTaskDecoder))
-        (D.field "agingSomeday" (D.list reviewTaskDecoder))
-        (D.field "stuckProjects" (D.list reviewProjectDecoder))
-        (D.field "overdueProjects" (D.list reviewProjectDecoder))
+    D.succeed Report
+        |> required "inboxCount" D.int
+        |> required "agingInbox" (D.list reviewTaskDecoder)
+        |> required "agingWaiting" (D.list reviewTaskDecoder)
+        |> required "agingSomeday" (D.list reviewTaskDecoder)
+        |> required "stuckProjects" (D.list reviewProjectDecoder)
+        |> required "overdueProjects" (D.list reviewProjectDecoder)
 
 
 reviewTaskDecoder : D.Decoder ReviewTask
@@ -189,11 +190,11 @@ reviewTaskDecoder =
 
 reviewProjectDecoder : D.Decoder ReviewProject
 reviewProjectDecoder =
-    D.map4 ReviewProject
-        (D.field "id" D.string)
-        (D.field "name" D.string)
-        (D.field "status" D.string)
-        (D.field "outcome" (D.nullable D.string))
+    D.succeed ReviewProject
+        |> required "id" D.string
+        |> required "name" D.string
+        |> required "status" D.string
+        |> required "outcome" (D.nullable D.string)
 
 
 
