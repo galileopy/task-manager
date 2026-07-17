@@ -21,28 +21,7 @@
           </div>
         </header>
 
-        <section class="panel capture-card">
-          <header>
-            <span class="who">Mind like water</span>
-            <span class="js-inbox-count inline-block bg-accent text-on-accent text-tiny font-bold py-[2px] px-3 rounded-4">0</span>
-          </header>
-          <div class="body stack">
-            <form class="stack-tight js-capture-form">
-              <input
-                class="input js-capture-input text-h2 p-5 rounded-2"
-                type="text"
-                name="title"
-                placeholder="What has your attention?"
-                autocomplete="off"
-              />
-              <div class="inline-actions">
-                <button class="btn" type="submit">Capture</button>
-                <span class="text-fg-2 ml-auto">Inbox waiting: <strong class="js-inbox-count">0</strong></span>
-              </div>
-            </form>
-            <div class="banner js-banner" hidden></div>
-          </div>
-        </section>
+        <div id="elm-capture"></div>
       </main>
 
       <aside class="aside-column stack">
@@ -50,6 +29,11 @@
       </aside>
     </div>
 
-    <script type="module" src="/views/capture.js"></script>
+    <script src="/capture-elm.js"></script>
+    <script type="module">
+      import { initPage } from '/base.js';
+      initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the form
+      Elm.Capture.init({ node: document.getElementById('elm-capture') });
+    </script>
   </body>
 </html>
