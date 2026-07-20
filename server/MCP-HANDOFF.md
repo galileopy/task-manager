@@ -11,6 +11,13 @@
 > "deleted"), both backed by existing `TaskService.modify`/`delete`. `tools/list`
 > now returns **9**. Verified create→modify→clear→delete on a throwaway task.
 >
+> **Update (2026-07-20):** added the GTD workflow verbs `gtd_capture` (inbox
+> drop, +in, no decisions), `gtd_clarify` (sort +in into next/waiting/someday +
+> project/waitingOn), and `gtd_tickle` (defer with +tick + wait/due). Logic in
+> `TaskService.capture/clarify/tickle`; exposed on both transports (the three
+> tools + `POST /api/v1/gtd/{capture,clarify,tickle}`). `tools/list` now returns
+> **12**. Also grew `list_tasks` with `search`/`fields`/`offset`.
+>
 > **Relocation (2026-06-19):** the MCP core moved out of this app into the sibling
 > `../tasks-mcp/` (`server.mjs` = `buildServer`/`registerMcp`, `bin.mjs` = stdio
 > entry, plus `services/`, `tools/`, `types/`). This dashboard now imports
