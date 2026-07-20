@@ -270,6 +270,50 @@
     font-size: var(--text-body);
   }
 
+  /* Annotations sit in a distinct, collapsible card with a raised (lighter)
+     background so they read as separate from the title/description. */
+  .annots-card {
+    @apply mt-2 rounded-3 border border-solid border-rule bg-bg-2 px-3 py-2;
+  }
+
+  .annots-summary {
+    @apply cursor-pointer select-none text-muted font-semibold tracking-label uppercase;
+    font-size: var(--text-label);
+  }
+
+  .annots-card[open] .annots-summary {
+    @apply mb-1;
+  }
+
+  /* Stacked annotation lines: each annotation is its own .body-note row. */
+  .annots {
+    @apply grid gap-1;
+  }
+
+  /* Paragraphs inside a note (mdBlock) — spaced, no stray leading/trailing gap. */
+  .body-note p {
+    @apply my-2;
+  }
+
+  .body-note p:first-child {
+    @apply mt-0;
+  }
+
+  .body-note p:last-child {
+    @apply mb-0;
+  }
+
+  /* Inline markdown rendered by the server (mdInline) inside notes/annotations. */
+  .body-note a {
+    @apply underline;
+  }
+
+  .body-note code {
+    @apply px-1 rounded-2 bg-bg-2 border border-solid border-rule;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 0.9em;
+  }
+
   .stack {
     @apply grid gap-6;
   }
