@@ -399,7 +399,20 @@
     @apply relative inline-block;
   }
 
-  /* Match the copy/done text buttons' box so ⋯ lines up in the row. */
+  /* Inline SVG icon (Ui.icon → <inner-html>). Sized to 1em and drawn with
+     currentColor, so it takes the text colour and size of the button it sits
+     in. shrink-0 keeps it from squashing next to a label. */
+  .icon {
+    @apply inline-flex items-center justify-center shrink-0;
+    width: 1em;
+    height: 1em;
+  }
+
+  .icon svg {
+    @apply block w-full h-full;
+  }
+
+  /* Match the copy/done buttons' box so the actions icon lines up in the row. */
   .menu-toggle {
     @apply inline-flex items-center justify-center min-w-[2.25rem];
   }
@@ -411,7 +424,7 @@
     /* Fixed min-width so the box holds its size across all three states
        (short uuid ~52px, spinner ~37px, "copied" ~67px) — the label swaps
        without the button growing or shifting the row. */
-    @apply inline-flex items-center justify-center whitespace-nowrap min-w-[72px];
+    @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap min-w-[72px];
   }
 
   /* Success feedback: the button turns green and reads "copied" only after the
@@ -433,7 +446,7 @@
   }
 
   .menu-item {
-    @apply w-full text-left bg-transparent py-2 px-4 text-fg text-ui cursor-pointer whitespace-nowrap;
+    @apply flex items-center gap-2 w-full text-left bg-transparent py-2 px-4 text-fg text-ui cursor-pointer whitespace-nowrap;
     border: none;
     border-bottom: 1px solid var(--color-rule);
   }

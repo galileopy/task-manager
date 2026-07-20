@@ -7194,6 +7194,46 @@ var $elm$html$Html$button = _VirtualDom_node('button');
 var $author$project$Dashboard$CopyUuid = function (a) {
 	return {$: 15, a: a};
 };
+var $author$project$Ui$iconBody = function (name) {
+	switch (name) {
+		case 'dots':
+			return '<circle cx=\u002212\u0022 cy=\u00225\u0022 r=\u00221.7\u0022 fill=\u0022currentColor\u0022 stroke=\u0022none\u0022/><circle cx=\u002212\u0022 cy=\u002212\u0022 r=\u00221.7\u0022 fill=\u0022currentColor\u0022 stroke=\u0022none\u0022/><circle cx=\u002212\u0022 cy=\u002219\u0022 r=\u00221.7\u0022 fill=\u0022currentColor\u0022 stroke=\u0022none\u0022/>';
+		case 'copy':
+			return '<rect x=\u00229\u0022 y=\u00229\u0022 width=\u002212\u0022 height=\u002212\u0022 rx=\u00222\u0022/><path d=\u0022M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1\u0022/>';
+		case 'check':
+			return '<path d=\u0022M20 6 9 17l-5-5\u0022/>';
+		case 'moon':
+			return '<path d=\u0022M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z\u0022/>';
+		case 'clock':
+			return '<circle cx=\u002212\u0022 cy=\u002212\u0022 r=\u00229\u0022/><path d=\u0022M12 7.5V12l3 1.8\u0022/>';
+		case 'edit':
+			return '<path d=\u0022M12 20h9\u0022/><path d=\u0022M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z\u0022/>';
+		case 'square':
+			return '<rect x=\u00226\u0022 y=\u00226\u0022 width=\u002212\u0022 height=\u002212\u0022 rx=\u00221.5\u0022/>';
+		case 'arrow-right':
+			return '<path d=\u0022M5 12h14\u0022/><path d=\u0022M13 6l6 6-6 6\u0022/>';
+		default:
+			return '';
+	}
+};
+var $author$project$Ui$iconSvg = function (name) {
+	return '<svg xmlns=\u0022http://www.w3.org/2000/svg\u0022 viewBox=\u00220 0 24 24\u0022 width=\u00221em\u0022 height=\u00221em\u0022 fill=\u0022none\u0022 stroke=\u0022currentColor\u0022 stroke-width=\u00222\u0022 stroke-linecap=\u0022round\u0022 stroke-linejoin=\u0022round\u0022 focusable=\u0022false\u0022>' + ($author$project$Ui$iconBody(name) + '</svg>');
+};
+var $author$project$Ui$icon = function (name) {
+	return A3(
+		$elm$html$Html$node,
+		'inner-html',
+		_List_fromArray(
+			[
+				$elm$html$Html$Attributes$class('icon'),
+				A2($elm$html$Html$Attributes$attribute, 'aria-hidden', 'true'),
+				A2(
+				$elm$html$Html$Attributes$attribute,
+				'content',
+				$author$project$Ui$iconSvg(name))
+			]),
+		_List_Nil);
+};
 var $elm$virtual_dom$VirtualDom$Normal = function (a) {
 	return {$: 0, a: a};
 };
@@ -7236,7 +7276,17 @@ var $author$project$Dashboard$copyIdButton = F2(
 						' is-copied',
 						_List_fromArray(
 							[
-								$elm$html$Html$text('copied')
+								$author$project$Ui$icon('check'),
+								A2(
+								$elm$html$Html$span,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('copy-id-label')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('copied')
+									]))
 							]));
 				}
 			} else {
@@ -7244,7 +7294,17 @@ var $author$project$Dashboard$copyIdButton = F2(
 					'',
 					_List_fromArray(
 						[
-							$elm$html$Html$text(t.a7)
+							$author$project$Ui$icon('copy'),
+							A2(
+							$elm$html$Html$span,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('copy-id-label')
+								]),
+							_List_fromArray(
+								[
+									$elm$html$Html$text(t.a7)
+								]))
 						]));
 			}
 		}();
@@ -7281,8 +7341,8 @@ var $elm$core$List$append = F2(
 var $elm$core$List$concat = function (lists) {
 	return A3($elm$core$List$foldr, $elm$core$List$append, _List_Nil, lists);
 };
-var $author$project$Dashboard$menuBtn = F4(
-	function (busy, extraClass, label, msg) {
+var $author$project$Dashboard$menuBtn = F5(
+	function (busy, iconName, extraClass, label, msg) {
 		return A2(
 			$elm$html$Html$button,
 			_List_fromArray(
@@ -7295,7 +7355,17 @@ var $author$project$Dashboard$menuBtn = F4(
 				]),
 			_List_fromArray(
 				[
-					$elm$html$Html$text(label)
+					$author$project$Ui$icon(iconName),
+					A2(
+					$elm$html$Html$span,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('menu-item-label')
+						]),
+					_List_fromArray(
+						[
+							$elm$html$Html$text(label)
+						]))
 				]));
 	});
 var $author$project$Dashboard$menuItems = F3(
@@ -7305,54 +7375,60 @@ var $author$project$Dashboard$menuItems = F3(
 				[
 					opts.ac ? _List_fromArray(
 					[
-						A4(
+						A5(
 						$author$project$Dashboard$menuBtn,
 						busy,
+						'arrow-right',
 						'',
 						'Next',
 						A2($author$project$Dashboard$RunAction, t.d, 'next'))
 					]) : _List_Nil,
 					t.L ? _List_fromArray(
 					[
-						A4(
+						A5(
 						$author$project$Dashboard$menuBtn,
 						busy,
+						'square',
 						'',
 						'Stop',
 						A2($author$project$Dashboard$RunAction, t.d, 'stop'))
 					]) : _List_Nil,
 					(t.L || opts._) ? _List_Nil : _List_fromArray(
 					[
-						A4(
+						A5(
 						$author$project$Dashboard$menuBtn,
 						busy,
+						'moon',
 						'',
 						'Someday',
 						A2($author$project$Dashboard$RunAction, t.d, 'someday'))
 					]),
 					t.L ? _List_Nil : _List_fromArray(
 					[
-						A4(
+						A5(
 						$author$project$Dashboard$menuBtn,
 						busy,
+						'clock',
 						'tick-toggle',
 						'Tickler…',
 						$author$project$Dashboard$ToggleTick(t.d))
 					]),
 					_List_fromArray(
 					[
-						A4(
+						A5(
 						$author$project$Dashboard$menuBtn,
 						busy,
+						'edit',
 						'annot-toggle',
 						'Note…',
 						$author$project$Dashboard$ToggleAnnot(t.d))
 					]),
 					t.L ? _List_Nil : _List_fromArray(
 					[
-						A4(
+						A5(
 						$author$project$Dashboard$menuBtn,
 						busy,
+						'check',
 						'',
 						'Done',
 						A2($author$project$Dashboard$RunAction, t.d, 'done'))
@@ -7609,7 +7685,7 @@ var $author$project$Dashboard$taskRow = F7(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text('⋯')
+											$author$project$Ui$icon('dots')
 										])),
 									_Utils_eq(
 									menuUi,
