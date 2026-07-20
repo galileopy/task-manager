@@ -54,6 +54,8 @@ import Http
 import Json.Decode as D
 import Json.Decode.Pipeline exposing (required)
 import Json.Encode as E
+import Process
+import Task
 import Ui
 import Url
 
@@ -109,6 +111,14 @@ type RowUi
     | RowOpen String String
 
 
+{-| The copy-id feedback stage for the single row whose button is active.
+`Copying` shows a spinner (fired on click); `Copied` shows the green "copied"
+label and is only reached when the clipboard write actually resolves. -}
+type CopyStage
+    = Copying
+    | Copied
+
+
 type alias State =
     { dateStr : String
     , inProgress : InProgress
@@ -119,6 +129,7 @@ type alias State =
     , tickUi : RowUi
     , menuUi : Maybe String
     , busyId : Maybe String
+    , copyUi : Maybe ( String, CopyStage )
     , banner : Maybe Ui.Banner
     }
 
@@ -222,6 +233,12 @@ port pushQuery : String -> Cmd msg
 port copyUuid : String -> Cmd msg
 
 
+{-| Inbound: the host page signals back the uuid that was **actually** written
+to the clipboard (the write promise resolved). This is the gate for showing
+the "copied" state — a failed write never fires this. -}
+port copyDone : (String -> msg) -> Sub msg
+
+
 
 -- UPDATE
 
@@ -243,6 +260,8 @@ type Msg
     | RunAction String String
     | Wrote (Result Http.Error ())
     | CopyUuid String
+    | CopyDone String
+    | CopyReset String
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
@@ -290,6 +309,7 @@ freshState search payload =
     , tickUi = NoRowUi
     , menuUi = Nothing
     , busyId = Nothing
+    , copyUi = Nothing
     , banner = Nothing
     }
 
@@ -374,7 +394,28 @@ updateLoaded msg state =
             ( Loaded { state | busyId = Nothing, banner = Just (Ui.warn (httpErrorLabel err)) }, Cmd.none )
 
         CopyUuid uuid ->
-            ( Loaded state, copyUuid uuid )
+            -- Enter the copying (spinner) stage for this row and fire the
+            -- outbound clipboard port. Only one row is ever active; a click
+            -- elsewhere supersedes the previous.
+            ( Loaded { state | copyUi = Just ( uuid, Copying ) }, copyUuid uuid )
+
+        CopyDone uuid ->
+            -- The clipboard write actually resolved: show "copied" and arm the
+            -- timed reset. Guard against a stale success from a superseded row.
+            if activeCopyUuid state.copyUi == Just uuid then
+                ( Loaded { state | copyUi = Just ( uuid, Copied ) }, resetCopyAfter uuid )
+
+            else
+                ( Loaded state, Cmd.none )
+
+        CopyReset uuid ->
+            -- Return to the resting short-uuid label, but only if this row is
+            -- still the active one (a newer copy must not be cancelled).
+            if activeCopyUuid state.copyUi == Just uuid then
+                ( Loaded { state | copyUi = Nothing }, Cmd.none )
+
+            else
+                ( Loaded state, Cmd.none )
 
         GotModel _ ->
             ( Loaded state, Cmd.none )
@@ -391,6 +432,19 @@ withCurrentView f state =
             f state.view
     in
     ( Loaded { state | view = newView }, pushQuery (buildQuery newView) )
+
+
+{-| The uuid of the row currently in a copy stage, if any. -}
+activeCopyUuid : Maybe ( String, CopyStage ) -> Maybe String
+activeCopyUuid copyUi =
+    Maybe.map Tuple.first copyUi
+
+
+{-| Arm the stage-3 reset: after a short delay fire `CopyReset` for this uuid.
+Uses `Process.sleep` + `Task.perform` (both elm/core — no new package). -}
+resetCopyAfter : String -> Cmd Msg
+resetCopyAfter uuid =
+    Process.sleep 1300 |> Task.perform (\_ -> CopyReset uuid)
 
 
 nonEmpty : String -> Maybe String
@@ -826,7 +880,7 @@ view model =
                     Nothing ->
                         Ui.hiddenBannerView
                 , if state.inProgress.count > 0 then
-                    inProgressSection state.busyId state.annotUi state.tickUi state.menuUi state.inProgress
+                    inProgressSection state.busyId state.copyUi state.annotUi state.tickUi state.menuUi state.inProgress
 
                   else
                     text ""
@@ -834,12 +888,12 @@ view model =
                 ]
 
 
-inProgressSection : Maybe String -> RowUi -> RowUi -> Maybe String -> InProgress -> Html Msg
-inProgressSection busyId annotUi tickUi menuUi inProgress =
+inProgressSection : Maybe String -> Maybe ( String, CopyStage ) -> RowUi -> RowUi -> Maybe String -> InProgress -> Html Msg
+inProgressSection busyId copyUi annotUi tickUi menuUi inProgress =
     section []
         [ h2 [] [ text "In progress ", span [ class "count" ] [ text (String.fromInt inProgress.count) ] ]
         , table [ class "task-table" ]
-            [ tbody [] (List.map (taskRow busyId annotUi tickUi menuUi { showNext = False, hideSomeday = False }) inProgress.tasks) ]
+            [ tbody [] (List.map (taskRow busyId copyUi annotUi tickUi menuUi { showNext = False, hideSomeday = False }) inProgress.tasks) ]
         ]
 
 
@@ -891,7 +945,7 @@ listSection state opts tags =
 
             else
                 table [ class "task-table" ]
-                    [ tbody [] (List.map (taskRow state.busyId state.annotUi state.tickUi state.menuUi { showNext = showNext, hideSomeday = hideSomeday }) rows) ]
+                    [ tbody [] (List.map (taskRow state.busyId state.copyUi state.annotUi state.tickUi state.menuUi { showNext = showNext, hideSomeday = hideSomeday }) rows) ]
     in
     section []
         [ h2 [] [ text "Catalog" ]
@@ -976,23 +1030,27 @@ type alias RowOpts =
     { showNext : Bool, hideSomeday : Bool }
 
 
-taskRow : Maybe String -> RowUi -> RowUi -> Maybe String -> RowOpts -> DashTask -> Html Msg
-taskRow busyId annotUi tickUi menuUi opts t =
+taskRow : Maybe String -> Maybe ( String, CopyStage ) -> RowUi -> RowUi -> Maybe String -> RowOpts -> DashTask -> Html Msg
+taskRow busyId copyUi annotUi tickUi menuUi opts t =
     let
         busy =
             busyId == Just t.uuid
+
+        copyStage =
+            case copyUi of
+                Just ( uuid, stage ) ->
+                    if uuid == t.uuid then
+                        Just stage
+
+                    else
+                        Nothing
+
+                Nothing ->
+                    Nothing
     in
     Html.tr [ class t.cardClass ]
         [ td [ class "c-copyid" ]
-            [ button
-                [ class "btn ghost copy-id"
-                , type_ "button"
-                , A.attribute "title" "copy id"
-                , A.attribute "aria-label" "copy id"
-                , onClick (CopyUuid t.uuid)
-                ]
-                [ text t.shortUuid ]
-            ]
+            [ copyIdButton copyStage t ]
         , td [ class "c-desc" ]
             [ div [ class "desc-line" ] [ span [ class "desc font-semibold" ] [ text t.desc ] ]
             , pillsRow t.pills
@@ -1026,6 +1084,33 @@ taskRow busyId annotUi tickUi menuUi opts t =
             , annotForm busy annotUi t
             ]
         ]
+
+
+{-| The copy-id button. Resting state shows the short uuid; a click enters the
+`Copying` spinner stage, and a resolved clipboard write flips it to the green
+"copied" label before the timed reset returns it to rest. -}
+copyIdButton : Maybe CopyStage -> DashTask -> Html Msg
+copyIdButton copyStage t =
+    let
+        ( extraClass, body ) =
+            case copyStage of
+                Just Copying ->
+                    ( " is-copying", [ span [ class "copy-spinner", A.attribute "aria-hidden" "true" ] [] ] )
+
+                Just Copied ->
+                    ( " is-copied", [ text "copied" ] )
+
+                Nothing ->
+                    ( "", [ text t.shortUuid ] )
+    in
+    button
+        [ class ("btn ghost copy-id" ++ extraClass)
+        , type_ "button"
+        , A.attribute "title" "copy id"
+        , A.attribute "aria-label" "copy id"
+        , onClick (CopyUuid t.uuid)
+        ]
+        body
 
 
 {-| The actions available inside a row's popover menu. Order mirrors the old
@@ -1190,5 +1275,5 @@ main =
         { init = init
         , update = update
         , view = view
-        , subscriptions = \_ -> Sub.none
+        , subscriptions = \_ -> copyDone CopyDone
         }
