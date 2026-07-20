@@ -265,6 +265,11 @@
     @apply flex gap-3;
   }
 
+  .body-note {
+    @apply my-2 text-fg font-normal [overflow-wrap:anywhere];
+    font-size: var(--text-body);
+  }
+
   .stack {
     @apply grid gap-6;
   }
