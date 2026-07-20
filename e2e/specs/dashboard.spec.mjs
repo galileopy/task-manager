@@ -117,9 +117,10 @@ test('the project filter narrows the list to the selected project', async ({ pag
   await seed.next(request, noProject);
 
   await page.goto('/dashboard.html');
-  // Both next tasks visible unfiltered.
+  // Both next tasks visible unfiltered, and the Next chip counts both.
   await expect(drow(page, inProject)).toBeVisible();
   await expect(drow(page, noProject)).toBeVisible();
+  await expect(chip(page, 'Next').locator('.count')).toHaveText('2');
 
   // Select the project — only its task remains, and the URL carries project=.
   // Identify the project select by its "All projects" option (the "project"
@@ -131,6 +132,9 @@ test('the project filter narrows the list to the selected project', async ({ pag
   await expect(page).toHaveURL(/[?&]project=/);
   await expect(drow(page, inProject)).toBeVisible();
   await expect(drow(page, noProject)).toHaveCount(0);
+  // The chip count narrows with the filter — Next now reflects only the one
+  // project task, not the store-wide total.
+  await expect(chip(page, 'Next').locator('.count')).toHaveText('1');
 });
 
 test('each sort option is selectable and reorders without dropping rows', async ({

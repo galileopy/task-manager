@@ -6147,7 +6147,7 @@ var $elm$http$Http$get = function (r) {
 };
 var $author$project$Dashboard$Payload = F4(
 	function (dateStr, inProgress, states, counts) {
-		return {D: counts, E: dateStr, z: inProgress, x: states};
+		return {J: counts, D: dateStr, z: inProgress, v: states};
 	});
 var $elm$core$Dict$fromList = function (assocs) {
 	return A3(
@@ -6410,7 +6410,7 @@ var $author$project$Dashboard$viewFromSearch = function (search) {
 	var params = $author$project$Dashboard$paramsFrom(search);
 	return {
 		f: A2($elm$core$Dict$get, 'project', params),
-		I: A3(
+		H: A3(
 			$author$project$Dashboard$oneOfOr,
 			$author$project$Dashboard$sorts,
 			$author$project$Dashboard$defaultSort,
@@ -6435,12 +6435,12 @@ var $author$project$Dashboard$freshState = F2(
 			k: $author$project$Dashboard$NoRowUi,
 			S: $elm$core$Maybe$Nothing,
 			q: $elm$core$Maybe$Nothing,
-			v: $elm$core$Maybe$Nothing,
+			w: $elm$core$Maybe$Nothing,
+			J: payload.J,
 			D: payload.D,
-			E: payload.E,
 			z: payload.z,
 			r: $elm$core$Maybe$Nothing,
-			x: payload.x,
+			v: payload.v,
 			m: $author$project$Dashboard$NoRowUi,
 			h: $author$project$Dashboard$viewFromSearch(search)
 		};
@@ -6652,7 +6652,7 @@ var $author$project$Dashboard$buildQuery = function (v) {
 					return 'tag=' + $elm$url$Url$percentEncode(t);
 				},
 				v.B),
-				(!_Utils_eq(v.I, $author$project$Dashboard$defaultSort)) ? $elm$core$Maybe$Just('sort=' + v.I) : $elm$core$Maybe$Nothing
+				(!_Utils_eq(v.H, $author$project$Dashboard$defaultSort)) ? $elm$core$Maybe$Just('sort=' + v.H) : $elm$core$Maybe$Nothing
 			]));
 	return $elm$core$List$isEmpty(params) ? '' : ('?' + A2($elm$core$String$join, '&', params));
 };
@@ -6712,7 +6712,7 @@ var $author$project$Dashboard$updateLoaded = F2(
 					function (v) {
 						return _Utils_update(
 							v,
-							{I: raw});
+							{H: raw});
 					},
 					state);
 			case 6:
@@ -6858,20 +6858,20 @@ var $author$project$Dashboard$updateLoaded = F2(
 						_Utils_update(
 							state,
 							{
-								v: $elm$core$Maybe$Just(
+								w: $elm$core$Maybe$Just(
 									_Utils_Tuple2(uuid, 0))
 							})),
 					$author$project$Dashboard$copyUuid(uuid));
 			case 16:
 				var uuid = msg.a;
 				return _Utils_eq(
-					$author$project$Dashboard$activeCopyUuid(state.v),
+					$author$project$Dashboard$activeCopyUuid(state.w),
 					$elm$core$Maybe$Just(uuid)) ? _Utils_Tuple2(
 					$author$project$Dashboard$Loaded(
 						_Utils_update(
 							state,
 							{
-								v: $elm$core$Maybe$Just(
+								w: $elm$core$Maybe$Just(
 									_Utils_Tuple2(uuid, 1))
 							})),
 					$author$project$Dashboard$resetCopyAfter(uuid)) : _Utils_Tuple2(
@@ -6880,12 +6880,12 @@ var $author$project$Dashboard$updateLoaded = F2(
 			case 17:
 				var uuid = msg.a;
 				return _Utils_eq(
-					$author$project$Dashboard$activeCopyUuid(state.v),
+					$author$project$Dashboard$activeCopyUuid(state.w),
 					$elm$core$Maybe$Just(uuid)) ? _Utils_Tuple2(
 					$author$project$Dashboard$Loaded(
 						_Utils_update(
 							state,
-							{v: $elm$core$Maybe$Nothing})),
+							{w: $elm$core$Maybe$Nothing})),
 					$elm$core$Platform$Cmd$none) : _Utils_Tuple2(
 					$author$project$Dashboard$Loaded(state),
 					$elm$core$Platform$Cmd$none);
@@ -6933,7 +6933,7 @@ var $author$project$Dashboard$update = F2(
 								$author$project$Dashboard$Loaded(
 									_Utils_update(
 										state,
-										{k: $author$project$Dashboard$NoRowUi, q: $elm$core$Maybe$Nothing, D: payload.D, E: payload.E, z: payload.z, r: $elm$core$Maybe$Nothing, x: payload.x, m: $author$project$Dashboard$NoRowUi})),
+										{k: $author$project$Dashboard$NoRowUi, q: $elm$core$Maybe$Nothing, J: payload.J, D: payload.D, z: payload.z, r: $elm$core$Maybe$Nothing, v: payload.v, m: $author$project$Dashboard$NoRowUi})),
 								$elm$core$Platform$Cmd$none);
 						} else {
 							var err = _v0.a.a.a;
@@ -7759,6 +7759,76 @@ var $author$project$Dashboard$filterBar = F2(
 				A2($author$project$Dashboard$stateChip, v, counts),
 				$author$project$Dashboard$states));
 	});
+var $elm$core$List$filter = F2(
+	function (isGood, list) {
+		return A3(
+			$elm$core$List$foldr,
+			F2(
+				function (x, xs) {
+					return isGood(x) ? A2($elm$core$List$cons, x, xs) : xs;
+				}),
+			_List_Nil,
+			list);
+	});
+var $author$project$Dashboard$applyFilters = F4(
+	function (v, opts, tags, list) {
+		var byProject = function () {
+			var _v1 = A2($author$project$Dashboard$effectiveProject, v.f, opts);
+			if (!_v1.$) {
+				var p = _v1.a;
+				return _Utils_eq(p, $author$project$Dashboard$noProject) ? A2(
+					$elm$core$List$filter,
+					function (t) {
+						return _Utils_eq(t.f, $elm$core$Maybe$Nothing);
+					},
+					list) : A2(
+					$elm$core$List$filter,
+					function (t) {
+						return _Utils_eq(
+							t.f,
+							$elm$core$Maybe$Just(p));
+					},
+					list);
+			} else {
+				return list;
+			}
+		}();
+		var _v0 = A2($author$project$Dashboard$effectiveTag, v.B, tags);
+		if (!_v0.$) {
+			var t = _v0.a;
+			return A2(
+				$elm$core$List$filter,
+				function (task) {
+					return A2($elm$core$List$member, t, task.bT);
+				},
+				byProject);
+		} else {
+			return byProject;
+		}
+	});
+var $author$project$Dashboard$filteredCounts = F3(
+	function (state, opts, tags) {
+		return A3(
+			$elm$core$List$foldl,
+			F2(
+				function (s, acc) {
+					return function (n) {
+						return A3($elm$core$Dict$insert, s, n, acc);
+					}(
+						$elm$core$List$length(
+							A4(
+								$author$project$Dashboard$applyFilters,
+								state.h,
+								opts,
+								tags,
+								A2(
+									$elm$core$Maybe$withDefault,
+									_List_Nil,
+									A2($elm$core$Dict$get, s, state.v)))));
+				}),
+			$elm$core$Dict$empty,
+			$author$project$Dashboard$states);
+	});
 var $author$project$Dashboard$noProjectLabel = '(no project)';
 var $author$project$Dashboard$SetProject = function (a) {
 	return {$: 3, a: a};
@@ -7839,17 +7909,6 @@ var $author$project$Dashboard$projectControl = F2(
 						_Utils_ap(nameOptions, noneOption)))
 				]));
 	});
-var $elm$core$List$filter = F2(
-	function (isGood, list) {
-		return A3(
-			$elm$core$List$foldr,
-			F2(
-				function (x, xs) {
-					return isGood(x) ? A2($elm$core$List$cons, x, xs) : xs;
-				}),
-			_List_Nil,
-			list);
-	});
 var $elm$core$List$sortWith = _List_sortWith;
 var $author$project$Dashboard$sortByUrgency = F2(
 	function (a, b) {
@@ -7909,49 +7968,18 @@ var $author$project$Dashboard$sorterFor = function (sort) {
 };
 var $author$project$Dashboard$selectRows = F3(
 	function (state, opts, tags) {
-		var base = A2(
-			$elm$core$Maybe$withDefault,
-			_List_Nil,
-			A2($elm$core$Dict$get, state.h.u, state.x));
-		var byProject = function () {
-			var _v1 = A2($author$project$Dashboard$effectiveProject, state.h.f, opts);
-			if (!_v1.$) {
-				var p = _v1.a;
-				return _Utils_eq(p, $author$project$Dashboard$noProject) ? A2(
-					$elm$core$List$filter,
-					function (t) {
-						return _Utils_eq(t.f, $elm$core$Maybe$Nothing);
-					},
-					base) : A2(
-					$elm$core$List$filter,
-					function (t) {
-						return _Utils_eq(
-							t.f,
-							$elm$core$Maybe$Just(p));
-					},
-					base);
-			} else {
-				return base;
-			}
-		}();
-		var byTag = function () {
-			var _v0 = A2($author$project$Dashboard$effectiveTag, state.h.B, tags);
-			if (!_v0.$) {
-				var t = _v0.a;
-				return A2(
-					$elm$core$List$filter,
-					function (task) {
-						return A2($elm$core$List$member, t, task.bT);
-					},
-					byProject);
-			} else {
-				return byProject;
-			}
-		}();
 		return A2(
 			$elm$core$List$sortWith,
-			$author$project$Dashboard$sorterFor(state.h.I),
-			byTag);
+			$author$project$Dashboard$sorterFor(state.h.H),
+			A4(
+				$author$project$Dashboard$applyFilters,
+				state.h,
+				opts,
+				tags,
+				A2(
+					$elm$core$Maybe$withDefault,
+					_List_Nil,
+					A2($elm$core$Dict$get, state.h.u, state.v))));
 	});
 var $author$project$Dashboard$SetSort = function (a) {
 	return {$: 5, a: a};
@@ -7994,7 +8022,7 @@ var $author$project$Dashboard$sortControl = function (v) {
 								[
 									$elm$html$Html$Attributes$value(s),
 									$elm$html$Html$Attributes$selected(
-									_Utils_eq(s, v.I))
+									_Utils_eq(s, v.H))
 								]),
 							_List_fromArray(
 								[
@@ -8112,7 +8140,7 @@ var $author$project$Dashboard$listSection = F3(
 						A6(
 							$author$project$Dashboard$taskRow,
 							state.q,
-							state.v,
+							state.w,
 							state.k,
 							state.m,
 							state.r,
@@ -8139,7 +8167,10 @@ var $author$project$Dashboard$listSection = F3(
 						]),
 					_List_fromArray(
 						[
-							A2($author$project$Dashboard$filterBar, state.h, state.D),
+							A2(
+							$author$project$Dashboard$filterBar,
+							state.h,
+							A3($author$project$Dashboard$filteredCounts, state, opts, tags)),
 							A2(
 							$elm$html$Html$div,
 							_List_fromArray(
@@ -8256,8 +8287,8 @@ var $author$project$Dashboard$view = function (model) {
 				$author$project$Ui$warn(message));
 		default:
 			var state = model.a;
-			var tags = $author$project$Dashboard$tagOptions(state.x);
-			var opts = $author$project$Dashboard$projectOptions(state.x);
+			var tags = $author$project$Dashboard$tagOptions(state.v);
+			var opts = $author$project$Dashboard$projectOptions(state.v);
 			return A2(
 				$elm$html$Html$div,
 				_List_fromArray(
@@ -8274,7 +8305,7 @@ var $author$project$Dashboard$view = function (model) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text(state.E)
+								$elm$html$Html$text(state.D)
 							])),
 						function () {
 						var _v1 = state.S;
@@ -8285,7 +8316,7 @@ var $author$project$Dashboard$view = function (model) {
 							return $author$project$Ui$hiddenBannerView;
 						}
 					}(),
-						(state.z.af > 0) ? A6($author$project$Dashboard$inProgressSection, state.q, state.v, state.k, state.m, state.r, state.z) : $elm$html$Html$text(''),
+						(state.z.af > 0) ? A6($author$project$Dashboard$inProgressSection, state.q, state.w, state.k, state.m, state.r, state.z) : $elm$html$Html$text(''),
 						A3($author$project$Dashboard$listSection, state, opts, tags)
 					]));
 	}
