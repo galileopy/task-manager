@@ -166,6 +166,41 @@ test('each sort option is selectable and reorders without dropping rows', async 
   await expect(drow(page, b)).toBeVisible();
 });
 
+test('the copy-id button has a fixed box that contains its widest state', async ({
+  page,
+  request,
+}) => {
+  const title = `dash copybox ${Date.now()}`;
+  await seed.next(request, title);
+  await page.goto('/dashboard.html');
+
+  const btn = drow(page, title).locator('button.copy-id');
+  await expect(btn).toBeVisible();
+
+  // The rendered box width, and the natural content width of the WIDEST state
+  // (icon + "copied"), measured with the same box but width:auto. The box must
+  // be at least as wide as that state, or clicking to "copied" would grow it and
+  // shove the row (the regression this guards).
+  const { boxWidth, widestContent } = await btn.evaluate((el) => {
+    const box = el.getBoundingClientRect().width;
+    const clone = el.cloneNode(false);
+    Object.assign(clone.style, {
+      width: 'auto',
+      minWidth: '0',
+      position: 'absolute',
+      visibility: 'hidden',
+    });
+    const icon = el.querySelector('.icon')?.outerHTML ?? '';
+    clone.innerHTML = `${icon}<span class="copy-id-label">copied</span>`;
+    document.body.appendChild(clone);
+    const content = clone.getBoundingClientRect().width;
+    clone.remove();
+    return { boxWidth: box, widestContent: content };
+  });
+
+  expect(boxWidth).toBeGreaterThanOrEqual(widestContent);
+});
+
 test('inline annotate form adds a note (surfaced in the view model)', async ({ page, request }) => {
   const title = `dash annotate ${Date.now()}`;
   const note = `note-${Date.now()}`;

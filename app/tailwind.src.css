@@ -441,10 +441,12 @@
      on click. Shares the .btn ghost box (34px) so it lines up with the row's
      other buttons. */
   .copy-id {
-    /* Fixed min-width so the box holds its size across all three states
-       (short uuid ~52px, spinner ~37px, "copied" ~67px) — the label swaps
-       without the button growing or shifting the row. */
-    @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap min-w-[72px];
+    /* FIXED width (not just a min-width floor) sized to the widest state —
+       icon + "copied" ≈ 88px — so none of the three states (short uuid ~73px,
+       spinner ~38px, "copied" ~88px) can grow the box and shove the row. The
+       narrower states center inside it. box-border keeps the padding inside. */
+    @apply inline-flex items-center justify-center box-border gap-1.5 whitespace-nowrap overflow-hidden;
+    width: 6rem;
   }
 
   /* Success feedback: the button turns green and reads "copied" only after the
