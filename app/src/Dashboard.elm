@@ -50,9 +50,10 @@ host page wires to `history.replaceState` (see dashboard-elm.html).
 
 import Browser
 import Dict exposing (Dict)
-import Html exposing (Html, button, div, form, h2, input, label, option, section, select, span, table, tbody, td, text, tr)
+import Html exposing (Html, button, div, form, h2, input, label, option, section, select, span, table, td, text, tr)
 import Html.Attributes as A exposing (class, disabled, hidden, id, selected, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
+import Html.Keyed
 import Http
 import Json.Decode as D
 import Json.Decode.Pipeline exposing (required)
@@ -920,7 +921,7 @@ inProgressSection busyId copyUi annotUi tickUi menuUi inProgress =
     section []
         [ h2 [] [ text "In progress ", span [ class "count" ] [ text (String.fromInt inProgress.count) ] ]
         , table [ class "task-table" ]
-            [ tbody [] (List.map (taskRow busyId copyUi annotUi tickUi menuUi { showNext = False, hideSomeday = False }) inProgress.tasks) ]
+            [ keyedRows (taskRow busyId copyUi annotUi tickUi menuUi { showNext = False, hideSomeday = False }) inProgress.tasks ]
         ]
 
 
@@ -972,7 +973,7 @@ listSection state opts tags =
 
             else
                 table [ class "task-table" ]
-                    [ tbody [] (List.map (taskRow state.busyId state.copyUi state.annotUi state.tickUi state.menuUi { showNext = showNext, hideSomeday = hideSomeday }) rows) ]
+                    [ keyedRows (taskRow state.busyId state.copyUi state.annotUi state.tickUi state.menuUi { showNext = showNext, hideSomeday = hideSomeday }) rows ]
     in
     section []
         [ h2 [] [ text "Catalog" ]
@@ -1177,6 +1178,15 @@ menuItems busy opts t =
           else
             [ menuBtn busy "check" "" "Done" (RunAction t.uuid "done") ]
         ]
+
+
+{-| A keyed `<tbody>`: each row is tagged with its task uuid so Elm's virtual
+DOM patches only the rows that actually changed after a reload, instead of
+rebuilding the whole table subtree. Without this a single row action re-creates
+every row's DOM (the visible "flicker" / relayout on every interaction). -}
+keyedRows : (DashTask -> Html Msg) -> List DashTask -> Html Msg
+keyedRows render tasks =
+    Html.Keyed.node "tbody" [] (List.map (\t -> ( t.uuid, render t )) tasks)
 
 
 menuBtn : Bool -> String -> String -> String -> Msg -> Html Msg
