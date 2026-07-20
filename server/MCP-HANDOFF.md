@@ -75,8 +75,11 @@ calls the matching `TaskService` method and returns
 | `AnnotateTaskTool.mjs` | `annotate_task` | `{ uuid: z.string(), note: z.string() }` | `tasks.annotate(uuid, note)` |
 | `ListProjectsTool.mjs` | `list_projects` | `z.object({})` (no params) | `tasks.projects()` |
 
-Note: tasks are referenced by **uuid** (full or last-4), never integer id — the
-repo's CLAUDE.md rule. Put that in each uuid field's `.describe(...)`.
+Note: tasks are referenced by **uuid** — a full UUID or a **leading** prefix,
+never integer id (the repo's CLAUDE.md rule). Taskwarrior matches the *start* of
+the UUID, so a last-4 **suffix does not resolve** — the current tool
+`.describe(...)` text ("full or last 4 characters") is wrong and should be
+corrected to say "full uuid or a leading prefix" when next touched.
 
 ## TODO — composition root `mcp/index.mjs`
 
