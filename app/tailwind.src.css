@@ -257,6 +257,18 @@
     @apply order-[-1] sticky top-0 [align-self:start] min-h-screen py-6 px-5 bg-bg-2 [border-right:1px_solid_var(--color-rule)] max-[1120px]:static max-[1120px]:[min-height:auto] max-[1120px]:[border-right:0] max-[1120px]:[border-bottom:1px_solid_var(--color-rule)];
   }
 
+  /* Collapsed nav: the toggle (base.js) flips `.nav-collapsed` on <html>. The
+     grid drops to a single column and the sidebar is removed, so the main
+     column reclaims the full width. Higher specificity (two classes) beats the
+     .shell / .aside-column utilities regardless of source order. */
+  :root.nav-collapsed .shell {
+    grid-template-columns: 1fr;
+  }
+
+  :root.nav-collapsed .aside-column {
+    display: none;
+  }
+
   .page-header {
     @apply flex justify-between gap-6 items-start;
   }
@@ -359,6 +371,27 @@
   select.input {
     @apply w-full box-border bg-bg text-fg border border-solid border-rule rounded-1 py-3 px-4 text-ui;
     font-family: inherit;
+  }
+
+  /* Custom dropdown affordance: drop the native arrow (which sits jammed against
+     the right border) and draw our own chevron sitting in its own compartment —
+     a faint vertical divider fences it off from the option text, with even
+     padding on both sides so it reads as a little square, not glued to the edge. */
+  select.input {
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    padding-right: 2.9rem;
+    background-image:
+      url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2024%2024'%20fill='none'%20stroke='%23657b83'%20stroke-width='2'%20stroke-linecap='round'%20stroke-linejoin='round'%3E%3Cpath%20d='M6%209l6%206%206-6'/%3E%3C/svg%3E"),
+      linear-gradient(var(--color-rule), var(--color-rule));
+    background-repeat: no-repeat, no-repeat;
+    background-position:
+      right 0.85rem center,
+      right 2.35rem center;
+    background-size:
+      0.75rem 0.75rem,
+      1px 55%;
   }
 
   .input:focus,

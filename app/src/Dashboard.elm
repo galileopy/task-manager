@@ -1025,7 +1025,7 @@ projectControl v opts =
     in
     label [ class "inline-flex items-center gap-2 text-caption text-em" ]
         [ text "project"
-        , select [ class "input w-auto text-ui py-2 px-3", onInput SetProject ]
+        , select [ class "input w-auto text-ui py-2 pl-3 pr-10", onInput SetProject ]
             (allOption :: nameOptions ++ noneOption)
         ]
 
@@ -1041,7 +1041,7 @@ tagControl v tags =
     in
     label [ class "inline-flex items-center gap-2 text-caption text-em" ]
         [ text "tag"
-        , select [ class "input w-auto text-ui py-2 px-3", onInput SetTag ] (allOption :: tagOpts)
+        , select [ class "input w-auto text-ui py-2 pl-3 pr-10", onInput SetTag ] (allOption :: tagOpts)
         ]
 
 
@@ -1049,7 +1049,7 @@ sortControl : View -> Html Msg
 sortControl v =
     label [ class "inline-flex items-center gap-2 text-caption text-em" ]
         [ text "sort"
-        , select [ class "input w-auto text-ui py-2 px-3", onInput SetSort ]
+        , select [ class "input w-auto text-ui py-2 pl-3 pr-10", onInput SetSort ]
             (List.map (\s -> option [ value s, selected (s == v.sort) ] [ text (sortLabel s) ]) sorts)
         ]
 
