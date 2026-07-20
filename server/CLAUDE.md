@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 A single Node/Express app (`server.mjs`) that serves two surfaces from the same Taskwarrior data:
 
 1. **`GET /`** — a static Elm app (`../app/dashboard.html` mounting the compiled `../app/dashboard-elm.js`, source `../app/src/Dashboard.elm`) hydrated by **`GET /api/v1/dashboard`** (JSON view model). The server no longer renders HTML for the homepage.
-2. **`POST /mcp`** — an MCP server exposing the task manager as tools (Streamable HTTP). See `MCP-HANDOFF.md` for the full build record and the tool list.
+2. **`POST /mcp`** — an MCP server exposing the task manager as tools (Streamable HTTP). The tools live in `../mcp/tools/` and are registered in `../mcp/server.mjs` (`buildTools`); each has a matching REST route (transport parity — see Architecture).
 
 ESM throughout (`.mjs`, `"type": "module"`). Part of the `tasks-workspace` **pnpm workspace** under `../` (`@tasks/mcp`, `@tasks/shared`, `@tasks/app`, plus the design-stage `orchestrator/`) — see `../CLAUDE.md`. No TypeScript, no test runner, no linter configured.
 
