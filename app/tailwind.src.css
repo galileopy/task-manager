@@ -355,6 +355,13 @@
     @apply inline-flex items-center justify-center min-w-[2.25rem];
   }
 
+  /* First-column "copy id" button: shows the short uuid, copies the full uuid
+     on click. Shares the .btn ghost box (34px) so it lines up with the row's
+     other buttons. */
+  .copy-id {
+    @apply inline-flex items-center justify-center whitespace-nowrap;
+  }
+
   .menu-pop {
     @apply absolute right-0 top-full mt-1 z-20 min-w-[9rem] flex flex-col border border-solid border-rule rounded-2 bg-bg overflow-hidden;
     box-shadow: var(--shadow-lg);
