@@ -1,0 +1,77 @@
+// GTD workflow verbs — capture → clarify → tickle — driven against a live
+// instance + real store, on BOTH transports (MCP tools and the /api/v1/gtd/*
+// REST routes). The semantics live in TaskService; these assert the encoded
+// GTD rules: capture is a decision-free +in drop, clarify swaps the bucket tag
+// (clearing the others), and tickle parks the task with +tick and a future
+// wait so it leaves the pending set.
+
+import { describe, it, before, beforeEach, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createTestContext } from './test-context.mjs';
+
+describe('GTD verbs (capture / clarify / tickle)', () => {
+  let ctx;
+  before(async () => {
+    ctx = await createTestContext();
+  });
+  beforeEach(() => ctx.reset());
+  after(() => ctx.close());
+
+  it('capture drops a decision-free +in task (MCP)', async () => {
+    const t = await ctx.mcp.gtdCapture('call the dentist');
+    assert.equal(t.description, 'call the dentist');
+    assert.deepEqual([...t.tags].sort(), ['in']);
+    assert.equal(t.project ?? null, null);
+  });
+
+  it('clarify moves +in into a bucket, clearing the inbox tag (MCP)', async () => {
+    const t = await ctx.mcp.gtdCapture('draft the memo');
+    const done = await ctx.mcp.gtdClarify({ uuid: t.uuid, bucket: 'next', project: 'writing' });
+    assert.deepEqual([...done.tags].sort(), ['next']);
+    assert.equal(done.project, 'writing');
+  });
+
+  it('clarify to waiting records the blocker (MCP)', async () => {
+    const t = await ctx.mcp.gtdCapture('await legal review');
+    const done = await ctx.mcp.gtdClarify({ uuid: t.uuid, bucket: 'waiting', waitingOn: 'Legal' });
+    assert.deepEqual([...done.tags].sort(), ['waiting']);
+    assert.equal(done.waitingon, 'Legal');
+  });
+
+  it('tickle parks the task with +tick and a future wait (MCP)', async () => {
+    const t = await ctx.mcp.gtdCapture('renew the license');
+    const done = await ctx.mcp.gtdTickle(t.uuid, '2099-01-01');
+    assert.ok([...done.tags].includes('tick'), 'carries +tick');
+    assert.ok(!['in', 'next', 'waiting', 'someday'].some((g) => done.tags.includes(g)),
+      'GTD-state tags cleared');
+    // A future wait parks the task out of the active set; the raw TW row carries
+    // the wait date it will return on.
+    assert.ok(done.wait, 'wait date set');
+  });
+
+  it('capture → clarify round-trips through REST too', async () => {
+    // The REST record strips the GTD-state tags and exposes the bucket as
+    // `status` instead (userTags/statusOf), so assert on status.
+    const cap = await ctx.api.gtdCapture('rest capture item');
+    assert.equal(cap.status, 201);
+    assert.equal(cap.body.status, 'inbox');
+
+    const clar = await ctx.api.gtdClarify({ uuid: cap.body.id, bucket: 'someday' });
+    assert.equal(clar.status, 200);
+    assert.equal(clar.body.status, 'someday');
+  });
+
+  it('REST clarify to waiting without waitingOn is rejected', async () => {
+    const cap = await ctx.api.gtdCapture('needs a blocker');
+    const res = await ctx.api.gtdClarify({ uuid: cap.body.id, bucket: 'waiting' });
+    assert.equal(res.status, 400);
+  });
+
+  it('REST tickle defers the task (returns via wait)', async () => {
+    const cap = await ctx.api.gtdCapture('rest tickle item');
+    const res = await ctx.api.gtdTickle(cap.body.id, '2099-06-01');
+    assert.equal(res.status, 200);
+    // deferUntil is set (the exact day can shift by TZ in the ISO round-trip).
+    assert.ok(res.body.deferUntil?.startsWith('2099-0'), 'deferred to a 2099 date');
+  });
+});

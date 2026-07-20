@@ -11,6 +11,9 @@ import { AnnotateTaskTool } from './tools/AnnotateTaskTool.mjs';
 import { ModifyTaskTool } from './tools/ModifyTaskTool.mjs';
 import { DeleteTaskTool } from './tools/DeleteTaskTool.mjs';
 import { ListProjectsTool } from './tools/ListProjectsTool.mjs';
+import { CaptureTaskTool } from './tools/CaptureTaskTool.mjs';
+import { ClarifyTaskTool } from './tools/ClarifyTaskTool.mjs';
+import { TickleTaskTool } from './tools/TickleTaskTool.mjs';
 
 const SERVER_NAME = 'taskwarrior-mcp';
 const SERVER_VERSION = '0.1.0';
@@ -26,6 +29,9 @@ function buildTools(tasks) {
     new ModifyTaskTool(tasks),
     new DeleteTaskTool(tasks),
     new ListProjectsTool(tasks),
+    new CaptureTaskTool(tasks),
+    new ClarifyTaskTool(tasks),
+    new TickleTaskTool(tasks),
   ];
 }
 

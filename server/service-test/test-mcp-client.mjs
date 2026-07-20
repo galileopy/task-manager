@@ -53,6 +53,15 @@ export class TestMcpClient {
   listProjects() {
     return this.#call('list_projects', {});
   }
+  gtdCapture(description) {
+    return this.#call('gtd_capture', { description });
+  }
+  gtdClarify(args) {
+    return this.#call('gtd_clarify', args);
+  }
+  gtdTickle(uuid, date) {
+    return this.#call('gtd_tickle', { uuid, date });
+  }
 
   close() {
     return this.#client.close();
