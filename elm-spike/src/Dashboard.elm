@@ -76,6 +76,7 @@ type alias DashTask =
     , shortUuid : String
     , isActive : Bool
     , pills : List Pill
+    , notes : Maybe String
     , annotations : List String
     , project : Maybe String
     , tags : List String
@@ -579,6 +580,7 @@ taskDecoder =
         |> required "shortUuid" D.string
         |> required "isActive" D.bool
         |> required "pills" (D.list pillDecoder)
+        |> required "notes" (D.nullable D.string)
         |> required "annotations" (D.list D.string)
         |> required "project" (D.nullable D.string)
         |> required "tags" (D.list D.string)
@@ -1053,6 +1055,7 @@ taskRow busyId copyUi annotUi tickUi menuUi opts t =
             [ copyIdButton copyStage t ]
         , td [ class "c-desc" ]
             [ div [ class "desc-line" ] [ span [ class "desc font-semibold" ] [ text t.desc ] ]
+            , notesView t.notes
             , pillsRow t.pills
             , annotationsView t.annotations
             ]
@@ -1207,13 +1210,27 @@ pillsView pills =
         ]
 
 
+notesView : Maybe String -> Html Msg
+notesView notes =
+    case notes of
+        Just n ->
+            if String.isEmpty (String.trim n) then
+                text ""
+
+            else
+                div [ class "body-note" ] [ text n ]
+
+        Nothing ->
+            text ""
+
+
 annotationsView : List String -> Html Msg
 annotationsView annotations =
     if List.isEmpty annotations then
         text ""
 
     else
-        div [ class "annot my-2 pl-4 text-caption text-muted border-l-2 border-solid border-rule" ]
+        div [ class "body-note" ]
             [ rawHtml (String.join " · " annotations) ]
 
 

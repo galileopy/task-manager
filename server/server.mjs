@@ -143,6 +143,7 @@ function decorateTask(t, todayISO, variant = '') {
     shortUuid: shortUuid(t.uuid),
     isActive,
     pills: pills.map((p) => ({ cls: p.cls, text: p.text })),
+    notes: t.gtdnote ?? null,
     annotations,
     // Sort/label/filter fields for the single-list dashboard (client sorts and
     // filters by these). `tags` is the raw tag set so the client can offer a

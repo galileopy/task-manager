@@ -6181,12 +6181,14 @@ var $author$project$Dashboard$DashTask = function (cardClass) {
 				return function (shortUuid) {
 					return function (isActive) {
 						return function (pills) {
-							return function (annotations) {
-								return function (project) {
-									return function (tags) {
-										return function (urgency) {
-											return function (dueISO) {
-												return {as: annotations, av: cardClass, az: desc, T: dueISO, L: isActive, aN: metaBits, aU: pills, f: project, a7: shortUuid, bT: tags, ap: urgency, d: uuid};
+							return function (notes) {
+								return function (annotations) {
+									return function (project) {
+										return function (tags) {
+											return function (urgency) {
+												return function (dueISO) {
+													return {as: annotations, av: cardClass, az: desc, T: dueISO, L: isActive, aN: metaBits, bF: notes, aU: pills, f: project, a7: shortUuid, bT: tags, ap: urgency, d: uuid};
+												};
 											};
 										};
 									};
@@ -6250,33 +6252,37 @@ var $author$project$Dashboard$taskDecoder = A3(
 					$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
 					A3(
 						$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-						'pills',
-						$elm$json$Json$Decode$list($author$project$Dashboard$pillDecoder),
+						'notes',
+						$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
 						A3(
 							$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-							'isActive',
-							$elm$json$Json$Decode$bool,
+							'pills',
+							$elm$json$Json$Decode$list($author$project$Dashboard$pillDecoder),
 							A3(
 								$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-								'shortUuid',
-								$elm$json$Json$Decode$string,
+								'isActive',
+								$elm$json$Json$Decode$bool,
 								A3(
 									$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-									'uuid',
+									'shortUuid',
 									$elm$json$Json$Decode$string,
 									A3(
 										$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-										'metaBits',
-										$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
+										'uuid',
+										$elm$json$Json$Decode$string,
 										A3(
 											$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-											'desc',
-											$elm$json$Json$Decode$string,
+											'metaBits',
+											$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
 											A3(
 												$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-												'cardClass',
+												'desc',
 												$elm$json$Json$Decode$string,
-												$elm$json$Json$Decode$succeed($author$project$Dashboard$DashTask)))))))))))));
+												A3(
+													$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+													'cardClass',
+													$elm$json$Json$Decode$string,
+													$elm$json$Json$Decode$succeed($author$project$Dashboard$DashTask))))))))))))));
 var $author$project$Dashboard$inProgressDecoder = A3(
 	$elm$json$Json$Decode$map2,
 	$author$project$Dashboard$InProgress,
@@ -7135,7 +7141,7 @@ var $author$project$Dashboard$annotationsView = function (annotations) {
 		$elm$html$Html$div,
 		_List_fromArray(
 			[
-				$elm$html$Html$Attributes$class('annot my-2 pl-4 text-caption text-muted border-l-2 border-solid border-rule')
+				$elm$html$Html$Attributes$class('body-note')
 			]),
 		_List_fromArray(
 			[
@@ -7320,6 +7326,24 @@ var $author$project$Dashboard$menuItems = F3(
 					])
 				]));
 	});
+var $author$project$Dashboard$notesView = function (notes) {
+	if (!notes.$) {
+		var n = notes.a;
+		return $elm$core$String$isEmpty(
+			$elm$core$String$trim(n)) ? $elm$html$Html$text('') : A2(
+			$elm$html$Html$div,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('body-note')
+				]),
+			_List_fromArray(
+				[
+					$elm$html$Html$text(n)
+				]));
+	} else {
+		return $elm$html$Html$text('');
+	}
+};
 var $author$project$Dashboard$pillsView = function (pills) {
 	return $elm$core$List$isEmpty(pills) ? _List_Nil : _List_fromArray(
 		[
@@ -7472,6 +7496,7 @@ var $author$project$Dashboard$taskRow = F7(
 											$elm$html$Html$text(t.az)
 										]))
 								])),
+							$author$project$Dashboard$notesView(t.bF),
 							$author$project$Dashboard$pillsRow(t.aU),
 							$author$project$Dashboard$annotationsView(t.as)
 						])),
