@@ -47,6 +47,12 @@ export class TestApiService {
     return this.#json('GET', '/api/v1/dashboard');
   }
 
+  // GET /api/v1/tasks with an optional query object (e.g. { search, tag }).
+  listTasks(query = {}) {
+    const qs = new URLSearchParams(query).toString();
+    return this.#json('GET', `/api/v1/tasks${qs ? `?${qs}` : ''}`);
+  }
+
   // --- /api/v1 GTD contract (the PATCH tag/attribute path) ---
   patchTask(id, body) {
     return this.#json('PATCH', `/api/v1/tasks/${id}`, body);
