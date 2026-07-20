@@ -19,7 +19,7 @@ module Ui exposing
     , selectField
     )
 
-{-| Shared view helpers duplicated across the elm-spike pages (Tickler,
+{-| Shared view helpers duplicated across the app pages (Tickler,
 Inbox): banner variants, the empty-state placeholder, task meta tags, and
 the busy-disable action-button pattern.
 -}

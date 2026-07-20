@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A single Node/Express app (`server.mjs`) that serves two surfaces from the same Taskwarrior data:
 
-1. **`GET /`** — a static Elm app (`../app/dashboard.html` mounting the compiled `../app/dashboard-elm.js`, source `../elm-spike/src/Dashboard.elm`) hydrated by **`GET /api/v1/dashboard`** (JSON view model). The server no longer renders HTML for the homepage.
+1. **`GET /`** — a static Elm app (`../app/dashboard.html` mounting the compiled `../app/dashboard-elm.js`, source `../app/src/Dashboard.elm`) hydrated by **`GET /api/v1/dashboard`** (JSON view model). The server no longer renders HTML for the homepage.
 2. **`POST /mcp`** — an MCP server exposing the task manager as tools (Streamable HTTP). See `MCP-HANDOFF.md` for the full build record and the tool list.
 
 ESM throughout (`.mjs`, `"type": "module"`). Part of the `tasks-workspace` **pnpm workspace** under `../` (`@tasks/mcp`, `@tasks/shared`, `@tasks/app`, plus the design-stage `orchestrator/`) — see `../CLAUDE.md`. No TypeScript, no test runner, no linter configured.
@@ -26,7 +26,7 @@ ESM throughout (`.mjs`, `"type": "module"`). Part of the `tasks-workspace` **pnp
   counts:  { next, inbox, waiting, someday } }             // full per-bucket totals (chip badges)
 ```
 
-The client (`../elm-spike/src/Dashboard.elm`, compiled to `../app/dashboard-elm.js`) renders one unified table: In-progress on top, then a single list driven by three querystring-persisted controls — a single-select **state** chip (`next|inbox|waiting|someday`), an independent composable **project** filter, and a **sort** (`due` default / `project` / `urgency`). Grouping and per-list sort are now the client's job; the server just supplies the flat lists + sort fields. (Grouping-by-project was removed; `groupByProject` is gone.)
+The client (`../app/src/Dashboard.elm`, compiled to `../app/dashboard-elm.js`) renders one unified table: In-progress on top, then a single list driven by three querystring-persisted controls — a single-select **state** chip (`next|inbox|waiting|someday`), an independent composable **project** filter, and a **sort** (`due` default / `project` / `urgency`). Grouping and per-list sort are now the client's job; the server just supplies the flat lists + sort fields. (Grouping-by-project was removed; `groupByProject` is gone.)
 
 **Write API** (`server.mjs`): the SPA is interactive. Rows carry start/stop/done/someday buttons and an inline annotate form; a capture form sits at the top. They POST JSON to routes on the **full** `tasks` service — `POST /tasks` (add), `POST /tasks/:uuid/{done,start,stop}` (a small loop), `POST /tasks/:uuid/someday` (adds `someday`, strips `next`/`in`; barred for started tasks), `POST /tasks/:uuid/annotate` — each returning `{ ok, task }` (or 400/500 JSON). Mutations are POST-only (a GET could be prefetched) with JSON bodies, which forces a CORS preflight cross-origin pages can't satisfy — CSRF cover for a loopback service. `express.json()` is scoped to these routes (and separately inside `registerMcp` for `/mcp`). After any write the client refetches **`GET /api/v1/dashboard`** and re-renders, honoring the current querystring view (state/project/sort read from the URL, not from DOM). The page is an Elm `Browser.element`; querystring state flows in via flags and back out through a `pushQuery` port wired to `history.replaceState` in the host page.
 
