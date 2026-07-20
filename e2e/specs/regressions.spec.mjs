@@ -63,8 +63,10 @@ test('dashboard tick form is submittable', async ({ page, request }) => {
   const taskRow = page.locator('tr', { hasText: title });
   await expect(taskRow).toBeVisible();
 
-  // Open the inline tick form, fill the date, submit via the visible "set"
-  // button (NOT Enter — Chromium's date input swallows it).
+  // Open the row actions popover, then the inline tick form, fill the date,
+  // submit via the visible "set" button (NOT Enter — Chromium's date input
+  // swallows it).
+  await taskRow.locator('button.menu-toggle').click();
   await taskRow.locator('button.tick-toggle').click();
   await taskRow.locator('input.tick-input').fill(TICK_DATE);
   await taskRow.locator('button.tick-set').click();
