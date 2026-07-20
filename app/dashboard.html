@@ -48,8 +48,14 @@
       });
 
       // port out — Elm has no direct clipboard access; copy the uuid here.
+      // Only signal success (copyDone) once the write actually resolves, so
+      // the "copied" feedback is gated on the real clipboard result; on
+      // failure we stay silent and the button returns to its resting state.
       app.ports.copyUuid.subscribe((uuid) => {
-        navigator.clipboard.writeText(uuid);
+        navigator.clipboard.writeText(uuid).then(
+          () => app.ports.copyDone.send(uuid),
+          () => {}
+        );
       });
     </script>
   </body>
