@@ -95,11 +95,40 @@ function escape(s) {
     .replace(/>/g, '&gt;');
 }
 
-function urlize(s) {
-  return escape(s).replace(
-    /(https?:\/\/[^\s<]+)/g,
-    (u) => `<a href="${u}">${prettyUrl(u)}</a>`,
+// Render a short freeform string (an annotation or a note) as a safe inline
+// HTML fragment: escape-first (no raw HTML survives), then a small markdown
+// subset — links `[text](url)`, bare-URL autolink, `**bold**`, `*italic*`,
+// `` `code` ``, and newline → <br>. Link hrefs are restricted to http/https
+// (a `javascript:`/`data:` URL never matches), so the output is safe to splice
+// through the <inner-html> element. Anchors are stashed before the bold/italic/
+// code passes so a URL is never re-processed inside its own href.
+function mdInline(s) {
+  let out = escape(s);
+  const stash = [];
+  const keep = (html) => `\x00${stash.push(html) - 1}\x00`;
+  out = out.replace(
+    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
+    (_, text, url) => keep(`<a href="${url}">${text}</a>`),
   );
+  out = out.replace(/(https?:\/\/[^\s<]+)/g, (u) => keep(`<a href="${u}">${prettyUrl(u)}</a>`));
+  out = out
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+    .replace(/\n/g, '<br>');
+  return out.replace(/\x00(\d+)\x00/g, (_, i) => stash[+i]);
+}
+
+// Block-level render for a multi-paragraph note: a blank line starts a new
+// <p>; single newlines inside a paragraph stay soft breaks (mdInline → <br>).
+// Used for the notes field so long notes read as spaced paragraphs.
+function mdBlock(s) {
+  return String(s)
+    .split(/\n[ \t]*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => `<p>${mdInline(p)}</p>`)
+    .join('');
 }
 
 function stripPrefix(desc) {
@@ -133,7 +162,7 @@ function decorateTask(t, todayISO, variant = '') {
   const isActive = variant === VARIANT_IN_PROGRESS;
 
   const pills = buildPills(t, statusPills(t, due, isActive));
-  const annotations = (t.annotations || []).map((a) => urlize(a.description));
+  const annotations = (t.annotations || []).map((a) => mdInline(a.description));
 
   return {
     cardClass: cardClasses(variant, due).join(' '),
@@ -143,7 +172,7 @@ function decorateTask(t, todayISO, variant = '') {
     shortUuid: shortUuid(t.uuid),
     isActive,
     pills: pills.map((p) => ({ cls: p.cls, text: p.text })),
-    notes: t.gtdnote ?? null,
+    notes: t.gtdnote ? mdBlock(t.gtdnote) : null,
     annotations,
     // Sort/label/filter fields for the single-list dashboard (client sorts and
     // filters by these). `tags` is the raw tag set so the client can offer a

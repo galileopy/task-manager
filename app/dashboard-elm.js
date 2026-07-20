@@ -7116,6 +7116,16 @@ var $author$project$Dashboard$annotForm = F3(
 					_List_Nil)
 				]));
 	});
+var $author$project$Dashboard$annotationsLabel = function (n) {
+	return _Utils_ap(
+		$elm$core$String$fromInt(n),
+		(n === 1) ? ' annotation' : ' annotations');
+};
+var $elm$virtual_dom$VirtualDom$node = function (tag) {
+	return _VirtualDom_node(
+		_VirtualDom_noScript(tag));
+};
+var $elm$html$Html$node = $elm$virtual_dom$VirtualDom$node;
 var $elm$virtual_dom$VirtualDom$attribute = F2(
 	function (key, value) {
 		return A2(
@@ -7124,11 +7134,6 @@ var $elm$virtual_dom$VirtualDom$attribute = F2(
 			_VirtualDom_noJavaScriptOrHtmlUri(value));
 	});
 var $elm$html$Html$Attributes$attribute = $elm$virtual_dom$VirtualDom$attribute;
-var $elm$virtual_dom$VirtualDom$node = function (tag) {
-	return _VirtualDom_node(
-		_VirtualDom_noScript(tag));
-};
-var $elm$html$Html$node = $elm$virtual_dom$VirtualDom$node;
 var $author$project$Dashboard$rawHtml = function (html) {
 	return A3(
 		$elm$html$Html$node,
@@ -7140,16 +7145,49 @@ var $author$project$Dashboard$rawHtml = function (html) {
 		_List_Nil);
 };
 var $author$project$Dashboard$annotationsView = function (annotations) {
-	return $elm$core$List$isEmpty(annotations) ? $elm$html$Html$text('') : A2(
-		$elm$html$Html$div,
+	return $elm$core$List$isEmpty(annotations) ? $elm$html$Html$text('') : A3(
+		$elm$html$Html$node,
+		'details',
 		_List_fromArray(
 			[
-				$elm$html$Html$Attributes$class('body-note')
+				$elm$html$Html$Attributes$class('annots-card')
 			]),
 		_List_fromArray(
 			[
-				$author$project$Dashboard$rawHtml(
-				A2($elm$core$String$join, ' · ', annotations))
+				A3(
+				$elm$html$Html$node,
+				'summary',
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('annots-summary')
+					]),
+				_List_fromArray(
+					[
+						$elm$html$Html$text(
+						$author$project$Dashboard$annotationsLabel(
+							$elm$core$List$length(annotations)))
+					])),
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('annots')
+					]),
+				A2(
+					$elm$core$List$map,
+					function (a) {
+						return A2(
+							$elm$html$Html$div,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('body-note')
+								]),
+							_List_fromArray(
+								[
+									$author$project$Dashboard$rawHtml(a)
+								]));
+					},
+					annotations))
 			]));
 };
 var $elm$html$Html$button = _VirtualDom_node('button');
@@ -7333,7 +7371,7 @@ var $author$project$Dashboard$notesView = function (notes) {
 				]),
 			_List_fromArray(
 				[
-					$elm$html$Html$text(n)
+					$author$project$Dashboard$rawHtml(n)
 				]));
 	} else {
 		return $elm$html$Html$text('');

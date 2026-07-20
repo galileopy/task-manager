@@ -190,6 +190,27 @@ test('inline annotate form adds a note (surfaced in the view model)', async ({ p
   await expect(drow(page, title).locator('.body-note')).toContainText(note);
 });
 
+test('annotations render server-side markdown (link + bold)', async ({ page, request }) => {
+  const title = `dash md ${Date.now()}`;
+  const note = `[docs](https://example.com/x) and **bold**`;
+  await seed.next(request, title);
+
+  await page.goto('/dashboard.html');
+  const row = drow(page, title);
+  await row.locator('button.menu-toggle').click();
+  await row.locator('button.annot-toggle').click();
+  const input = row.locator('input.annot-input');
+  await input.fill(note);
+  await input.press('Enter');
+
+  // The markdown link becomes a real anchor (label as text, http href) and the
+  // **bold** becomes a <strong> — both inside the plain .body-note block.
+  const link = drow(page, title).locator('.body-note a');
+  await expect(link).toHaveText('docs');
+  await expect(link).toHaveAttribute('href', 'https://example.com/x');
+  await expect(drow(page, title).locator('.body-note strong')).toHaveText('bold');
+});
+
 test('inline tick form defers the task into the tickler', async ({ page, request }) => {
   const title = `dash tick ${Date.now()}`;
   const date = '2027-09-01';
