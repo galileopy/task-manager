@@ -253,6 +253,12 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     items = applyCapacityFilters(items, q);
     const tagFilter = [].concat(q.tag || []);
     if (tagFilter.length) items = items.filter((t) => tagFilter.every((tag) => t.tags.includes(tag)));
+    if (q.search) {
+      const needle = String(q.search).toLowerCase();
+      items = items.filter((t) =>
+        (t.title || '').toLowerCase().includes(needle) ||
+        (t.notes || '').toLowerCase().includes(needle));
+    }
     res.json(items);
   }));
 

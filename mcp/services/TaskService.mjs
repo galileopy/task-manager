@@ -31,6 +31,16 @@ const MODIFY_ATTRS = new Set([
 // Taskwarrior `status:` values used as filters across queries.
 const STATUS = { PENDING: 'pending', ALL: 'all' };
 
+// Project a task down to a chosen set of fields (compact listing). `uuid` is
+// always retained so the trimmed row is still actionable; unknown/absent keys
+// are simply skipped.
+function projectFields(task, fields) {
+  const keep = new Set(['uuid', ...fields]);
+  const out = {};
+  for (const key of keep) if (key in task) out[key] = task[key];
+  return out;
+}
+
 // rc flags every invocation needs (no shell, no confirmation prompts).
 const RC_CONFIRMATION_OFF = 'rc.confirmation=off';
 // `export` without this emits newline-delimited objects, not a JSON array.
@@ -62,13 +72,46 @@ export class TaskService {
     return JSON.parse(out || '[]');
   }
 
-  async list({ status = STATUS.PENDING, project, tag, limit } = {}) {
+  /**
+   * List tasks, filtered and shaped for a caller that must not dump the whole
+   * store. On top of the Taskwarrior-side filters (`status`/`project`/`tag`):
+   *   - `search`  — case-insensitive substring; keeps a task whose description
+   *                 OR any annotation matches. Applied in-process (TW's own
+   *                 `/regex/` search is column-config-dependent and not what we
+   *                 want here).
+   *   - `offset`  — skip this many after sorting, so a capped list can page
+   *                 instead of silently dropping everything past `limit`.
+   *   - `limit`   — max returned. Ranking is a STABLE urgency-desc sort with a
+   *                 uuid tiebreak, so `limit`+`offset` slice a deterministic
+   *                 order (TW export order is not guaranteed stable).
+   *   - `fields`  — array of key names to project each task down to (compact
+   *                 output). Unknown keys are dropped; `uuid` is always kept so
+   *                 a compact row is still actionable.
+   */
+  async list({ status = STATUS.PENDING, project, tag, search, offset = 0, limit, fields } = {}) {
     const filter = [];
     if (status && status !== STATUS.ALL) filter.push(`status:${status}`);
     if (project) filter.push(`project:${project}`);
     if (tag) filter.push(`+${tag}`);
     let tasks = await this.export(filter);
-    if (limit) tasks = tasks.slice(0, limit);
+
+    if (search) {
+      const needle = String(search).toLowerCase();
+      tasks = tasks.filter((t) => {
+        if ((t.description || '').toLowerCase().includes(needle)) return true;
+        return (t.annotations || []).some((a) =>
+          (a.description || '').toLowerCase().includes(needle));
+      });
+    }
+
+    // Stable rank: urgency desc, uuid asc as the tiebreak. Without this the
+    // slice below would page over TW's unspecified export order.
+    tasks.sort((a, b) => (b.urgency || 0) - (a.urgency || 0) || a.uuid.localeCompare(b.uuid));
+
+    const start = Number.isInteger(offset) && offset > 0 ? offset : 0;
+    tasks = limit ? tasks.slice(start, start + limit) : tasks.slice(start);
+
+    if (fields && fields.length) tasks = tasks.map((t) => projectFields(t, fields));
     return tasks;
   }
 
