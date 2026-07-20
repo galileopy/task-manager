@@ -776,31 +776,53 @@ effectiveTag viewTag tags =
 
 selectRows : State -> ProjectOpts -> List String -> List DashTask
 selectRows state opts tags =
-    let
-        base =
-            Dict.get state.view.state state.states |> Maybe.withDefault []
+    Dict.get state.view.state state.states
+        |> Maybe.withDefault []
+        |> applyFilters state.view opts tags
+        |> List.sortWith (sorterFor state.view.sort)
 
+
+{-| Apply the active project + tag filters (not the state chip, not the sort) to
+a bucket's task list. Shared by the visible-list builder and the chip counts so
+both narrow together. -}
+applyFilters : View -> ProjectOpts -> List String -> List DashTask -> List DashTask
+applyFilters v opts tags list =
+    let
         byProject =
-            case effectiveProject state.view.project opts of
+            case effectiveProject v.project opts of
                 Just p ->
                     if p == noProject then
-                        List.filter (\t -> t.project == Nothing) base
+                        List.filter (\t -> t.project == Nothing) list
 
                     else
-                        List.filter (\t -> t.project == Just p) base
+                        List.filter (\t -> t.project == Just p) list
 
                 Nothing ->
-                    base
-
-        byTag =
-            case effectiveTag state.view.tag tags of
-                Just t ->
-                    List.filter (\task -> List.member t task.tags) byProject
-
-                Nothing ->
-                    byProject
+                    list
     in
-    List.sortWith (sorterFor state.view.sort) byTag
+    case effectiveTag v.tag tags of
+        Just t ->
+            List.filter (\task -> List.member t task.tags) byProject
+
+        Nothing ->
+            byProject
+
+
+{-| Per-bucket counts for the state chips, narrowed by the active project + tag
+filters — so a chip badge reflects what that chip would show under the current
+filters, not the unfiltered store total. -}
+filteredCounts : State -> ProjectOpts -> List String -> Dict String Int
+filteredCounts state opts tags =
+    List.foldl
+        (\s acc ->
+            Dict.get s state.states
+                |> Maybe.withDefault []
+                |> applyFilters state.view opts tags
+                |> List.length
+                |> (\n -> Dict.insert s n acc)
+        )
+        Dict.empty
+        states
 
 
 sorterFor : String -> (DashTask -> DashTask -> Order)
@@ -955,7 +977,7 @@ listSection state opts tags =
     section []
         [ h2 [] [ text "Catalog" ]
         , div [ class "flex flex-wrap items-end justify-between gap-4 mb-5 border-b border-rule" ]
-            [ filterBar state.view state.counts
+            [ filterBar state.view (filteredCounts state opts tags)
             , div [ class "flex flex-wrap items-center gap-4 pb-2" ]
                 [ projectControl state.view opts
                 , tagControl state.view tags
