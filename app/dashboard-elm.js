@@ -7001,6 +7001,26 @@ var $author$project$Ui$hiddenBannerView = A2(
 		]),
 	_List_Nil);
 var $elm$html$Html$h2 = _VirtualDom_node('h2');
+var $elm$virtual_dom$VirtualDom$keyedNode = function (tag) {
+	return _VirtualDom_keyedNode(
+		_VirtualDom_noScript(tag));
+};
+var $elm$html$Html$Keyed$node = $elm$virtual_dom$VirtualDom$keyedNode;
+var $author$project$Dashboard$keyedRows = F2(
+	function (render, tasks) {
+		return A3(
+			$elm$html$Html$Keyed$node,
+			'tbody',
+			_List_Nil,
+			A2(
+				$elm$core$List$map,
+				function (t) {
+					return _Utils_Tuple2(
+						t.d,
+						render(t));
+				},
+				tasks));
+	});
 var $elm$html$Html$section = _VirtualDom_node('section');
 var $elm$html$Html$span = _VirtualDom_node('span');
 var $elm$html$Html$table = _VirtualDom_node('table');
@@ -7702,7 +7722,6 @@ var $author$project$Dashboard$taskRow = F7(
 						]))
 				]));
 	});
-var $elm$html$Html$tbody = _VirtualDom_node('tbody');
 var $author$project$Dashboard$inProgressSection = F6(
 	function (busyId, copyUi, annotUi, tickUi, menuUi, inProgress) {
 		return A2(
@@ -7737,19 +7756,16 @@ var $author$project$Dashboard$inProgressSection = F6(
 					_List_fromArray(
 						[
 							A2(
-							$elm$html$Html$tbody,
-							_List_Nil,
-							A2(
-								$elm$core$List$map,
-								A6(
-									$author$project$Dashboard$taskRow,
-									busyId,
-									copyUi,
-									annotUi,
-									tickUi,
-									menuUi,
-									{_: false, ac: false}),
-								inProgress.bc))
+							$author$project$Dashboard$keyedRows,
+							A6(
+								$author$project$Dashboard$taskRow,
+								busyId,
+								copyUi,
+								annotUi,
+								tickUi,
+								menuUi,
+								{_: false, ac: false}),
+							inProgress.bc)
 						]))
 				]));
 	});
@@ -8209,19 +8225,16 @@ var $author$project$Dashboard$listSection = F3(
 			_List_fromArray(
 				[
 					A2(
-					$elm$html$Html$tbody,
-					_List_Nil,
-					A2(
-						$elm$core$List$map,
-						A6(
-							$author$project$Dashboard$taskRow,
-							state.q,
-							state.w,
-							state.k,
-							state.m,
-							state.r,
-							{_: hideSomeday, ac: showNext}),
-						rows))
+					$author$project$Dashboard$keyedRows,
+					A6(
+						$author$project$Dashboard$taskRow,
+						state.q,
+						state.w,
+						state.k,
+						state.m,
+						state.r,
+						{_: hideSomeday, ac: showNext}),
+					rows)
 				]));
 		return A2(
 			$elm$html$Html$section,

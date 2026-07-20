@@ -412,9 +412,29 @@
     @apply block w-full h-full;
   }
 
+  /* The row-control icons are sized in px (not 1em) so they stay put regardless
+     of the surrounding text metrics. The actions kebab reads a touch larger to
+     match the visual weight of the old ⋯ glyph next to its text neighbours. */
+  .menu-toggle .icon {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+
+  .copy-id .icon,
+  .menu-item .icon {
+    width: 1rem;
+    height: 1rem;
+  }
+
   /* Match the copy/done buttons' box so the actions icon lines up in the row. */
   .menu-toggle {
     @apply inline-flex items-center justify-center min-w-[2.25rem];
+  }
+
+  /* Primary row action (start ⇄ done): a fixed min-width so swapping the label
+     never resizes the column or shifts the row. */
+  .c-default .btn {
+    @apply min-w-[4.5rem];
   }
 
   /* First-column "copy id" button: shows the short uuid, copies the full uuid
