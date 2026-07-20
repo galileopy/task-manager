@@ -183,6 +183,11 @@ test('inline annotate form adds a note (surfaced in the view model)', async ({ p
     .toContain(note);
   // UI: annotating does not move the task off the Next list.
   await expect(drow(page, title)).toBeVisible();
+  // UI: the annotation actually RENDERS in the row. metaBits/annotations go
+  // through the <inner-html> custom element (Elm 0.19 neuters property
+  // "innerHTML"); this asserts that splice path works so it can't silently
+  // blank out again.
+  await expect(drow(page, title).locator('.body-note')).toContainText(note);
 });
 
 test('inline tick form defers the task into the tickler', async ({ page, request }) => {

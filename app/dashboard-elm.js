@@ -7116,23 +7116,26 @@ var $author$project$Dashboard$annotForm = F3(
 					_List_Nil)
 				]));
 	});
-var $elm$virtual_dom$VirtualDom$property = F2(
+var $elm$virtual_dom$VirtualDom$attribute = F2(
 	function (key, value) {
 		return A2(
-			_VirtualDom_property,
-			_VirtualDom_noInnerHtmlOrFormAction(key),
-			_VirtualDom_noJavaScriptOrHtmlJson(value));
+			_VirtualDom_attribute,
+			_VirtualDom_noOnOrFormAction(key),
+			_VirtualDom_noJavaScriptOrHtmlUri(value));
 	});
-var $elm$html$Html$Attributes$property = $elm$virtual_dom$VirtualDom$property;
+var $elm$html$Html$Attributes$attribute = $elm$virtual_dom$VirtualDom$attribute;
+var $elm$virtual_dom$VirtualDom$node = function (tag) {
+	return _VirtualDom_node(
+		_VirtualDom_noScript(tag));
+};
+var $elm$html$Html$node = $elm$virtual_dom$VirtualDom$node;
 var $author$project$Dashboard$rawHtml = function (html) {
-	return A2(
-		$elm$html$Html$span,
+	return A3(
+		$elm$html$Html$node,
+		'inner-html',
 		_List_fromArray(
 			[
-				A2(
-				$elm$html$Html$Attributes$property,
-				'innerHTML',
-				$elm$json$Json$Encode$string(html))
+				A2($elm$html$Html$Attributes$attribute, 'content', html)
 			]),
 		_List_Nil);
 };
@@ -7149,14 +7152,6 @@ var $author$project$Dashboard$annotationsView = function (annotations) {
 				A2($elm$core$String$join, ' · ', annotations))
 			]));
 };
-var $elm$virtual_dom$VirtualDom$attribute = F2(
-	function (key, value) {
-		return A2(
-			_VirtualDom_attribute,
-			_VirtualDom_noOnOrFormAction(key),
-			_VirtualDom_noJavaScriptOrHtmlUri(value));
-	});
-var $elm$html$Html$Attributes$attribute = $elm$virtual_dom$VirtualDom$attribute;
 var $elm$html$Html$button = _VirtualDom_node('button');
 var $author$project$Dashboard$CopyUuid = function (a) {
 	return {$: 15, a: a};
