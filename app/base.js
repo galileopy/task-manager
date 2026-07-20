@@ -151,6 +151,7 @@ export function initPage() {
   ensurePalette();
   initTheme();
   mountAsideNav();
+  initNavCollapse();
   document.querySelectorAll('.js-open-palette').forEach((button) => {
     button.addEventListener('click', openPalette);
   });
@@ -187,6 +188,52 @@ function mountAsideNav() {
   nav.className = 'aside-nav';
   nav.innerHTML = `<p class="text-label font-semibold tracking-label uppercase text-muted mb-3">Go to</p><ul class="list-none m-0 p-0">${items}</ul>`;
   aside.prepend(nav);
+}
+
+// --- collapsible sidebar --------------------------------------------------
+// The shell's left rail (the "Go to" nav) had no way to get out of the way.
+// A toggle in the header actions flips `.nav-collapsed` on <html>; the CSS
+// then drops the grid to one column and hides the aside. The choice is pinned
+// to localStorage so it sticks across pages and reloads. An inline head snippet
+// (dashboard.html) applies the class before paint to avoid a layout flash.
+const NAV_KEY = 'navCollapsed';
+let navInitialized = false;
+
+function navCollapsed() {
+  return document.documentElement.classList.contains('nav-collapsed');
+}
+
+function applyNavCollapsed(collapsed) {
+  document.documentElement.classList.toggle('nav-collapsed', collapsed);
+  const btn = document.querySelector('.nav-toggle');
+  if (btn) {
+    btn.setAttribute('aria-expanded', String(!collapsed));
+    btn.textContent = collapsed ? '☰ nav' : '⟨ hide nav';
+  }
+}
+
+function initNavCollapse() {
+  if (navInitialized) return;
+  navInitialized = true;
+
+  let btn = document.querySelector('.nav-toggle');
+  if (!btn) {
+    btn = document.createElement('button');
+    btn.className = 'nav-toggle btn ghost';
+    btn.type = 'button';
+    btn.setAttribute('aria-label', 'Toggle navigation');
+    // Prefer the in-flow header actions (no overlap); fall back to the body.
+    const host = document.querySelector('.page-header-actions') || document.body;
+    host.prepend(btn);
+  }
+
+  applyNavCollapsed(window.localStorage.getItem(NAV_KEY) === '1');
+
+  btn.addEventListener('click', () => {
+    const next = !navCollapsed();
+    window.localStorage.setItem(NAV_KEY, next ? '1' : '0');
+    applyNavCollapsed(next);
+  });
 }
 
 // --- canonical dual theme -------------------------------------------------

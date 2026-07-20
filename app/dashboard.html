@@ -4,6 +4,7 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <script>/* theme-no-flash */(function(){try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark")t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+    <script>/* nav-no-flash */(function(){try{if(localStorage.getItem("navCollapsed")==="1")document.documentElement.classList.add("nav-collapsed");}catch(e){}})();</script>
     <title>Current Tasks</title>
     <!-- app.css = tokens + theme + base + components + shell + sidebar +
          palette (self-contained, built by Tailwind CLI). -->
