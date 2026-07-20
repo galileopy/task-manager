@@ -31,6 +31,18 @@ const MODIFY_ATTRS = new Set([
 // Taskwarrior `status:` values used as filters across queries.
 const STATUS = { PENDING: 'pending', ALL: 'all' };
 
+// GTD vocabulary the workflow verbs (capture/clarify/tickle) operate on. Kept
+// local rather than importing @tasks/shared so this service stays a
+// dependency-light CLI wrapper usable as the standalone stdio MCP. Mirrors
+// @tasks/shared/vocab TAG — keep the two in sync.
+const GTD_TAG = { IN: 'in', NEXT: 'next', WAITING: 'waiting', SOMEDAY: 'someday', TICK: 'tick' };
+// The mutually-exclusive bucket tags a clarify swaps between (tick is dateless
+// here — a dated tickler defer goes through tickle()).
+const GTD_STATE_TAGS = [GTD_TAG.IN, GTD_TAG.NEXT, GTD_TAG.WAITING, GTD_TAG.SOMEDAY];
+const CLARIFY_BUCKETS = new Set([GTD_TAG.NEXT, GTD_TAG.WAITING, GTD_TAG.SOMEDAY]);
+// A tickler date is a bare calendar day from the picker.
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 // Project a task down to a chosen set of fields (compact listing). `uuid` is
 // always retained so the trimmed row is still actionable; unknown/absent keys
 // are simply skipped.
@@ -153,6 +165,54 @@ export class TaskService {
 
   annotate(uuid, note) {
     return this.#command(uuid, 'annotate', [note]);
+  }
+
+  // ---- GTD workflow verbs (capture → clarify → engage) --------------------
+
+  /**
+   * GTD capture — the inbox front door. A new task tagged `+in` with no project
+   * and no other decisions; clarify() sorts it into a bucket later. Deliberately
+   * takes only the description so a spontaneous capture stays decision-free.
+   */
+  capture(description) {
+    return this.add(description, { tags: [GTD_TAG.IN] });
+  }
+
+  /**
+   * GTD clarify — sort an inbox (`+in`) task into a bucket. Clears every
+   * GTD-state tag (including `tick`) and sets the target bucket tag; optionally
+   * assigns a project and, for `waiting`, records who it's blocked on. `bucket`
+   * is one of next/waiting/someday. A dated tickler defer is tickle()'s job, not
+   * a clarify bucket.
+   */
+  async clarify(uuid, { bucket, project, waitingOn } = {}) {
+    if (!CLARIFY_BUCKETS.has(bucket)) {
+      throw new Error(`clarify: bucket must be one of ${[...CLARIFY_BUCKETS].join(', ')}`);
+    }
+    // The bucket tag must not appear in removeTags or modify()'s reconciliation
+    // would cancel the add.
+    const spec = {
+      addTags: [bucket],
+      removeTags: [...GTD_STATE_TAGS, GTD_TAG.TICK].filter((t) => t !== bucket),
+    };
+    if (project !== undefined) spec.project = project;
+    if (waitingOn !== undefined) spec.waitingon = waitingOn;
+    return this.modify(uuid, spec);
+  }
+
+  /**
+   * GTD tickle — defer a task into the tickler in one call: tag `+tick`, set
+   * `wait`+`due` to the date (a future `wait` parks the task out of the pending
+   * set until then), and clear the GTD-state tags. `date` is YYYY-MM-DD.
+   */
+  async tickle(uuid, { date } = {}) {
+    if (!ISO_DATE.test(date || '')) throw new Error('tickle: date must be YYYY-MM-DD');
+    return this.modify(uuid, {
+      wait: date,
+      due: date,
+      addTags: [GTD_TAG.TICK],
+      removeTags: GTD_STATE_TAGS,
+    });
   }
 
   /**

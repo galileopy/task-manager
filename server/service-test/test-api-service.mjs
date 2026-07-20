@@ -57,4 +57,15 @@ export class TestApiService {
   patchTask(id, body) {
     return this.#json('PATCH', `/api/v1/tasks/${id}`, body);
   }
+
+  // --- GTD workflow verbs (POST /api/v1/gtd/*) ---
+  gtdCapture(description) {
+    return this.#json('POST', '/api/v1/gtd/capture', { description });
+  }
+  gtdClarify(body) {
+    return this.#json('POST', '/api/v1/gtd/clarify', body);
+  }
+  gtdTickle(uuid, date) {
+    return this.#json('POST', '/api/v1/gtd/tickle', { uuid, date });
+  }
 }
