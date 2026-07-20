@@ -215,6 +215,32 @@ test('annotations render server-side markdown (link + bold)', async ({ page, req
   await expect(drow(page, title).locator('.body-note strong')).toHaveText('bold');
 });
 
+test('a row action refreshes the list in place — the task drops out and the chip count falls', async ({
+  page,
+  request,
+}) => {
+  const stay = `dash stay ${Date.now()}`;
+  const move = `dash move ${Date.now()}`;
+  await seed.next(request, stay);
+  await seed.next(request, move);
+
+  await page.goto('/dashboard.html');
+  // Both on the Next list, chip counts two.
+  await expect(drow(page, move)).toBeVisible();
+  await expect(chip(page, 'Next').locator('.count')).toHaveText('2');
+
+  // Send one to Someday from its row menu — no manual reload.
+  const row = drow(page, move);
+  await row.locator('button.menu-toggle').click();
+  await row.getByRole('button', { name: 'Someday' }).click();
+
+  // The moved task leaves the Next list, the other stays, and the chip count
+  // drops to one — all from the automatic refetch after the write.
+  await expect(drow(page, move)).toHaveCount(0);
+  await expect(drow(page, stay)).toBeVisible();
+  await expect(chip(page, 'Next').locator('.count')).toHaveText('1');
+});
+
 test('inline tick form defers the task into the tickler', async ({ page, request }) => {
   const title = `dash tick ${Date.now()}`;
   const date = '2027-09-01';
