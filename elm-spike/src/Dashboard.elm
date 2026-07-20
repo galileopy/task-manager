@@ -983,18 +983,22 @@ taskRow busyId annotUi tickUi menuUi opts t =
             busyId == Just t.uuid
     in
     Html.tr [ class t.cardClass ]
-        [ td [ class "c-desc" ]
+        [ td [ class "c-copyid" ]
+            [ button
+                [ class "btn ghost copy-id"
+                , type_ "button"
+                , A.attribute "title" "copy id"
+                , A.attribute "aria-label" "copy id"
+                , onClick (CopyUuid t.uuid)
+                ]
+                [ text t.shortUuid ]
+            ]
+        , td [ class "c-desc" ]
             [ div [ class "desc-line" ] [ span [ class "desc font-semibold" ] [ text t.desc ] ]
             , pillsRow t.pills
             , annotationsView t.annotations
             ]
         , td [ class "c-meta" ] [ rawHtml (String.join " · " t.metaBits) ]
-        , td [ class "c-id" ]
-            [ div [ class "inline-flex items-center gap-2 whitespace-nowrap" ]
-                [ span [ class "uuid" ] [ text t.shortUuid ]
-                , Ui.actionButton False "copy" False (CopyUuid t.uuid)
-                ]
-            ]
         , td [ class "c-default" ]
             [ if t.isActive then
                 button [ class "btn", type_ "button", disabled busy, onClick (RunAction t.uuid "done") ] [ text "done" ]

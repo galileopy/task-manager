@@ -6955,41 +6955,6 @@ var $author$project$Dashboard$RunAction = F2(
 var $author$project$Dashboard$ToggleMenu = function (a) {
 	return {$: 12, a: a};
 };
-var $elm$html$Html$button = _VirtualDom_node('button');
-var $elm$html$Html$Attributes$disabled = $elm$html$Html$Attributes$boolProperty('disabled');
-var $elm$virtual_dom$VirtualDom$Normal = function (a) {
-	return {$: 0, a: a};
-};
-var $elm$virtual_dom$VirtualDom$on = _VirtualDom_on;
-var $elm$html$Html$Events$on = F2(
-	function (event, decoder) {
-		return A2(
-			$elm$virtual_dom$VirtualDom$on,
-			event,
-			$elm$virtual_dom$VirtualDom$Normal(decoder));
-	});
-var $elm$html$Html$Events$onClick = function (msg) {
-	return A2(
-		$elm$html$Html$Events$on,
-		'click',
-		$elm$json$Json$Decode$succeed(msg));
-};
-var $author$project$Ui$actionButton = F4(
-	function (busy, label, danger, msg) {
-		return A2(
-			$elm$html$Html$button,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class(
-					danger ? 'btn ghost danger' : 'btn ghost'),
-					$elm$html$Html$Attributes$disabled(busy),
-					$elm$html$Html$Events$onClick(msg)
-				]),
-			_List_fromArray(
-				[
-					$elm$html$Html$text(label)
-				]));
-	});
 var $author$project$Dashboard$SetAnnotValue = F2(
 	function (a, b) {
 		return {$: 7, a: a, b: b};
@@ -7011,6 +6976,7 @@ var $elm$html$Html$Events$alwaysStop = function (x) {
 var $elm$virtual_dom$VirtualDom$MayStopPropagation = function (a) {
 	return {$: 1, a: a};
 };
+var $elm$virtual_dom$VirtualDom$on = _VirtualDom_on;
 var $elm$html$Html$Events$stopPropagationOn = F2(
 	function (event, decoder) {
 		return A2(
@@ -7135,6 +7101,8 @@ var $elm$virtual_dom$VirtualDom$attribute = F2(
 			_VirtualDom_noJavaScriptOrHtmlUri(value));
 	});
 var $elm$html$Html$Attributes$attribute = $elm$virtual_dom$VirtualDom$attribute;
+var $elm$html$Html$button = _VirtualDom_node('button');
+var $elm$html$Html$Attributes$disabled = $elm$html$Html$Attributes$boolProperty('disabled');
 var $author$project$Dashboard$ToggleAnnot = function (a) {
 	return {$: 6, a: a};
 };
@@ -7151,6 +7119,22 @@ var $elm$core$List$append = F2(
 	});
 var $elm$core$List$concat = function (lists) {
 	return A3($elm$core$List$foldr, $elm$core$List$append, _List_Nil, lists);
+};
+var $elm$virtual_dom$VirtualDom$Normal = function (a) {
+	return {$: 0, a: a};
+};
+var $elm$html$Html$Events$on = F2(
+	function (event, decoder) {
+		return A2(
+			$elm$virtual_dom$VirtualDom$on,
+			event,
+			$elm$virtual_dom$VirtualDom$Normal(decoder));
+	});
+var $elm$html$Html$Events$onClick = function (msg) {
+	return A2(
+		$elm$html$Html$Events$on,
+		'click',
+		$elm$json$Json$Decode$succeed(msg));
 };
 var $elm$html$Html$Attributes$type_ = $elm$html$Html$Attributes$stringProperty('type');
 var $author$project$Dashboard$menuBtn = F4(
@@ -7340,6 +7324,30 @@ var $author$project$Dashboard$taskRow = F6(
 					$elm$html$Html$td,
 					_List_fromArray(
 						[
+							$elm$html$Html$Attributes$class('c-copyid')
+						]),
+					_List_fromArray(
+						[
+							A2(
+							$elm$html$Html$button,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('btn ghost copy-id'),
+									$elm$html$Html$Attributes$type_('button'),
+									A2($elm$html$Html$Attributes$attribute, 'title', 'copy id'),
+									A2($elm$html$Html$Attributes$attribute, 'aria-label', 'copy id'),
+									$elm$html$Html$Events$onClick(
+									$author$project$Dashboard$CopyUuid(t.d))
+								]),
+							_List_fromArray(
+								[
+									$elm$html$Html$text(t.a6)
+								]))
+						])),
+					A2(
+					$elm$html$Html$td,
+					_List_fromArray(
+						[
 							$elm$html$Html$Attributes$class('c-desc')
 						]),
 					_List_fromArray(
@@ -7376,40 +7384,6 @@ var $author$project$Dashboard$taskRow = F6(
 						[
 							$author$project$Dashboard$rawHtml(
 							A2($elm$core$String$join, ' · ', t.aM))
-						])),
-					A2(
-					$elm$html$Html$td,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('c-id')
-						]),
-					_List_fromArray(
-						[
-							A2(
-							$elm$html$Html$div,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('inline-flex items-center gap-2 whitespace-nowrap')
-								]),
-							_List_fromArray(
-								[
-									A2(
-									$elm$html$Html$span,
-									_List_fromArray(
-										[
-											$elm$html$Html$Attributes$class('uuid')
-										]),
-									_List_fromArray(
-										[
-											$elm$html$Html$text(t.a6)
-										])),
-									A4(
-									$author$project$Ui$actionButton,
-									false,
-									'copy',
-									false,
-									$author$project$Dashboard$CopyUuid(t.d))
-								]))
 						])),
 					A2(
 					$elm$html$Html$td,
