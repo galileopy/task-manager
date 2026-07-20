@@ -36,6 +36,13 @@ launchd lifecycle.
   querystring). Details in `server/CLAUDE.md`.
 - **Vocabulary is shared, not duplicated.** GTD tags/statuses come from `@tasks/shared/vocab`;
   don't re-declare them per package.
+- **Transport parity — every MCP tool has a matching REST endpoint.** The two transports
+  (`@tasks/mcp` tools and `@tasks/server`'s `/api/v1/*` routes) expose the *same* capability
+  set. When adding or changing a capability, put the logic in the shared `TaskService`
+  (`mcp/services/TaskService.mjs`) **first**, then expose it on **both** transports — an MCP
+  tool in `mcp/tools/` and a REST route in `server/`. Never implement behaviour in one
+  transport that the other can't reach; the service is the single source of truth, the
+  transports are thin exposure layers over it.
 
 ## Commands (run from this workspace root)
 
