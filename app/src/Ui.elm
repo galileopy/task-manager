@@ -17,6 +17,7 @@ module Ui exposing
     , numberField
     , SelectFieldConfig
     , selectField
+    , icon
     )
 
 {-| Shared view helpers duplicated across the app pages (Tickler,
@@ -27,7 +28,7 @@ the busy-disable action-button pattern.
 import Api exposing (Task)
 import Dates
 import Html exposing (Html, button, div, h2, header, input, label, option, select, span, text)
-import Html.Attributes exposing (class, disabled, for, hidden, id, selected, type_, value)
+import Html.Attributes exposing (attribute, class, disabled, for, hidden, id, selected, type_, value)
 import Html.Events exposing (onClick, onInput, stopPropagationOn)
 import Json.Decode as D
 
@@ -267,3 +268,64 @@ selectField config =
                 config.options
             )
         ]
+
+
+
+-- ICONS
+
+
+{-| An inline SVG icon, rendered through the `<inner-html>` custom element — the
+same trick `Dashboard.rawHtml` uses. Elm 0.19's XSS guard rewrites a direct
+`property "innerHTML"` to `data-innerHTML`, and `elm/svg` isn't a dependency, so
+we hand a fixed in-source SVG string to `<inner-html>` and it assigns its own
+`innerHTML`. The markup is a constant (no external request — CSP-safe) sized to
+`1em` and drawn with `currentColor`, so an icon takes the text colour of the
+button it sits in. Unknown names render an empty `<svg>`. The host page must
+define the `<inner-html>` element (dashboard.html does).
+-}
+icon : String -> Html msg
+icon name =
+    Html.node "inner-html"
+        [ class "icon", attribute "aria-hidden" "true", attribute "content" (iconSvg name) ]
+        []
+
+
+iconSvg : String -> String
+iconSvg name =
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 24 24\" width=\"1em\" height=\"1em\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" focusable=\"false\">"
+        ++ iconBody name
+        ++ "</svg>"
+
+
+{-| The path/shape markup for each named icon (feather-style, 24×24). Add a case
+to grow the set. -}
+iconBody : String -> String
+iconBody name =
+    case name of
+        "dots" ->
+            -- vertical kebab (the row actions menu)
+            "<circle cx=\"12\" cy=\"5\" r=\"1.7\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"12\" cy=\"12\" r=\"1.7\" fill=\"currentColor\" stroke=\"none\"/><circle cx=\"12\" cy=\"19\" r=\"1.7\" fill=\"currentColor\" stroke=\"none\"/>"
+
+        "copy" ->
+            "<rect x=\"9\" y=\"9\" width=\"12\" height=\"12\" rx=\"2\"/><path d=\"M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1\"/>"
+
+        "check" ->
+            "<path d=\"M20 6 9 17l-5-5\"/>"
+
+        "moon" ->
+            "<path d=\"M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z\"/>"
+
+        "clock" ->
+            "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path d=\"M12 7.5V12l3 1.8\"/>"
+
+        "edit" ->
+            "<path d=\"M12 20h9\"/><path d=\"M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4z\"/>"
+
+        "square" ->
+            "<rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"1.5\"/>"
+
+        "arrow-right" ->
+            "<path d=\"M5 12h14\"/><path d=\"M13 6l6 6-6 6\"/>"
+
+        _ ->
+            ""

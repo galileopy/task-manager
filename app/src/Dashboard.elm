@@ -1101,7 +1101,7 @@ taskRow busyId copyUi annotUi tickUi menuUi opts t =
                     , disabled busy
                     , onClick (ToggleMenu t.uuid)
                     ]
-                    [ text "⋯" ]
+                    [ Ui.icon "dots" ]
                 , if menuUi == Just t.uuid then
                     div [ class "menu-pop" ] (menuItems busy opts t)
 
@@ -1126,10 +1126,10 @@ copyIdButton copyStage t =
                     ( " is-copying", [ span [ class "copy-spinner", A.attribute "aria-hidden" "true" ] [] ] )
 
                 Just Copied ->
-                    ( " is-copied", [ text "copied" ] )
+                    ( " is-copied", [ Ui.icon "check", span [ class "copy-id-label" ] [ text "copied" ] ] )
 
                 Nothing ->
-                    ( "", [ text t.shortUuid ] )
+                    ( "", [ Ui.icon "copy", span [ class "copy-id-label" ] [ text t.shortUuid ] ] )
     in
     button
         [ class ("btn ghost copy-id" ++ extraClass)
@@ -1147,14 +1147,14 @@ menuItems : Bool -> RowOpts -> DashTask -> List (Html Msg)
 menuItems busy opts t =
     List.concat
         [ if opts.showNext then
-            [ menuBtn busy "" "Next" (RunAction t.uuid "next") ]
+            [ menuBtn busy "arrow-right" "" "Next" (RunAction t.uuid "next") ]
 
           else
             []
         , if t.isActive then
             -- Started task: default action (Done) is the direct button; the
             -- menu carries Stop (un-start).
-            [ menuBtn busy "" "Stop" (RunAction t.uuid "stop") ]
+            [ menuBtn busy "square" "" "Stop" (RunAction t.uuid "stop") ]
 
           else
             []
@@ -1162,25 +1162,25 @@ menuItems busy opts t =
             []
 
           else
-            [ menuBtn busy "" "Someday" (RunAction t.uuid "someday") ]
+            [ menuBtn busy "moon" "" "Someday" (RunAction t.uuid "someday") ]
         , if t.isActive then
             []
 
           else
-            [ menuBtn busy "tick-toggle" "Tickler…" (ToggleTick t.uuid) ]
-        , [ menuBtn busy "annot-toggle" "Note…" (ToggleAnnot t.uuid) ]
+            [ menuBtn busy "clock" "tick-toggle" "Tickler…" (ToggleTick t.uuid) ]
+        , [ menuBtn busy "edit" "annot-toggle" "Note…" (ToggleAnnot t.uuid) ]
         , if t.isActive then
             -- Non-started task: default action (Start) is the direct button;
             -- Done lives in the menu.
             []
 
           else
-            [ menuBtn busy "" "Done" (RunAction t.uuid "done") ]
+            [ menuBtn busy "check" "" "Done" (RunAction t.uuid "done") ]
         ]
 
 
-menuBtn : Bool -> String -> String -> Msg -> Html Msg
-menuBtn busy extraClass label msg =
+menuBtn : Bool -> String -> String -> String -> Msg -> Html Msg
+menuBtn busy iconName extraClass label msg =
     button
         [ class
             ("menu-item"
@@ -1195,7 +1195,7 @@ menuBtn busy extraClass label msg =
         , disabled busy
         , onClick msg
         ]
-        [ text label ]
+        [ Ui.icon iconName, span [ class "menu-item-label" ] [ text label ] ]
 
 
 {-| Pills get their own row under the title (not inline with it). -}
