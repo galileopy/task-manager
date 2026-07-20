@@ -16,11 +16,13 @@ context/energy/time/waiting/defer meta convention) — this page keeps its own
 small row type and view instead. `Ui.actionButton` (the busy-disable pattern)
 and `Ui.warn`/`Ui.bannerView` are still reused directly.
 
-To reproduce the "splice trusted HTML" behavior faithfully without a full
-sanitizer, `metaBits`/`annotations` are rendered via
-`Html.Attributes.property "innerHTML"` — a direct DOM-property assignment,
-the same trust boundary the JS already has (the fragments come from our own
-server, never from the task description itself, which is escaped upstream).
+To reproduce the "splice trusted HTML" behavior, `metaBits`/`annotations` are
+rendered through the `<inner-html>` custom element (see `rawHtml` and
+dashboard.html). A direct `property "innerHTML"` does NOT work — Elm 0.19's XSS
+guard rewrites that key to `data-innerHTML` — so the fragment is passed as a
+plain `content` attribute and the element assigns its own `innerHTML`. Same
+trust boundary the JS already had (the fragments come from our own server,
+never from the task description itself, which is escaped upstream).
 
 **Querystring** (`?state=`, `?project=`, `?tag=`, `?sort=`) — flags-in/
 port-out, the pattern `ProjectDetail.elm`/`WeeklyReview.elm` established:
@@ -48,7 +50,7 @@ host page wires to `history.replaceState` (see dashboard-elm.html).
 import Browser
 import Dict exposing (Dict)
 import Html exposing (Html, button, div, form, h2, input, label, option, section, select, span, table, tbody, td, text, tr)
-import Html.Attributes as A exposing (class, disabled, hidden, id, property, selected, type_, value)
+import Html.Attributes as A exposing (class, disabled, hidden, id, selected, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
 import Http
 import Json.Decode as D
@@ -1234,11 +1236,16 @@ annotationsView annotations =
             [ rawHtml (String.join " · " annotations) ]
 
 
-{-| Splice a pre-escaped HTML fragment straight into the DOM via the
-`innerHTML` property — see module doc for the trust boundary this mirrors. -}
+{-| Splice a pre-escaped HTML fragment (server-built, e.g. a due `<span>` or an
+annotation `<a>` link) into the DOM. Elm 0.19 rewrites a `property "innerHTML"`
+to a `data-innerHTML` attribute as an XSS guard, so that approach renders
+nothing — instead we hand the fragment to the `<inner-html>` custom element
+(defined in dashboard.html), which assigns its own `innerHTML` from the plain
+`content` attribute. Same trust boundary the JS version had: the fragment comes
+from our own server, never from the (escaped-upstream) task description. -}
 rawHtml : String -> Html Msg
 rawHtml html =
-    span [ property "innerHTML" (E.string html) ] []
+    Html.node "inner-html" [ A.attribute "content" html ] []
 
 
 {-| The tickler date form. Opened from the row menu's "Tickler…" item; hidden
