@@ -117,6 +117,7 @@ type alias State =
     , view : View
     , annotUi : RowUi
     , tickUi : RowUi
+    , menuUi : Maybe String
     , busyId : Maybe String
     , banner : Maybe Ui.Banner
     }
@@ -238,6 +239,7 @@ type Msg
     | ToggleTick String
     | SetTickValue String String
     | SubmitTick String
+    | ToggleMenu String
     | RunAction String String
     | Wrote (Result Http.Error ())
     | CopyUuid String
@@ -261,6 +263,7 @@ update msg model =
                     , counts = payload.counts
                     , annotUi = NoRowUi
                     , tickUi = NoRowUi
+                    , menuUi = Nothing
                     , busyId = Nothing
                 }
             , Cmd.none
@@ -285,6 +288,7 @@ freshState search payload =
     , view = viewFromSearch search
     , annotUi = NoRowUi
     , tickUi = NoRowUi
+    , menuUi = Nothing
     , busyId = Nothing
     , banner = Nothing
     }
@@ -306,7 +310,7 @@ updateLoaded msg state =
             withCurrentView (\v -> { v | sort = raw }) state
 
         ToggleAnnot uuid ->
-            ( Loaded { state | annotUi = toggleRowUi state.annotUi uuid }, Cmd.none )
+            ( Loaded { state | annotUi = toggleRowUi state.annotUi uuid, tickUi = NoRowUi, menuUi = Nothing }, Cmd.none )
 
         SetAnnotValue uuid v ->
             ( Loaded { state | annotUi = setRowUiValue state.annotUi uuid v }, Cmd.none )
@@ -326,7 +330,7 @@ updateLoaded msg state =
                     ( Loaded state, Cmd.none )
 
         ToggleTick uuid ->
-            ( Loaded { state | tickUi = toggleRowUi state.tickUi uuid }, Cmd.none )
+            ( Loaded { state | tickUi = toggleRowUi state.tickUi uuid, annotUi = NoRowUi, menuUi = Nothing }, Cmd.none )
 
         SetTickValue uuid v ->
             ( Loaded { state | tickUi = setRowUiValue state.tickUi uuid v }, Cmd.none )
@@ -345,8 +349,23 @@ updateLoaded msg state =
                 Nothing ->
                     ( Loaded state, Cmd.none )
 
+        ToggleMenu uuid ->
+            ( Loaded
+                { state
+                    | menuUi =
+                        if state.menuUi == Just uuid then
+                            Nothing
+
+                        else
+                            Just uuid
+                    , annotUi = NoRowUi
+                    , tickUi = NoRowUi
+                }
+            , Cmd.none
+            )
+
         RunAction uuid action ->
-            ( Loaded { state | busyId = Just uuid }, postAction uuid action )
+            ( Loaded { state | busyId = Just uuid, menuUi = Nothing }, postAction uuid action )
 
         Wrote (Ok ()) ->
             ( Loaded state, reload )
@@ -807,7 +826,7 @@ view model =
                     Nothing ->
                         Ui.hiddenBannerView
                 , if state.inProgress.count > 0 then
-                    inProgressSection state.busyId state.annotUi state.tickUi state.inProgress
+                    inProgressSection state.busyId state.annotUi state.tickUi state.menuUi state.inProgress
 
                   else
                     text ""
@@ -815,12 +834,12 @@ view model =
                 ]
 
 
-inProgressSection : Maybe String -> RowUi -> RowUi -> InProgress -> Html Msg
-inProgressSection busyId annotUi tickUi inProgress =
+inProgressSection : Maybe String -> RowUi -> RowUi -> Maybe String -> InProgress -> Html Msg
+inProgressSection busyId annotUi tickUi menuUi inProgress =
     section []
         [ h2 [] [ text "In progress ", span [ class "count" ] [ text (String.fromInt inProgress.count) ] ]
         , table [ class "task-table" ]
-            [ tbody [] (List.map (taskRow busyId annotUi tickUi { showNext = False, hideSomeday = False }) inProgress.tasks) ]
+            [ tbody [] (List.map (taskRow busyId annotUi tickUi menuUi { showNext = False, hideSomeday = False }) inProgress.tasks) ]
         ]
 
 
@@ -872,7 +891,7 @@ listSection state opts tags =
 
             else
                 table [ class "task-table" ]
-                    [ tbody [] (List.map (taskRow state.busyId state.annotUi state.tickUi { showNext = showNext, hideSomeday = hideSomeday }) rows) ]
+                    [ tbody [] (List.map (taskRow state.busyId state.annotUi state.tickUi state.menuUi { showNext = showNext, hideSomeday = hideSomeday }) rows) ]
     in
     section []
         [ h2 [] [ text "Catalog" ]
@@ -957,8 +976,8 @@ type alias RowOpts =
     { showNext : Bool, hideSomeday : Bool }
 
 
-taskRow : Maybe String -> RowUi -> RowUi -> RowOpts -> DashTask -> Html Msg
-taskRow busyId annotUi tickUi opts t =
+taskRow : Maybe String -> RowUi -> RowUi -> Maybe String -> RowOpts -> DashTask -> Html Msg
+taskRow busyId annotUi tickUi menuUi opts t =
     let
         busy =
             busyId == Just t.uuid
@@ -976,32 +995,90 @@ taskRow busyId annotUi tickUi opts t =
                 , Ui.actionButton False "copy" False (CopyUuid t.uuid)
                 ]
             ]
-        , td [ class "c-next" ]
-            [ if opts.showNext then
-                Ui.actionButton busy "next" False (RunAction t.uuid "next")
-
-              else
-                text ""
-            ]
-        , td [ class "c-start" ]
+        , td [ class "c-default" ]
             [ if t.isActive then
-                Ui.actionButton busy "stop" False (RunAction t.uuid "stop")
+                button [ class "btn", type_ "button", disabled busy, onClick (RunAction t.uuid "done") ] [ text "done" ]
 
               else
-                Ui.actionButton busy "start" False (RunAction t.uuid "start")
+                button [ class "btn", type_ "button", disabled busy, onClick (RunAction t.uuid "start") ] [ text "start" ]
             ]
-        , td [ class "c-someday" ]
-            [ if t.isActive || opts.hideSomeday then
-                text ""
+        , td [ class "c-actions" ]
+            [ div [ class "row-menu" ]
+                [ button
+                    [ class "btn ghost menu-toggle"
+                    , type_ "button"
+                    , A.attribute "aria-label" "actions"
+                    , disabled busy
+                    , onClick (ToggleMenu t.uuid)
+                    ]
+                    [ text "⋯" ]
+                , if menuUi == Just t.uuid then
+                    div [ class "menu-pop" ] (menuItems busy opts t)
 
-              else
-                Ui.actionButton busy "someday" False (RunAction t.uuid "someday")
+                  else
+                    text ""
+                ]
+            , tickForm busy tickUi t
+            , annotForm busy annotUi t
             ]
-        , td [ class "c-tick" ] (tickCell busy tickUi t)
-        , td [ class "c-done" ]
-            [ button [ class "btn", type_ "button", disabled busy, onClick (RunAction t.uuid "done") ] [ text "done" ] ]
-        , td [ class "c-note" ] (annotCell busy annotUi t)
         ]
+
+
+{-| The actions available inside a row's popover menu. Order mirrors the old
+inline layout: Next, Start/Stop, Someday, then the two form-openers. -}
+menuItems : Bool -> RowOpts -> DashTask -> List (Html Msg)
+menuItems busy opts t =
+    List.concat
+        [ if opts.showNext then
+            [ menuBtn busy "" "Next" (RunAction t.uuid "next") ]
+
+          else
+            []
+        , if t.isActive then
+            -- Started task: default action (Done) is the direct button; the
+            -- menu carries Stop (un-start).
+            [ menuBtn busy "" "Stop" (RunAction t.uuid "stop") ]
+
+          else
+            []
+        , if t.isActive || opts.hideSomeday then
+            []
+
+          else
+            [ menuBtn busy "" "Someday" (RunAction t.uuid "someday") ]
+        , if t.isActive then
+            []
+
+          else
+            [ menuBtn busy "tick-toggle" "Tickler…" (ToggleTick t.uuid) ]
+        , [ menuBtn busy "annot-toggle" "Note…" (ToggleAnnot t.uuid) ]
+        , if t.isActive then
+            -- Non-started task: default action (Start) is the direct button;
+            -- Done lives in the menu.
+            []
+
+          else
+            [ menuBtn busy "" "Done" (RunAction t.uuid "done") ]
+        ]
+
+
+menuBtn : Bool -> String -> String -> Msg -> Html Msg
+menuBtn busy extraClass label msg =
+    button
+        [ class
+            ("menu-item"
+                ++ (if extraClass == "" then
+                        ""
+
+                    else
+                        " " ++ extraClass
+                   )
+            )
+        , type_ "button"
+        , disabled busy
+        , onClick msg
+        ]
+        [ text label ]
 
 
 {-| Pills get their own row under the title (not inline with it). -}
@@ -1058,35 +1135,32 @@ rawHtml html =
     span [ property "innerHTML" (E.string html) ] []
 
 
-tickCell : Bool -> RowUi -> DashTask -> List (Html Msg)
-tickCell busy tickUi t =
-    if t.isActive then
-        []
-
-    else
-        [ button [ class "btn ghost tick-toggle", type_ "button", disabled busy, onClick (ToggleTick t.uuid) ] [ text "tick" ]
-        , form
-            [ class "tick-form"
-            , hidden (rowUiValueFor tickUi t.uuid == Nothing)
-            , onSubmit (SubmitTick t.uuid)
+{-| The tickler date form. Opened from the row menu's "Tickler…" item; hidden
+until then. Kept as its own node (not inside the popover) so it stays visible
+after the menu closes. -}
+tickForm : Bool -> RowUi -> DashTask -> Html Msg
+tickForm busy tickUi t =
+    form
+        [ class "tick-form"
+        , hidden (rowUiValueFor tickUi t.uuid == Nothing)
+        , onSubmit (SubmitTick t.uuid)
+        ]
+        [ input
+            [ class "input tick-input"
+            , type_ "date"
+            , A.required True
+            , value (Maybe.withDefault "" (rowUiValueFor tickUi t.uuid))
+            , onInput (SetTickValue t.uuid)
             ]
-            [ input
-                [ class "input tick-input"
-                , type_ "date"
-                , A.required True
-                , value (Maybe.withDefault "" (rowUiValueFor tickUi t.uuid))
-                , onInput (SetTickValue t.uuid)
-                ]
-                []
-            , button [ class "btn ghost tick-set", type_ "submit", disabled busy ] [ text "set" ]
-            ]
+            []
+        , button [ class "btn ghost tick-set", type_ "submit", disabled busy ] [ text "set" ]
         ]
 
 
-annotCell : Bool -> RowUi -> DashTask -> List (Html Msg)
-annotCell busy annotUi t =
-    [ button [ class "btn ghost annot-toggle", type_ "button", disabled busy, onClick (ToggleAnnot t.uuid) ] [ text "note" ]
-    , form
+{-| The note form. Opened from the row menu's "Note…" item; hidden until then. -}
+annotForm : Bool -> RowUi -> DashTask -> Html Msg
+annotForm busy annotUi t =
+    form
         [ class "annot-form"
         , hidden (rowUiValueFor annotUi t.uuid == Nothing)
         , onSubmit (SubmitAnnot t.uuid)
@@ -1100,7 +1174,6 @@ annotCell busy annotUi t =
             ]
             []
         ]
-    ]
 
 
 

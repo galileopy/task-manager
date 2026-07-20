@@ -169,6 +169,8 @@ test('inline annotate form adds a note (surfaced in the view model)', async ({ p
 
   await page.goto('/dashboard.html');
   const row = drow(page, title);
+  // Note is now behind the per-row actions popover; open it first.
+  await row.locator('button.menu-toggle').click();
   await row.locator('button.annot-toggle').click();
   const input = row.locator('input.annot-input');
   await expect(input).toBeVisible();
@@ -190,6 +192,8 @@ test('inline tick form defers the task into the tickler', async ({ page, request
 
   await page.goto('/dashboard.html');
   const row = drow(page, title);
+  // Tickler is now behind the per-row actions popover; open it first.
+  await row.locator('button.menu-toggle').click();
   await row.locator('button.tick-toggle').click();
   await row.locator('input.tick-input').fill(date);
   await row.locator('button.tick-set').click();
