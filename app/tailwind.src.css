@@ -288,7 +288,9 @@
 
   .btn {
     @apply bg-accent text-on-accent py-2 px-4 rounded-1 cursor-pointer text-ui font-semibold;
-    border: none;
+    /* transparent border keeps solid buttons the same box height as ghost
+       buttons (which carry a 1px border), so rows line up */
+    border: 1px solid transparent;
     font-family: inherit;
   }
 
@@ -340,6 +342,40 @@
   .row-actions .btn {
     @apply py-1 px-3;
     font-size: 12px;
+  }
+
+  /* Per-row actions popover (dashboard rows: Done stays direct, the rest
+     collapse behind the ⋯ toggle). */
+  .row-menu {
+    @apply relative inline-block;
+  }
+
+  /* Match the copy/done text buttons' box so ⋯ lines up in the row. */
+  .menu-toggle {
+    @apply inline-flex items-center justify-center min-w-[2.25rem];
+  }
+
+  .menu-pop {
+    @apply absolute right-0 top-full mt-1 z-20 min-w-[9rem] flex flex-col border border-solid border-rule rounded-2 bg-bg overflow-hidden;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .menu-item {
+    @apply w-full text-left bg-transparent py-2 px-4 text-fg text-ui cursor-pointer whitespace-nowrap;
+    border: none;
+    border-bottom: 1px solid var(--color-rule);
+  }
+
+  .menu-item:last-child {
+    border-bottom: none;
+  }
+
+  .menu-item:hover:not(:disabled) {
+    @apply bg-accent-wash;
+  }
+
+  .menu-item:disabled {
+    @apply opacity-60 cursor-not-allowed;
   }
 
   .banner {
