@@ -11,7 +11,7 @@ status "deleted" and can be recovered until a purge. Use this instead of complet
 you decided not to do.
 
 Parameters:
-  - uuid: The task uuid (full or last 4 characters). Never an integer id — those are relative and shift. (required)
+  - uuid: The task uuid (full UUID or a leading prefix — Taskwarrior matches the START of the uuid, so a last-4 SUFFIX does not resolve). Never an integer id — those are relative and shift. (required)
 
 Returns:
   - JSON object of the deleted task (status "deleted"), or null if it could not be read back.
@@ -21,7 +21,7 @@ Returns:
     uuid: z
       .string()
       .min(1)
-      .describe('Task uuid (full or last 4 chars). Never an integer id.'),
+      .describe('Task uuid: full UUID or a leading prefix (NOT a last-4 suffix — that fails to match). Never an integer id.'),
   });
 
   constructor(tasks) {

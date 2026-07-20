@@ -9,7 +9,7 @@ export class ModifyTaskTool {
 Modify an existing Taskwarrior task — set or clear its attributes and add/remove tags in one call.
 
 Parameters:
-  - uuid: The task uuid (full or last 4 characters). Never an integer id — those are relative and shift. (required)
+  - uuid: The task uuid (full UUID or a leading prefix — Taskwarrior matches the START of the uuid, so a last-4 SUFFIX does not resolve). Never an integer id — those are relative and shift. (required)
   - description: New description text.
   - project: Project name to file it under. Pass null (or "") to clear the project. Assigning a new project name creates that project implicitly.
   - priority: One of "H", "M", "L". Pass null to clear the priority.
@@ -28,7 +28,7 @@ Returns:
     uuid: z
       .string()
       .min(1)
-      .describe('Task uuid (full or last 4 chars). Never an integer id.'),
+      .describe('Task uuid: full UUID or a leading prefix (NOT a last-4 suffix — that fails to match). Never an integer id.'),
     description: z.string().min(1).optional().describe('New description text.'),
     project: z
       .string()
