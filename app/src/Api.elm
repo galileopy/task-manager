@@ -11,7 +11,7 @@ module Api exposing
     , optionalField
     )
 
-{-| Shared API surface for the elm-spike pages (Tickler, Inbox): the `Task`
+{-| Shared API surface for the app pages (Tickler, Inbox): the `Task`
 record + decoder (a superset of fields both pages use, aligned with the real
 payload from `GET /api/v1/tasks/inbox` and `GET /api/v1/tasks/tickler`), URL
 builders, and the HTTP helpers with the method/tracker boilerplate hidden.
