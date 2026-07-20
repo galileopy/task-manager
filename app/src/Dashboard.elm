@@ -8,7 +8,8 @@ the server), not raw Taskwarrior tasks: each row already carries a computed
 normal Elm nodes), and `metaBits`/`annotations` — small fragments of
 **already-escaped HTML** the JS version splices straight into `innerHTML`
 (e.g. `metaBits` may contain `<span class="due today">due today</span>`, and
-`annotations` may contain `<a href="...">ABC-3311</a>`). This view model shape
+`annotations`/`notes` carry server-rendered inline markdown — links, bold,
+italic, code — e.g. `<a href="...">ABC-3311</a>`). This view model shape
 has none of `Api.Task`'s fields (no context/energy/waitingOn/notes — the
 per-row facts are pre-rendered into those two string lists instead), so it
 does not fit `TaskList`'s `Config` (built around `Api.Task` + the
@@ -1220,7 +1221,7 @@ notesView notes =
                 text ""
 
             else
-                div [ class "body-note" ] [ text n ]
+                div [ class "body-note" ] [ rawHtml n ]
 
         Nothing ->
             text ""
@@ -1232,8 +1233,25 @@ annotationsView annotations =
         text ""
 
     else
-        div [ class "body-note" ]
-            [ rawHtml (String.join " · " annotations) ]
+        Html.node "details"
+            [ class "annots-card" ]
+            [ Html.node "summary"
+                [ class "annots-summary" ]
+                [ text (annotationsLabel (List.length annotations)) ]
+            , div [ class "annots" ]
+                (List.map (\a -> div [ class "body-note" ] [ rawHtml a ]) annotations)
+            ]
+
+
+annotationsLabel : Int -> String
+annotationsLabel n =
+    String.fromInt n
+        ++ (if n == 1 then
+                " annotation"
+
+            else
+                " annotations"
+           )
 
 
 {-| Splice a pre-escaped HTML fragment (server-built, e.g. a due `<span>` or an
