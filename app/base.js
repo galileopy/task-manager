@@ -154,7 +154,7 @@ const PALETTE_ICON =
 // Add the command palette to the sidebar tools row as an icon (after the theme
 // button), so it lives with the other chrome and survives the rail collapse.
 function mountPaletteToggle() {
-  const tools = asideTools();
+  const tools = asideActions();
   if (!tools || tools.querySelector('.palette-toggle')) return;
   const btn = document.createElement('button');
   btn.className = 'palette-toggle';
@@ -230,8 +230,8 @@ let navInitialized = false;
 const NAV_ICON =
   '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>';
 
-// The sidebar tools row — the toggle and theme button share it, so both stay
-// reachable in the rail. Created on demand by whichever init runs first.
+// The sidebar's top group — holds the nav toggle, prepended so it's the first
+// thing in the aside and stays reachable in the collapsed rail.
 function asideTools() {
   const aside = document.querySelector('.aside-column');
   if (!aside) return null;
@@ -242,6 +242,20 @@ function asideTools() {
     aside.prepend(tools);
   }
   return tools;
+}
+
+// The sidebar's bottom group — the utility actions (theme + command palette),
+// appended last and pinned to the bottom by CSS (mt-auto).
+function asideActions() {
+  const aside = document.querySelector('.aside-column');
+  if (!aside) return null;
+  let actions = aside.querySelector('.aside-actions');
+  if (!actions) {
+    actions = document.createElement('div');
+    actions.className = 'aside-actions';
+    aside.appendChild(actions);
+  }
+  return actions;
 }
 
 function navCollapsed() {
@@ -331,7 +345,7 @@ function initTheme() {
     btn.className = 'theme-toggle';
     btn.type = 'button';
     btn.setAttribute('aria-label', 'Toggle theme');
-    const host = asideTools() || document.body;
+    const host = asideActions() || document.body;
     host.appendChild(btn);
   }
 

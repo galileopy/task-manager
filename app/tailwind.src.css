@@ -261,7 +261,7 @@
   }
 
   .aside-column {
-    @apply order-[-1] sticky top-0 [align-self:start] content-start grid-cols-[minmax(0,1fr)] min-h-screen py-6 px-5 bg-bg-2 [border-right:1px_solid_var(--color-rule)] overflow-hidden max-[1120px]:static max-[1120px]:[min-height:auto] max-[1120px]:[border-right:0] max-[1120px]:[border-bottom:1px_solid_var(--color-rule)];
+    @apply order-[-1] flex flex-col sticky top-0 [align-self:start] min-h-screen py-6 px-5 bg-bg-2 [border-right:1px_solid_var(--color-rule)] overflow-hidden max-[1120px]:static max-[1120px]:[min-height:auto] max-[1120px]:[border-right:0] max-[1120px]:[border-bottom:1px_solid_var(--color-rule)];
     transition:
       padding 0.28s ease,
       background-color 0.2s ease;
@@ -296,26 +296,34 @@
     @apply opacity-0 invisible;
   }
 
-  /* The sidebar tools column: nav toggle, then theme, then command palette,
-     pinned to the top of the aside. Stacked vertically in both states so the
-     toggle stays first and reachable in the collapsed rail; centered so it
-     lines up in the rail. */
+  /* Two icon-button groups bookend the sidebar: the nav toggle at the top
+     (.aside-tools), and the utility actions — theme + command palette — pinned
+     to the bottom (.aside-actions, pushed down by mt-auto with a rule above it
+     to set it apart). Both stack vertically so the toggle stays reachable in
+     the collapsed rail; centered when collapsed. */
   .aside-tools {
     @apply flex flex-col items-start gap-1 mb-5;
   }
 
-  :root.nav-collapsed .aside-tools {
+  .aside-actions {
+    @apply flex flex-col items-start gap-1 mt-auto pt-4 [border-top:1px_solid_var(--color-rule)];
+  }
+
+  :root.nav-collapsed .aside-tools,
+  :root.nav-collapsed .aside-actions {
     @apply items-center;
   }
 
-  /* Shared style for every tool. Expanded: a full-width row, icon + label,
-     left-aligned. Collapsed (below): a square icon-only button that nearly
-     fills the rail. */
-  .aside-tools > button {
+  /* Shared style for every tool/action. Expanded: a full-width row, icon +
+     label, left-aligned. Collapsed (below): a square icon-only button that
+     nearly fills the rail. */
+  .aside-tools > button,
+  .aside-actions > button {
     @apply flex items-center gap-3 w-full h-11 px-2.5 rounded-2 border-0 bg-transparent text-fg-2 text-ui cursor-pointer hover:bg-accent-soft hover:text-accent;
   }
 
-  .aside-tools > button svg {
+  .aside-tools > button svg,
+  .aside-actions > button svg {
     @apply block shrink-0 w-[22px] h-[22px];
   }
 
@@ -324,7 +332,8 @@
   }
 
   /* Rail: drop the labels and shrink each button back to a centered square. */
-  :root.nav-collapsed .aside-tools > button {
+  :root.nav-collapsed .aside-tools > button,
+  :root.nav-collapsed .aside-actions > button {
     @apply w-11 justify-center px-0;
   }
 
