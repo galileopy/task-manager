@@ -161,7 +161,7 @@ function mountPaletteToggle() {
   btn.type = 'button';
   btn.setAttribute('aria-label', 'Open command palette');
   btn.setAttribute('title', `Open command palette (${hotkeyLabel()})`);
-  btn.innerHTML = PALETTE_ICON;
+  btn.innerHTML = `${PALETTE_ICON}<span class="tool-label">Command palette</span>`;
   btn.addEventListener('click', openPalette);
   tools.appendChild(btn);
 }
@@ -267,7 +267,7 @@ function initNavCollapse() {
     btn.className = 'nav-toggle';
     btn.type = 'button';
     btn.setAttribute('aria-label', 'Toggle navigation');
-    btn.innerHTML = NAV_ICON;
+    btn.innerHTML = `${NAV_ICON}<span class="tool-label">Collapse sidebar</span>`;
     // The toggle belongs to the sidebar tools row so it survives collapse;
     // fall back to the body only if the aside isn't present on this page. It
     // goes first, so it leads the row (theme button follows).
@@ -312,7 +312,8 @@ function applyTheme(theme) {
   document.documentElement.setAttribute('data-theme', dark ? THEME.dark : THEME.light);
   const btn = document.querySelector('.theme-toggle');
   if (btn) {
-    btn.innerHTML = dark ? SUN_ICON : MOON_ICON;
+    const label = dark ? 'Light mode' : 'Dark mode';
+    btn.innerHTML = `${dark ? SUN_ICON : MOON_ICON}<span class="tool-label">${label}</span>`;
     btn.setAttribute('title', dark ? 'Switch to light' : 'Switch to dark');
   }
 }
