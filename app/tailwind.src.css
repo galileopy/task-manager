@@ -24,8 +24,8 @@
   --shadow-md: 0 4px 14px rgba(7, 54, 66, 0.12);
   --shadow-lg: 0 6px 20px rgba(7, 54, 66, 0.18);
 
-  /* width of the collapsed sidebar rail (icon + breathing room) */
-  --nav-rail: 60px;
+  /* width of the collapsed sidebar rail (just wide enough for the icon button) */
+  --nav-rail: 52px;
 }
 
 /* ---------- dark theme (auto + manual) ---------- */
@@ -296,15 +296,26 @@
     @apply opacity-0 invisible;
   }
 
-  /* The sidebar toggle: an icon button that lives at the top of the aside. In
-     the expanded sidebar it sits flush-left above the nav; in the rail it is
-     the only thing shown, centered. */
-  .nav-toggle {
-    @apply inline-flex items-center justify-center shrink-0 w-9 h-9 mb-4 p-0 rounded-2 border-0 bg-transparent text-fg-2 cursor-pointer hover:bg-accent-soft hover:text-accent;
+  /* The sidebar tools column: nav toggle, then theme, then command palette,
+     pinned to the top of the aside. Stacked vertically in both states so the
+     toggle stays first and reachable in the collapsed rail; centered so it
+     lines up in the rail. */
+  .aside-tools {
+    @apply flex flex-col items-start gap-1 mb-5;
   }
 
-  .nav-toggle svg {
-    @apply block w-5 h-5;
+  :root.nav-collapsed .aside-tools {
+    @apply items-center;
+  }
+
+  /* Shared icon-button style for every tool. Sized to nearly fill the rail so
+     the glyph reads large and the surrounding whitespace is minimal. */
+  .aside-tools > button {
+    @apply inline-flex items-center justify-center shrink-0 w-11 h-11 p-0 rounded-2 border-0 bg-transparent text-fg-2 cursor-pointer hover:bg-accent-soft hover:text-accent;
+  }
+
+  .aside-tools > button svg {
+    @apply block w-[22px] h-[22px];
   }
 
   /* Respect reduced-motion: collapse still works, just without the glide. */
@@ -322,6 +333,12 @@
 
   .page-header-actions {
     @apply flex gap-3;
+  }
+
+  /* The command palette moved into the sidebar tools column as an icon, so the
+     floating header trigger is retired. */
+  .js-open-palette {
+    display: none;
   }
 
   .body-note {
