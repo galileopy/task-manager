@@ -261,7 +261,7 @@
   }
 
   .aside-column {
-    @apply order-[-1] sticky top-0 [align-self:start] min-h-screen py-6 px-5 bg-bg-2 [border-right:1px_solid_var(--color-rule)] overflow-hidden max-[1120px]:static max-[1120px]:[min-height:auto] max-[1120px]:[border-right:0] max-[1120px]:[border-bottom:1px_solid_var(--color-rule)];
+    @apply order-[-1] sticky top-0 [align-self:start] content-start min-h-screen py-6 px-5 bg-bg-2 [border-right:1px_solid_var(--color-rule)] overflow-hidden max-[1120px]:static max-[1120px]:[min-height:auto] max-[1120px]:[border-right:0] max-[1120px]:[border-bottom:1px_solid_var(--color-rule)];
     transition:
       padding 0.28s ease,
       background-color 0.2s ease;
