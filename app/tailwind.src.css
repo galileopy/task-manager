@@ -23,6 +23,9 @@
   /* elevation */
   --shadow-md: 0 4px 14px rgba(7, 54, 66, 0.12);
   --shadow-lg: 0 6px 20px rgba(7, 54, 66, 0.18);
+
+  /* width of the collapsed sidebar rail (icon + breathing room) */
+  --nav-rail: 60px;
 }
 
 /* ---------- dark theme (auto + manual) ---------- */
@@ -247,6 +250,10 @@
 @layer components {
   .shell {
     @apply grid grid-cols-[360px_minmax(0,1fr)] gap-7 min-h-screen max-[1120px]:grid-cols-[1fr];
+    /* Animate the rail width so collapse/expand glides instead of snapping —
+       the grid track carries the whole reflow, so the main column eases along
+       with it. */
+    transition: grid-template-columns 0.28s ease;
   }
 
   .main-column {
@@ -254,19 +261,59 @@
   }
 
   .aside-column {
-    @apply order-[-1] sticky top-0 [align-self:start] min-h-screen py-6 px-5 bg-bg-2 [border-right:1px_solid_var(--color-rule)] max-[1120px]:static max-[1120px]:[min-height:auto] max-[1120px]:[border-right:0] max-[1120px]:[border-bottom:1px_solid_var(--color-rule)];
+    @apply order-[-1] sticky top-0 [align-self:start] min-h-screen py-6 px-5 bg-bg-2 [border-right:1px_solid_var(--color-rule)] overflow-hidden max-[1120px]:static max-[1120px]:[min-height:auto] max-[1120px]:[border-right:0] max-[1120px]:[border-bottom:1px_solid_var(--color-rule)];
+    transition:
+      padding 0.28s ease,
+      background-color 0.2s ease;
   }
 
-  /* Collapsed nav: the toggle (base.js) flips `.nav-collapsed` on <html>. The
-     grid drops to a single column and the sidebar is removed, so the main
-     column reclaims the full width. Higher specificity (two classes) beats the
-     .shell / .aside-column utilities regardless of source order. */
+  /* Collapsed nav: the toggle (in the sidebar) flips `.nav-collapsed` on
+     <html>. The sidebar does NOT disappear — it shrinks to a narrow rail that
+     still holds the toggle icon, so navigation is always one click away and the
+     grid keeps both tracks. Because the layout stays two-column, the centered
+     .main-column never reflows into a different shape; only the rail width
+     changes. Higher specificity (two classes) beats the .shell / .aside-column
+     utilities regardless of source order. */
   :root.nav-collapsed .shell {
-    grid-template-columns: 1fr;
+    grid-template-columns: var(--nav-rail) minmax(0, 1fr);
   }
 
   :root.nav-collapsed .aside-column {
-    display: none;
+    @apply px-0 items-center;
+  }
+
+  .aside-nav {
+    @apply w-full min-w-[300px];
+    transition:
+      opacity 0.18s ease,
+      visibility 0.18s ease;
+  }
+
+  /* In the rail, only the toggle survives — the "Go to" list fades out and the
+     aside's overflow-hidden clips it as the track narrows (kept in flow so the
+     fade can animate; display:none would snap). */
+  :root.nav-collapsed .aside-nav {
+    @apply opacity-0 invisible;
+  }
+
+  /* The sidebar toggle: an icon button that lives at the top of the aside. In
+     the expanded sidebar it sits flush-left above the nav; in the rail it is
+     the only thing shown, centered. */
+  .nav-toggle {
+    @apply inline-flex items-center justify-center shrink-0 w-9 h-9 mb-4 p-0 rounded-2 border-0 bg-transparent text-fg-2 cursor-pointer hover:bg-accent-soft hover:text-accent;
+  }
+
+  .nav-toggle svg {
+    @apply block w-5 h-5;
+  }
+
+  /* Respect reduced-motion: collapse still works, just without the glide. */
+  @media (prefers-reduced-motion: reduce) {
+    .shell,
+    .aside-column,
+    .aside-nav {
+      transition: none;
+    }
   }
 
   .page-header {

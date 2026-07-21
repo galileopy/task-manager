@@ -191,13 +191,19 @@ function mountAsideNav() {
 }
 
 // --- collapsible sidebar --------------------------------------------------
-// The shell's left rail (the "Go to" nav) had no way to get out of the way.
-// A toggle in the header actions flips `.nav-collapsed` on <html>; the CSS
-// then drops the grid to one column and hides the aside. The choice is pinned
-// to localStorage so it sticks across pages and reloads. An inline head snippet
-// (dashboard.html) applies the class before paint to avoid a layout flash.
+// The shell's left rail (the "Go to" nav) needed a way to get out of the way
+// WITHOUT reflowing the page. A toggle that lives on the sidebar itself flips
+// `.nav-collapsed` on <html>; the CSS then shrinks the sidebar to a narrow rail
+// (the toggle icon stays visible) rather than removing it — so the grid keeps
+// both columns and the centered main content never changes shape. The choice is
+// pinned to localStorage so it sticks across pages and reloads; an inline head
+// snippet (dashboard.html) applies the class before paint to avoid a flash.
 const NAV_KEY = 'navCollapsed';
 let navInitialized = false;
+
+// Panel-with-divider glyph — reads as "sidebar".
+const NAV_ICON =
+  '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>';
 
 function navCollapsed() {
   return document.documentElement.classList.contains('nav-collapsed');
@@ -208,7 +214,7 @@ function applyNavCollapsed(collapsed) {
   const btn = document.querySelector('.nav-toggle');
   if (btn) {
     btn.setAttribute('aria-expanded', String(!collapsed));
-    btn.textContent = collapsed ? '☰ nav' : '⟨ hide nav';
+    btn.setAttribute('title', collapsed ? 'Expand navigation' : 'Collapse navigation');
   }
 }
 
@@ -219,11 +225,13 @@ function initNavCollapse() {
   let btn = document.querySelector('.nav-toggle');
   if (!btn) {
     btn = document.createElement('button');
-    btn.className = 'nav-toggle btn ghost';
+    btn.className = 'nav-toggle';
     btn.type = 'button';
     btn.setAttribute('aria-label', 'Toggle navigation');
-    // Prefer the in-flow header actions (no overlap); fall back to the body.
-    const host = document.querySelector('.page-header-actions') || document.body;
+    btn.innerHTML = NAV_ICON;
+    // The toggle belongs to the sidebar so it survives collapse; fall back to
+    // the body only if the aside isn't present on this page.
+    const host = document.querySelector('.aside-column') || document.body;
     host.prepend(btn);
   }
 
