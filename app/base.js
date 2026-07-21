@@ -147,11 +147,31 @@ export function closePalette() {
   paletteElements.overlay.hidden = true;
 }
 
+// Grid-of-tiles glyph — reads as "command menu".
+const PALETTE_ICON =
+  '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
+
+// Add the command palette to the sidebar tools row as an icon (after the theme
+// button), so it lives with the other chrome and survives the rail collapse.
+function mountPaletteToggle() {
+  const tools = asideTools();
+  if (!tools || tools.querySelector('.palette-toggle')) return;
+  const btn = document.createElement('button');
+  btn.className = 'palette-toggle';
+  btn.type = 'button';
+  btn.setAttribute('aria-label', 'Open command palette');
+  btn.setAttribute('title', `Open command palette (${hotkeyLabel()})`);
+  btn.innerHTML = PALETTE_ICON;
+  btn.addEventListener('click', openPalette);
+  tools.appendChild(btn);
+}
+
 export function initPage() {
   ensurePalette();
   initTheme();
   mountAsideNav();
   initNavCollapse();
+  mountPaletteToggle();
   document.querySelectorAll('.js-open-palette').forEach((button) => {
     button.addEventListener('click', openPalette);
   });
@@ -187,7 +207,12 @@ function mountAsideNav() {
   const nav = document.createElement('nav');
   nav.className = 'aside-nav';
   nav.innerHTML = `<p class="text-label font-semibold tracking-label uppercase text-muted mb-3">Go to</p><ul class="list-none m-0 p-0">${items}</ul>`;
-  aside.prepend(nav);
+  // Keep the tools row (toggle/theme/palette) on top — insert the nav right
+  // after it, not before, so the toggle is always the first thing in the aside
+  // and stays reachable in the collapsed rail.
+  const tools = aside.querySelector('.aside-tools');
+  if (tools) tools.after(nav);
+  else aside.prepend(nav);
 }
 
 // --- collapsible sidebar --------------------------------------------------
@@ -203,7 +228,21 @@ let navInitialized = false;
 
 // Panel-with-divider glyph — reads as "sidebar".
 const NAV_ICON =
-  '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>';
+  '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/></svg>';
+
+// The sidebar tools row — the toggle and theme button share it, so both stay
+// reachable in the rail. Created on demand by whichever init runs first.
+function asideTools() {
+  const aside = document.querySelector('.aside-column');
+  if (!aside) return null;
+  let tools = aside.querySelector('.aside-tools');
+  if (!tools) {
+    tools = document.createElement('div');
+    tools.className = 'aside-tools';
+    aside.prepend(tools);
+  }
+  return tools;
+}
 
 function navCollapsed() {
   return document.documentElement.classList.contains('nav-collapsed');
@@ -229,9 +268,10 @@ function initNavCollapse() {
     btn.type = 'button';
     btn.setAttribute('aria-label', 'Toggle navigation');
     btn.innerHTML = NAV_ICON;
-    // The toggle belongs to the sidebar so it survives collapse; fall back to
-    // the body only if the aside isn't present on this page.
-    const host = document.querySelector('.aside-column') || document.body;
+    // The toggle belongs to the sidebar tools row so it survives collapse;
+    // fall back to the body only if the aside isn't present on this page. It
+    // goes first, so it leads the row (theme button follows).
+    const host = asideTools() || document.body;
     host.prepend(btn);
   }
 
@@ -255,15 +295,26 @@ const THEME = Object.freeze({ light: 'light', dark: 'dark' });
 const PREFERS_DARK = '(prefers-color-scheme: dark)';
 let themeInitialized = false;
 
+// Sun (currently dark → click for light) and moon (currently light → click for
+// dark), matching the shared sidebar icon-button style.
+const SUN_ICON =
+  '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+const MOON_ICON =
+  '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
+
 function effectiveTheme(stored) {
   if (stored === THEME.light || stored === THEME.dark) return stored;
   return window.matchMedia(PREFERS_DARK).matches ? THEME.dark : THEME.light;
 }
 
 function applyTheme(theme) {
-  document.documentElement.setAttribute('data-theme', theme === THEME.dark ? THEME.dark : THEME.light);
+  const dark = theme === THEME.dark;
+  document.documentElement.setAttribute('data-theme', dark ? THEME.dark : THEME.light);
   const btn = document.querySelector('.theme-toggle');
-  if (btn) btn.textContent = theme === THEME.dark ? '☀ light' : '☾ dark';
+  if (btn) {
+    btn.innerHTML = dark ? SUN_ICON : MOON_ICON;
+    btn.setAttribute('title', dark ? 'Switch to light' : 'Switch to dark');
+  }
 }
 
 function initTheme() {
@@ -273,12 +324,14 @@ function initTheme() {
   let btn = document.querySelector('.theme-toggle');
   if (!btn) {
     btn = document.createElement('button');
-    // .theme-toggle rule inlined (phase D5c); the class stays only as the JS hook.
-    btn.className =
-      'theme-toggle fixed top-6 right-6 bg-bg-2 text-fg border border-solid border-rule rounded-4 py-2 px-4 text-ui cursor-pointer z-10 hover:border-accent hover:text-accent font-mono';
+    // Lives in the sidebar tools row as an icon button (shared style with the
+    // nav toggle); the class stays as the JS hook. Falls back to the body only
+    // if the aside is absent on this page.
+    btn.className = 'theme-toggle';
     btn.type = 'button';
     btn.setAttribute('aria-label', 'Toggle theme');
-    document.body.appendChild(btn);
+    const host = asideTools() || document.body;
+    host.appendChild(btn);
   }
 
   applyTheme(effectiveTheme(window.localStorage.getItem(THEME_KEY)));
