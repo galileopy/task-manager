@@ -181,6 +181,12 @@ function decorateTask(t, todayISO, variant = '') {
     tags: (t.tags || []).filter(Boolean),
     urgency: t.urgency ?? 0,
     dueISO: parseTwDate(t.due)?.toISOString() ?? null,
+    // Lowercased haystack for the dashboard's free-text search box: the raw
+    // description plus annotation text. Project and tags are searched through
+    // their own dropdown filters, so they stay out of this string.
+    searchText: [t.description, ...(t.annotations || []).map((a) => a.description)]
+      .join('\n')
+      .toLowerCase(),
   };
 }
 

@@ -86,6 +86,7 @@ type alias DashTask =
     , tags : List String
     , urgency : Float
     , dueISO : Maybe String
+    , searchText : String
     }
 
 
@@ -106,6 +107,7 @@ type alias View =
     , project : Maybe String
     , tag : Maybe String
     , sort : String
+    , query : String
     }
 
 
@@ -158,9 +160,23 @@ init flags =
 -- CONSTANTS (mirrors dashboard.js's STATES/SORTS/labels/sentinels)
 
 
+{-| The four real server buckets — the keys present in the `states` Dict. Used
+to build the project/tag options and to concatenate for the "all" view. -}
 states : List String
 states =
     [ "inbox", "next", "waiting", "someday" ]
+
+
+allState : String
+allState =
+    "all"
+
+
+{-| The chip bar: the four buckets, then "All" last (the rarely-used escape
+hatch that drops the bucket restriction so search ranges over everything). -}
+chipStates : List String
+chipStates =
+    states ++ [ allState ]
 
 
 stateLabel : String -> String
@@ -177,6 +193,9 @@ stateLabel s =
 
         "someday" ->
             "Someday"
+
+        "all" ->
+            "All"
 
         _ ->
             s
@@ -255,6 +274,7 @@ type Msg
     | SetProject String
     | SetTag String
     | SetSort String
+    | SetQuery String
     | ToggleAnnot String
     | SetAnnotValue String String
     | SubmitAnnot String
@@ -333,6 +353,9 @@ updateLoaded msg state =
 
         SetSort raw ->
             withCurrentView (\v -> { v | sort = raw }) state
+
+        SetQuery raw ->
+            withCurrentView (\v -> { v | query = raw }) state
 
         ToggleAnnot uuid ->
             ( Loaded { state | annotUi = toggleRowUi state.annotUi uuid, tickUi = NoRowUi, menuUi = Nothing }, Cmd.none )
@@ -590,6 +613,7 @@ taskDecoder =
         |> required "tags" (D.list D.string)
         |> required "urgency" D.float
         |> required "dueISO" (D.nullable D.string)
+        |> required "searchText" D.string
 
 
 inProgressDecoder : D.Decoder InProgress
@@ -618,10 +642,11 @@ viewFromSearch search =
         params =
             paramsFrom search
     in
-    { state = Dict.get "state" params |> Maybe.withDefault "" |> oneOfOr states defaultState
+    { state = Dict.get "state" params |> Maybe.withDefault "" |> oneOfOr chipStates defaultState
     , project = Dict.get "project" params
     , tag = Dict.get "tag" params
     , sort = Dict.get "sort" params |> Maybe.withDefault "" |> oneOfOr sorts defaultSort
+    , query = Dict.get "q" params |> Maybe.withDefault ""
     }
 
 
@@ -674,6 +699,11 @@ buildQuery v =
                     Nothing
                 , v.project |> Maybe.map (\p -> "project=" ++ Url.percentEncode p)
                 , v.tag |> Maybe.map (\t -> "tag=" ++ Url.percentEncode t)
+                , if String.trim v.query /= "" then
+                    Just ("q=" ++ Url.percentEncode v.query)
+
+                  else
+                    Nothing
                 , if v.sort /= defaultSort then
                     Just ("sort=" ++ v.sort)
 
@@ -775,10 +805,20 @@ effectiveTag viewTag tags =
             Nothing
 
 
+{-| The row source for a chip: the "all" chip unions every bucket (buckets are
+disjoint by construction on the server), any other chip is its own bucket. -}
+rowsForState : String -> Dict String (List DashTask) -> List DashTask
+rowsForState s byState =
+    if s == allState then
+        List.concatMap (\k -> Dict.get k byState |> Maybe.withDefault []) states
+
+    else
+        Dict.get s byState |> Maybe.withDefault []
+
+
 selectRows : State -> ProjectOpts -> List String -> List DashTask
 selectRows state opts tags =
-    Dict.get state.view.state state.states
-        |> Maybe.withDefault []
+    rowsForState state.view.state state.states
         |> applyFilters state.view opts tags
         |> List.sortWith (sorterFor state.view.sort)
 
@@ -800,13 +840,117 @@ applyFilters v opts tags list =
 
                 Nothing ->
                     list
-    in
-    case effectiveTag v.tag tags of
-        Just t ->
-            List.filter (\task -> List.member t task.tags) byProject
 
-        Nothing ->
-            byProject
+        byTag =
+            case effectiveTag v.tag tags of
+                Just t ->
+                    List.filter (\task -> List.member t task.tags) byProject
+
+                Nothing ->
+                    byProject
+    in
+    filterByQuery v.query byTag
+
+
+{-| Free-text search over `searchText` (server-built: description + annotation
+text, already lowercased). Whitespace-separated terms are ANDed; a term matches
+by case-insensitive substring, or — for a typo — by a length-scaled edit
+distance against any single word of the haystack. An empty query is a no-op. -}
+filterByQuery : String -> List DashTask -> List DashTask
+filterByQuery raw list =
+    if String.trim raw == "" then
+        list
+
+    else
+        List.filter (\t -> queryMatches raw t.searchText) list
+
+
+queryMatches : String -> String -> Bool
+queryMatches raw haystack =
+    raw
+        |> String.toLower
+        |> String.words
+        |> List.all (\term -> termMatches term haystack)
+
+
+termMatches : String -> String -> Bool
+termMatches term haystack =
+    if String.contains term haystack then
+        True
+
+    else
+        let
+            budget =
+                fuzzyBudget (String.length term)
+        in
+        (budget > 0)
+            && (haystack
+                    |> String.words
+                    |> List.any (\word -> levenshtein term word <= budget)
+               )
+
+
+{-| Typo tolerance scaled to term length: exact-only for short terms (so a
+3-letter term can't fuzz into unrelated words), one edit for medium, two for
+long. -}
+fuzzyBudget : Int -> Int
+fuzzyBudget n =
+    if n <= 3 then
+        0
+
+    else if n <= 6 then
+        1
+
+    else
+        2
+
+
+{-| Levenshtein edit distance, two-row dynamic program (no package needed). Each
+row i is built from row i-1 by threading the left cell and the diagonal across
+the b-characters; `prevRow` always has length `String.length b + 1`. -}
+levenshtein : String -> String -> Int
+levenshtein a b =
+    let
+        bChars =
+            String.toList b
+
+        rowStep : Char -> List Int -> List Int
+        rowStep ca prevRow =
+            case prevRow of
+                [] ->
+                    []
+
+                topLeft :: prevRest ->
+                    let
+                        iVal =
+                            topLeft + 1
+
+                        step : ( Char, Int ) -> ( Int, Int, List Int ) -> ( Int, Int, List Int )
+                        step ( bc, above ) ( left, diag, acc ) =
+                            let
+                                cost =
+                                    if bc == ca then
+                                        0
+
+                                    else
+                                        1
+
+                                cell =
+                                    min (min (left + 1) (above + 1)) (diag + cost)
+                            in
+                            ( cell, above, cell :: acc )
+
+                        ( _, _, revCells ) =
+                            List.foldl step
+                                ( iVal, topLeft, [] )
+                                (List.map2 Tuple.pair bChars prevRest)
+                    in
+                    iVal :: List.reverse revCells
+
+        finalRow =
+            List.foldl rowStep (List.range 0 (List.length bChars)) (String.toList a)
+    in
+    List.foldl (\x _ -> x) 0 finalRow
 
 
 {-| Per-bucket counts for the state chips, narrowed by the active project + tag
@@ -816,14 +960,13 @@ filteredCounts : State -> ProjectOpts -> List String -> Dict String Int
 filteredCounts state opts tags =
     List.foldl
         (\s acc ->
-            Dict.get s state.states
-                |> Maybe.withDefault []
+            rowsForState s state.states
                 |> applyFilters state.view opts tags
                 |> List.length
                 |> (\n -> Dict.insert s n acc)
         )
         Dict.empty
-        states
+        chipStates
 
 
 sorterFor : String -> (DashTask -> DashTask -> Order)
@@ -898,6 +1041,12 @@ view model =
 
                 tags =
                     tagOptions state.states
+
+                -- Active tasks are only ever shown here (never in a bucket), so
+                -- search narrows this pinned section directly — project/tag keep
+                -- their existing behaviour of not scoping in-progress.
+                activeRows =
+                    filterByQuery state.view.query state.inProgress.tasks
             in
             div [ class "stack" ]
                 [ Html.p [ class "text-fg-2" ] [ text state.dateStr ]
@@ -907,21 +1056,21 @@ view model =
 
                     Nothing ->
                         Ui.hiddenBannerView
-                , if state.inProgress.count > 0 then
-                    inProgressSection state.busyId state.copyUi state.annotUi state.tickUi state.menuUi state.inProgress
+                , if List.isEmpty activeRows then
+                    text ""
 
                   else
-                    text ""
+                    inProgressSection state.busyId state.copyUi state.annotUi state.tickUi state.menuUi activeRows
                 , listSection state opts tags
                 ]
 
 
-inProgressSection : Maybe String -> Maybe ( String, CopyStage ) -> RowUi -> RowUi -> Maybe String -> InProgress -> Html Msg
-inProgressSection busyId copyUi annotUi tickUi menuUi inProgress =
+inProgressSection : Maybe String -> Maybe ( String, CopyStage ) -> RowUi -> RowUi -> Maybe String -> List DashTask -> Html Msg
+inProgressSection busyId copyUi annotUi tickUi menuUi tasks =
     section []
-        [ h2 [] [ text "In progress ", span [ class "count" ] [ text (String.fromInt inProgress.count) ] ]
+        [ h2 [] [ text "In progress ", span [ class "count" ] [ text (String.fromInt (List.length tasks)) ] ]
         , table [ class "task-table" ]
-            [ keyedRows (taskRow busyId copyUi annotUi tickUi menuUi { showNext = False, hideSomeday = False }) inProgress.tasks ]
+            [ keyedRows (taskRow busyId copyUi annotUi tickUi menuUi { showNext = False, hideSomeday = False }) tasks ]
         ]
 
 
@@ -950,17 +1099,28 @@ listSection state opts tags =
                                )
                     )
             , effectiveTag state.view.tag tags |> Maybe.map (\t -> "tagged " ++ t)
+            , if String.trim state.view.query /= "" then
+                Just ("matching \"" ++ String.trim state.view.query ++ "\"")
+
+              else
+                Nothing
             ]
                 |> List.filterMap identity
                 |> String.join ", "
+
+        stateNoun =
+            if state.view.state == allState then
+                "tasks"
+
+            else
+                stateLabel state.view.state ++ " tasks"
 
         body =
             if List.isEmpty rows then
                 div [ class "tab-empty" ]
                     [ text
                         ("No "
-                            ++ stateLabel state.view.state
-                            ++ " tasks"
+                            ++ stateNoun
                             ++ (if filterLabel == "" then
                                     ""
 
@@ -980,7 +1140,8 @@ listSection state opts tags =
         , div [ class "flex flex-wrap items-end justify-between gap-4 mb-5 border-b border-rule" ]
             [ filterBar state.view (filteredCounts state opts tags)
             , div [ class "flex flex-wrap items-center gap-4 pb-2" ]
-                [ projectControl state.view opts
+                [ searchControl state.view
+                , projectControl state.view opts
                 , tagControl state.view tags
                 , sortControl state.view
                 ]
@@ -992,7 +1153,7 @@ listSection state opts tags =
 filterBar : View -> Dict String Int -> Html Msg
 filterBar v counts =
     div [ class "flex gap-1" ]
-        (List.map (stateChip v counts) states)
+        (List.map (stateChip v counts) chipStates)
 
 
 stateChip : View -> Dict String Int -> String -> Html Msg
@@ -1042,6 +1203,35 @@ tagControl v tags =
     label [ class "inline-flex items-center gap-2 text-caption text-em" ]
         [ text "tag"
         , select [ class "input w-auto text-ui py-2 pl-3 pr-10", onInput SetTag ] (allOption :: tagOpts)
+        ]
+
+
+searchControl : View -> Html Msg
+searchControl v =
+    label [ class "inline-flex items-center gap-2 text-caption text-em" ]
+        [ text "search"
+        , div [ class "relative" ]
+            [ input
+                [ class "input w-56 text-ui py-2 pl-3 pr-8"
+                , type_ "text"
+                , A.placeholder "desc or notes…"
+                , A.autocomplete False
+                , value v.query
+                , onInput SetQuery
+                ]
+                []
+            , if v.query /= "" then
+                button
+                    [ class "absolute inset-y-0 right-2 flex items-center text-fg-2 hover:text-fg"
+                    , type_ "button"
+                    , A.attribute "aria-label" "clear search"
+                    , onClick (SetQuery "")
+                    ]
+                    [ text "×" ]
+
+              else
+                text ""
+            ]
         ]
 
 
