@@ -7,7 +7,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 `tasks-workspace` — a **pnpm workspace** (private, ESM throughout, Node ≥ 22) implementing a
 local-first GTD task manager on top of **Taskwarrior**. One Taskwarrior data store (via
 `TASKRC` = `<tasks-repo>/.taskrc`) backs a local web app, an MCP server, and a set of
-GTD skills. No TypeScript, no bundler, no test runner configured.
+GTD skills. No TypeScript, no bundler. Two test suites (both run against a **disposable**
+store, never the real one): `node --test` **service tests** and a **Playwright** E2E suite —
+see Commands and Testing below.
 
 The app runs continuously as a launchd service on **`http://localhost:1024`** (dashboard at
 `/`, MCP at `/mcp`). See `server/CLAUDE.md` for the service, its render/data pipeline, and
@@ -36,6 +38,12 @@ launchd lifecycle.
   querystring). Details in `server/CLAUDE.md`.
 - **Vocabulary is shared, not duplicated.** GTD tags/statuses come from `@tasks/shared/vocab`;
   don't re-declare them per package.
+- **State Taskwarrior can't model lives in a JSON sidecar.** `server/gtd/sidecar.mjs` (the
+  `Sidecar` class) persists managed contexts, settings thresholds, per-project metadata
+  (outcome/status/review cadence), and an append-only event log — atomically (temp-write +
+  rename) under an in-process async lock so concurrent `/api/v1` writes can't tear a
+  read-modify-write. It's the second store behind the GTD REST API (`server/gtd/api.mjs`),
+  distinct from the `task` store `TaskService` owns.
 - **Transport parity — every MCP tool has a matching REST endpoint.** The two transports
   (`@tasks/mcp` tools and `@tasks/server`'s `/api/v1/*` routes) expose the *same* capability
   set. When adding or changing a capability, put the logic in the shared `TaskService`
@@ -51,8 +59,34 @@ pnpm dev      # @tasks/server in watch mode (node --watch server.mjs)
 pnpm start    # @tasks/server once
 pnpm mcp      # @tasks/mcp stdio server
 pnpm setup    # @tasks/mcp — install the required Taskwarrior UDAs (idempotent)
+pnpm test     # @tasks/server service tests (node --test, NODE_ENV=test enforced)
 pnpm test:e2e # Playwright E2E suite (real app on a disposable store, :4199) — see e2e/README.md
 ```
+
+### Testing
+
+Two suites, both isolated from the production store — a spec can never touch real tasks.
+
+- **Service tests** (`pnpm test`, or `pnpm --filter @tasks/server test`) — `node --test` over
+  `server/service-test/**/*.service-spec.mjs`. The harness (`test-store.mjs` builds a scratch
+  `.taskrc` with the exact UDA snippet `pnpm setup` installs; `test-api-service.mjs`,
+  `test-mcp-client.mjs`) exercises **both transports** — the REST routes and the MCP tools —
+  against that disposable store, which is how transport parity is actually enforced.
+  `service-test.config.mjs` **hard-fails unless `NODE_ENV=test`**, so a spec cannot run
+  against dev/prod state. Run one file/test:
+  ```bash
+  NODE_ENV=test node --test server/service-test/dashboard.service-spec.mjs
+  NODE_ENV=test node --test --test-name-pattern='someday' server/service-test/modify-task.service-spec.mjs
+  ```
+- **E2E** (`pnpm test:e2e`) — Playwright drives the real `createApp` on port `4199` against a
+  fresh disposable store (single worker, serial, per-test `resetStore`), asserting each write
+  twice (UI outcome **and** store outcome). Playwright boots its own server; don't start one by
+  hand. Run one spec / test / repeat:
+  ```bash
+  pnpm exec playwright test --config e2e/playwright.config.mjs e2e/specs/today.spec.mjs
+  pnpm exec playwright test --config e2e/playwright.config.mjs -g "Done completes"
+  ```
+  Full details in `e2e/README.md`.
 
 The app's CSS is a committed Tailwind build artifact (run from this workspace root):
 

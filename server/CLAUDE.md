@@ -9,7 +9,9 @@ A single Node/Express app (`server.mjs`) that serves two surfaces from the same 
 1. **`GET /`** — a static Elm app (`../app/dashboard.html` mounting the compiled `../app/dashboard-elm.js`, source `../app/src/Dashboard.elm`) hydrated by **`GET /api/v1/dashboard`** (JSON view model). The server no longer renders HTML for the homepage.
 2. **`POST /mcp`** — an MCP server exposing the task manager as tools (Streamable HTTP). The tools live in `../mcp/tools/` and are registered in `../mcp/server.mjs` (`buildTools`); each has a matching REST route (transport parity — see Architecture).
 
-ESM throughout (`.mjs`, `"type": "module"`). Part of the `tasks-workspace` **pnpm workspace** under `../` (`@tasks/mcp`, `@tasks/shared`, `@tasks/app`, plus the design-stage `orchestrator/`) — see `../CLAUDE.md`. No TypeScript, no test runner, no linter configured.
+ESM throughout (`.mjs`, `"type": "module"`). Part of the `tasks-workspace` **pnpm workspace** under `../` (`@tasks/mcp`, `@tasks/shared`, `@tasks/app`, plus the design-stage `orchestrator/`) — see `../CLAUDE.md`. No TypeScript, no linter configured.
+
+**Tests** live in `service-test/` (`*.service-spec.mjs`, `node --test`, `npm test` — `NODE_ENV=test` is enforced by `service-test.config.mjs`). The harness boots a real `createApp` against a **disposable** store (`test-store.mjs`) and drives **both** the REST routes (`test-api-service.mjs`) and the MCP tools (`test-mcp-client.mjs`), so it verifies the transport-parity invariant, not just one side. The workspace-level Playwright E2E suite (`../e2e/`) covers the browser write path.
 
 > **Stale templates:** `views/*.hbs` + the express-handlebars engine registration in `server.mjs` are **dormant** — no route calls `res.render`; `GET /` serves the static SPA. They describe the pre-SPA server-rendered shape and are kept only as rotting reference. Don't wire new behaviour through them.
 
