@@ -50,6 +50,10 @@ export class TestApiService {
     return this.#json('GET', '/api/v1/dashboard');
   }
 
+  inbox() {
+    return this.#json('GET', '/api/v1/tasks/inbox');
+  }
+
   // GET /api/v1/tasks with an optional query object (e.g. { search, tag }).
   listTasks(query = {}) {
     const qs = new URLSearchParams(query).toString();

@@ -94,7 +94,7 @@ export function toTaskRecord(tw) {
     timeEstimateMinutes: tw.estimate != null ? Number(tw.estimate) : null,
     waitingOn: tw.waitingon ?? null,
     notes: tw.gtdnote ?? null,
-    deferUntil: twToIso(tw.wait),
+    deferUntil: twToIso(deferUntilTw(tw)),
     dueAt: twToIso(tw.due),
     // `end` is set on both done and delete — only surface it as completion.
     doneAt: tw.status === TW_STATUS.COMPLETED ? twToIso(tw.end) : null,
@@ -116,8 +116,23 @@ export function withAgeDays(record, nowMs) {
   return { ...record, ageDays: ageDays(record, nowMs) };
 }
 
-// A future `wait` date means the task is sleeping in the tickler and should be
-// hidden from every list except the tickler itself.
+// The date a deferred task returns on, as the raw TW stamp. `wait` is the
+// primary gate; a `+tick` task carries its return date in `due` too, and may
+// carry ONLY `due` (set by hand rather than via gtd_tickle) — such a task is
+// still `status:pending`, so the date is the only thing that marks it asleep.
+function deferUntilTw(tw) {
+  if (tw.wait) return tw.wait;
+  return (tw.tags || []).includes(TAG.TICK) ? tw.due ?? null : null;
+}
+
+// A future defer date means the task is sleeping in the tickler and should be
+// hidden from every list except the tickler itself. Two entry points, one rule:
+// the record shape for the /api/v1 read routes, the raw TW row for the
+// dashboard partition (which never serializes).
 export function isDeferredFuture(record, nowMs) {
   return record.deferUntil != null && new Date(record.deferUntil).getTime() > nowMs;
+}
+
+export function isDeferredFutureTw(tw, nowMs) {
+  return isDeferredFuture({ deferUntil: twToIso(deferUntilTw(tw)) }, nowMs);
 }

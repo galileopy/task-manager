@@ -4,6 +4,7 @@ import express from 'express';
 import { registerMcp } from '@tasks/mcp';
 import { TaskService, ERR_ANNOTATION_UNRESOLVED } from '@tasks/mcp/service';
 import { TAG, TW_STATUS } from '@tasks/shared/vocab';
+import { isDeferredFutureTw, parseTwDate } from './gtd/serialize.mjs';
 import { registerGtdApi } from './gtd/api.mjs';
 import { Sidecar } from './gtd/sidecar.mjs';
 
@@ -41,13 +42,6 @@ const HTTP_SERVER_ERROR = 500;
 
 // A tickler date is a bare calendar day (YYYY-MM-DD) from the UI date picker.
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-function parseTwDate(s) {
-  if (!s) return null;
-  const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(s);
-  if (!m) return null;
-  return new Date(`${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}Z`);
-}
 
 function daysFromToday(d, todayISO) {
   if (!d) return null;
@@ -225,7 +219,7 @@ function sortInProgress(active, todayISO) {
   });
 }
 
-async function partition(tasks) {
+async function partition(tasks, nowMs) {
   const [active, allPending] = await Promise.all([
     tasks.export([FILTER_PENDING, 'start.any:']),
     tasks.export([FILTER_PENDING]),
@@ -242,10 +236,11 @@ async function partition(tasks) {
     else if (tags.has(TAG.WAITING)) waiting.push(t);
     else if (tags.has(TAG.SOMEDAY)) someday.push(t);
     else if (tags.has(TAG.NEXT)) next.push(t);
-    // A tickler whose `wait` has elapsed is `pending` again and carries only
-    // `tick` — resurface it in the inbox so it gets re-clarified (until then a
-    // future `wait` keeps it out of the pending set entirely).
-    else if (tags.has(TAG.TICK)) inbox.push(t);
+    // A tickler that has come due is `pending` and carries only `tick` —
+    // resurface it in the inbox so it gets re-clarified. One still asleep stays
+    // out: a future `wait` keeps it out of the pending set entirely, but a
+    // tickler dated by `due` alone is pending, so gate on the date.
+    else if (tags.has(TAG.TICK) && !isDeferredFutureTw(t, nowMs)) inbox.push(t);
     // A pending task with no tags at all is treated as inbox, so an untagged
     // capture is never silently dropped from the dashboard.
     else if (tags.size === 0) inbox.push(t);
@@ -263,7 +258,7 @@ async function buildViewModel(tasks) {
     day: 'numeric',
   });
 
-  const { active, next, inbox, waiting, someday } = await partition(tasks);
+  const { active, next, inbox, waiting, someday } = await partition(tasks, today.getTime());
   const activeSorted = sortInProgress(active, todayISO);
 
   // The four filterable buckets as flat decorated lists (no project grouping —
