@@ -1,6 +1,17 @@
 import { z } from 'zod';
 import { stripId } from './present.mjs';
 
+// The closed value sets Taskwarrior declares for these UDAs (uda.energy.values /
+// uda.brainpower.values in mcp/taskrc.uda-snippet) — keep the two in sync. Held
+// locally rather than in @tasks/shared for the same reason TaskService keeps its
+// tag vocabulary local: this package must stay dependency-light enough to run as
+// the standalone stdio MCP. Both the schema and the description below derive from
+// these, so neither can drift from the other.
+const ENERGY_VALUES = ['high', 'medium', 'low'];
+const BRAINPOWER_VALUES = ['H', 'M', 'L'];
+
+const quoted = (values) => values.map((v) => `"${v}"`).join(', ');
+
 /** @implements {import('../types/IServerTool.mjs').IServerTool} */
 export class ModifyTaskTool {
   name = 'modify_task';
@@ -18,6 +29,15 @@ Parameters:
   - tags: The COMPLETE desired tag set, without leading "+" — this REPLACES every existing tag (pass [] to clear them all). Use it when you know the final set; use addTags/removeTags to adjust without knowing it.
   - addTags: Tags to add, without the leading "+".
   - removeTags: Tags to remove, without the leading "-".
+
+The GTD user-defined attributes, named exactly as list_tasks reports them. Pass null to clear any of them:
+  - context: The GTD context, e.g. "@computer".
+  - energy: Energy required — one of ${quoted(ENERGY_VALUES)}.
+  - brainpower: Brainpower required — one of ${quoted(BRAINPOWER_VALUES)}.
+  - estimate: Time estimate in minutes (a number).
+  - waitingon: Who the task is blocked on.
+  - gtdnote: A free-text note.
+  - gtdparent: The uuid of a parent task (NOT "parent", which is a reserved Taskwarrior attribute).
 
 Only the fields you pass are changed; omitted fields are left untouched. At least one change must be supplied — a call that carries no recognized change is rejected rather than silently doing nothing (which is also what a misspelled parameter name looks like, since unknown parameters are dropped during validation).
 
@@ -63,6 +83,43 @@ Returns:
       .array(z.string())
       .optional()
       .describe('Tags to remove, without the leading -.'),
+    // The GTD UDAs. Validating the closed sets here turns what would be a raw
+    // Taskwarrior CLI error into one that names the field and its accepted values.
+    context: z
+      .string()
+      .nullable()
+      .optional()
+      .describe('GTD context, e.g. "@computer"; null clears it.'),
+    energy: z
+      .enum(ENERGY_VALUES)
+      .nullable()
+      .optional()
+      .describe(`Energy required — one of ${quoted(ENERGY_VALUES)}; null clears it.`),
+    brainpower: z
+      .enum(BRAINPOWER_VALUES)
+      .nullable()
+      .optional()
+      .describe(`Brainpower required — one of ${quoted(BRAINPOWER_VALUES)}; null clears it.`),
+    estimate: z
+      .number()
+      .nullable()
+      .optional()
+      .describe('Time estimate in minutes; null clears it.'),
+    waitingon: z
+      .string()
+      .nullable()
+      .optional()
+      .describe('Who the task is blocked on; null clears it.'),
+    gtdnote: z
+      .string()
+      .nullable()
+      .optional()
+      .describe('Free-text note; null clears it.'),
+    gtdparent: z
+      .string()
+      .nullable()
+      .optional()
+      .describe('Uuid of a parent task (gtdparent, not the reserved `parent`); null clears it.'),
   });
 
   constructor(tasks) {

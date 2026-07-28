@@ -33,3 +33,8 @@ uda.energy.type=string
 uda.energy.label=Energy
 uda.energy.values=high,medium,low
 uda.energy.default=medium
+
+uda.brainpower.type=string
+uda.brainpower.label=BrainPower
+uda.brainpower.values=H,M,L
+uda.brainpower.default=M

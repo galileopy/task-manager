@@ -103,6 +103,7 @@ function buildModifySpec(body) {
   set('project', body.projectId);
   set('context', body.context);
   set('energy', body.energy);
+  set('brainpower', body.brainpower);
   set('estimate', body.timeEstimateMinutes);
   set('waitingon', body.waitingOn);
   set('gtdnote', body.notes);

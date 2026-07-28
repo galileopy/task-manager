@@ -90,6 +90,7 @@ export function toTaskRecord(tw) {
     projectId: tw.project ?? null,
     context: tw.context ?? null,
     energy: tw.energy ?? null,
+    brainpower: tw.brainpower ?? null,
     timeEstimateMinutes: tw.estimate != null ? Number(tw.estimate) : null,
     waitingOn: tw.waitingon ?? null,
     notes: tw.gtdnote ?? null,
