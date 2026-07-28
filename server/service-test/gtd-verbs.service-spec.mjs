@@ -49,6 +49,28 @@ describe('GTD verbs (capture / clarify / tickle)', () => {
     assert.ok(done.wait, 'wait date set');
   });
 
+  // Parity with the dashboard partition: GET /api/v1/tasks/inbox must hide a
+  // tickler whose return date lives in `due` rather than `wait`, since a
+  // due-only tickler is still status:pending and reads as inbox.
+  it('REST inbox hides a tickler whose due date is still in the future', async () => {
+    const asleep = await ctx.mcp.addTask({
+      description: 'rest sleeping tickler',
+      tags: ['tick'],
+      due: '2099-01-01',
+    });
+    const awake = await ctx.mcp.addTask({
+      description: 'rest woken tickler',
+      tags: ['tick'],
+      due: '2020-01-01',
+    });
+
+    const res = await ctx.api.inbox();
+    assert.equal(res.status, 200);
+    const ids = res.body.items.map((t) => t.id);
+    assert.equal(ids.includes(asleep.uuid), false, 'future tickler hidden');
+    assert.equal(ids.includes(awake.uuid), true, 'elapsed tickler visible');
+  });
+
   it('capture → clarify round-trips through REST too', async () => {
     // The REST record strips the GTD-state tags and exposes the bucket as
     // `status` instead (userTags/statusOf), so assert on status.
