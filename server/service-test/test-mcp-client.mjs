@@ -66,6 +66,12 @@ export class TestMcpClient {
   annotateTask(uuid, note) {
     return this.#call('annotate_task', { uuid, note });
   }
+  denotateTask(args) {
+    return this.#call('denotate_task', args);
+  }
+  denotateTaskExpectingError(args) {
+    return this.#callExpectingError('denotate_task', args);
+  }
   deleteTask(uuid) {
     return this.#call('delete_task', { uuid });
   }

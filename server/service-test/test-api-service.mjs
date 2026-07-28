@@ -41,6 +41,9 @@ export class TestApiService {
   annotate(uuid, note) {
     return this.#json('POST', `/tasks/${uuid}/annotate`, { note });
   }
+  denotate(uuid, body) {
+    return this.#json('POST', `/tasks/${uuid}/denotate`, body);
+  }
 
   // --- read surface ---
   dashboard() {
