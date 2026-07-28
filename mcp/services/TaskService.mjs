@@ -147,6 +147,12 @@ export class TaskService {
 
   async #command(uuid, command, extra = []) {
     await this.#run([uuid, command, ...extra]);
+    return this.#readTask(uuid);
+  }
+
+  // Every mutation answers with the stored task, so callers see what actually
+  // landed rather than what they asked for.
+  async #readTask(uuid) {
     const [task] = await this.export([uuid]);
     return task ?? null;
   }
@@ -224,32 +230,47 @@ export class TaskService {
    * write routes keep working.
    */
   async modify(uuid, spec = {}) {
-    const { addTags = [], removeTags = [], ...attrs } = spec;
-    const extra = [];
-    for (const [key, value] of Object.entries(attrs)) {
-      if (!MODIFY_ATTRS.has(key)) continue;
-      extra.push(value === null || value === '' ? `${key}:` : `${key}:${value}`);
-    }
-    // Tag edits go through the `tags:` attribute (full-set replacement), NOT
-    // `+t`/`-t` tokens. In this Taskwarrior a hyphenated `+gc-refine` token is
-    // parsed as replacement description text rather than a tag, so it silently
-    // clobbers the description and never adds the tag. Read the current tags,
-    // apply add/remove as a set, and write the whole list back — the `tags:`
-    // form handles hyphenated tags correctly. `tags:` (empty) clears them all.
-    if (addTags.length || removeTags.length) {
-      const [current] = await this.export([uuid]);
-      const remove = new Set(removeTags);
-      const tags = new Set((current?.tags || []).filter((t) => !remove.has(t)));
-      for (const t of addTags) if (!remove.has(t)) tags.add(t);
-      extra.push(`tags:${[...tags].join(',')}`);
-    }
+    const { tags, addTags = [], removeTags = [], ...attrs } = spec;
+    const extra = this.#attrArgs(attrs);
+    const tagsArg = await this.#tagsArg(uuid, { tags, addTags, removeTags });
+    if (tagsArg) extra.push(tagsArg);
     // `task <uuid> modify` with no mods is an error; treat an empty spec as a
     // no-op read so callers can PATCH with nothing and still get the task back.
-    if (extra.length === 0) {
-      const [task] = await this.export([uuid]);
-      return task ?? null;
-    }
+    if (extra.length === 0) return this.#readTask(uuid);
     return this.#command(uuid, 'modify', extra);
+  }
+
+  // `key:value` tokens for the MODIFY_ATTRS-recognized keys; `key:` (empty)
+  // clears one. See MODIFY_ATTRS for why anything else is dropped.
+  #attrArgs(attrs) {
+    const args = [];
+    for (const [key, value] of Object.entries(attrs)) {
+      if (!MODIFY_ATTRS.has(key)) continue;
+      args.push(value === null || value === '' ? `${key}:` : `${key}:${value}`);
+    }
+    return args;
+  }
+
+  /**
+   * The single `tags:` token expressing the desired tag set, or null when the
+   * caller asked for no tag change. `tags` sets the set outright (so no read of
+   * the current tags is needed); `removeTags`/`addTags` then apply on top of it,
+   * or on top of the current set when `tags` is absent — letting a caller
+   * replace wholesale, adjust incrementally, or do both in one call.
+   *
+   * Always the `tags:` attribute (full-set replacement), NEVER `+t`/`-t` tokens:
+   * in this Taskwarrior a hyphenated `+gc-refine` token is parsed as replacement
+   * description text rather than a tag, so it silently clobbers the description
+   * and never adds the tag. `tags:` (empty) clears them all.
+   */
+  async #tagsArg(uuid, { tags, addTags, removeTags }) {
+    const replacing = Array.isArray(tags);
+    if (!replacing && !addTags.length && !removeTags.length) return null;
+    const base = replacing ? tags : (await this.#readTask(uuid))?.tags || [];
+    const remove = new Set(removeTags);
+    const desired = new Set(base.filter((t) => !remove.has(t)));
+    for (const t of addTags) if (!remove.has(t)) desired.add(t);
+    return `tags:${[...desired].join(',')}`;
   }
 
   /**
