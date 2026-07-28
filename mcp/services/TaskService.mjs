@@ -54,6 +54,17 @@ function projectFields(task, fields) {
   return out;
 }
 
+// Marks a rejection caused by the caller naming an annotation that can't be
+// resolved to exactly one — the caller's mistake, not a Taskwarrior failure. A
+// transport reads `err.code` to pick its status instead of parsing the message.
+export const ERR_ANNOTATION_UNRESOLVED = 'ANNOTATION_UNRESOLVED';
+
+function annotationUnresolved(detail) {
+  const err = new Error(`denotate: ${detail}`);
+  err.code = ERR_ANNOTATION_UNRESOLVED;
+  return err;
+}
+
 // rc flags every invocation needs (no shell, no confirmation prompts).
 const RC_CONFIRMATION_OFF = 'rc.confirmation=off';
 // `export` without this emits newline-delimited objects, not a JSON array.
@@ -172,6 +183,54 @@ export class TaskService {
 
   annotate(uuid, note) {
     return this.#command(uuid, 'annotate', [note]);
+  }
+
+  /**
+   * `task <uuid> denotate <text>` — remove ONE annotation, identified by its full
+   * text. The bare CLI command is an unsafe primitive to forward: it matches a
+   * SUBSTRING and removes the first annotation containing it, and it exits 0 when
+   * nothing matches at all. So resolve the target here and refuse the two cases
+   * the CLI would get wrong:
+   *   - nothing matches `note` exactly → throw, never a silent no-op;
+   *   - an earlier annotation merely CONTAINS `note`, so the CLI would delete
+   *     that one instead → throw rather than remove the wrong note.
+   */
+  async denotate(uuid, note) {
+    const task = await this.#readTask(uuid);
+    const descriptions = (task?.annotations || []).map((a) => a.description);
+    this.#assertRemovableAnnotation(uuid, descriptions, note);
+    return this.#command(uuid, 'denotate', [note]);
+  }
+
+  // Rejections carry ERR_ANNOTATION_UNRESOLVED so a transport can tell "the
+  // caller named the wrong annotation" (a 400) from a genuine CLI failure (a 500)
+  // without matching on message text.
+  #assertRemovableAnnotation(uuid, descriptions, note) {
+    if (!descriptions.includes(note)) {
+      throw annotationUnresolved(
+        `no annotation on ${uuid} exactly matches ${JSON.stringify(note)}`
+        + ` (matching is on the full text, not a substring).`,
+      );
+    }
+    const cliWouldRemove = descriptions.find((d) => d.includes(note));
+    if (cliWouldRemove !== note) {
+      throw annotationUnresolved(
+        `an earlier annotation ${JSON.stringify(cliWouldRemove)} contains ${JSON.stringify(note)},`
+        + ` so Taskwarrior would remove that one instead. Pass the full text of the annotation`
+        + ` you mean.`,
+      );
+    }
+  }
+
+  /**
+   * Swap one annotation's text. Taskwarrior has no in-place annotation edit, so
+   * this is a denotate + annotate: the replacement gets a NEW entry timestamp and
+   * moves to the end of the list. Removal is validated first, so a `note` that
+   * doesn't match leaves the task untouched.
+   */
+  async replaceAnnotation(uuid, note, replacement) {
+    await this.denotate(uuid, note);
+    return this.annotate(uuid, replacement);
   }
 
   // ---- GTD workflow verbs (capture → clarify → engage) --------------------

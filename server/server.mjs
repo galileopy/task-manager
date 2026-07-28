@@ -2,7 +2,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { registerMcp } from '@tasks/mcp';
-import { TaskService } from '@tasks/mcp/service';
+import { TaskService, ERR_ANNOTATION_UNRESOLVED } from '@tasks/mcp/service';
 import { TAG, TW_STATUS } from '@tasks/shared/vocab';
 import { registerGtdApi } from './gtd/api.mjs';
 import { Sidecar } from './gtd/sidecar.mjs';
@@ -366,6 +366,24 @@ export function createApp({ tasks, sidecar }) {
       res.json({ ok: true, task });
     } catch (err) {
       sendWriteError(res, err);
+    }
+  });
+
+  // Remove an annotation, or swap its text when `replaceWith` is present. An
+  // unresolvable note is the caller's mistake (400); anything else is a real
+  // failure and goes through sendWriteError as a 500.
+  app.post('/tasks/:uuid/denotate', taskBody, async (req, res) => {
+    const note = (req.body?.note || '').trim();
+    if (!note) return res.status(HTTP_BAD_REQUEST).json({ ok: false, error: 'note is required' });
+    const replaceWith = (req.body?.replaceWith || '').trim();
+    try {
+      const task = replaceWith
+        ? await tasks.replaceAnnotation(req.params.uuid, note, replaceWith)
+        : await tasks.denotate(req.params.uuid, note);
+      res.json({ ok: true, task });
+    } catch (err) {
+      if (err.code !== ERR_ANNOTATION_UNRESOLVED) return sendWriteError(res, err);
+      res.status(HTTP_BAD_REQUEST).json({ ok: false, error: errMessage(err) });
     }
   });
 
