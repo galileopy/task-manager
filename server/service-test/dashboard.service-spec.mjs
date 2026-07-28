@@ -48,6 +48,44 @@ describe('dashboard partition', () => {
     assert.equal(dash.states.inbox.some((t) => t.uuid === uuid), true);
   });
 
+  // A tickler is asleep until its date arrives. Taskwarrior itself hides one
+  // deferred via `wait` (a future wait leaves status:pending), but a tickler
+  // whose return date sits only in `due` stays pending — so the partition has
+  // to gate on the date rather than assume the store already filtered it.
+  it('keeps a tickler out of the inbox while its due date is in the future', async () => {
+    const { uuid } = await ctx.mcp.addTask({
+      description: 'sleeping tickler',
+      tags: ['tick'],
+      due: '2099-01-01',
+    });
+
+    const dash = (await ctx.api.dashboard()).body;
+    assert.equal(dash.states.inbox.some((t) => t.uuid === uuid), false);
+    assert.equal(dash.counts.inbox, 0);
+  });
+
+  it('resurfaces a tickler in the inbox once its due date has passed', async () => {
+    const { uuid } = await ctx.mcp.addTask({
+      description: 'woken tickler',
+      tags: ['tick'],
+      due: '2020-01-01',
+    });
+
+    const dash = (await ctx.api.dashboard()).body;
+    assert.equal(dash.states.inbox.some((t) => t.uuid === uuid), true);
+  });
+
+  it('leaves a non-tickler with a future due date in its own bucket', async () => {
+    const { uuid } = await ctx.mcp.addTask({
+      description: 'next item due later',
+      tags: ['next'],
+      due: '2099-01-01',
+    });
+
+    const dash = (await ctx.api.dashboard()).body;
+    assert.equal(dash.states.next.some((t) => t.uuid === uuid), true);
+  });
+
   it('exposes each task\'s tags so the client can filter by tag', async () => {
     const { uuid } = await ctx.mcp.addTask({ description: 'tagged task', tags: ['next', 'gc-refine'] });
 
