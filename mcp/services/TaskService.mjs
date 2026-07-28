@@ -23,6 +23,7 @@ const MODIFY_ATTRS = new Set([
   'context',
   'estimate',
   'energy',
+  'brainpower',
   'waitingon',
   'gtdnote',
   'gtdparent',

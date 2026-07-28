@@ -34,7 +34,7 @@ const MARKER_END = '# === end tasks-mcp UDAs ===';
 // future gtd:init snippet declares it), there's nothing to do.
 const PROBE = 'uda.gtdparent.type';
 // The UDAs the snippet declares; verified after append and named in the summary.
-const REQUIRED_UDAS = ['context', 'waitingon', 'gtdnote', 'gtdparent', 'estimate', 'energy'];
+const REQUIRED_UDAS = ['context', 'waitingon', 'gtdnote', 'gtdparent', 'estimate', 'energy', 'brainpower'];
 
 const log = (m) => console.log(m);
 const fail = (m) => { console.error(`\n✗ ${m}`); process.exit(1); };
