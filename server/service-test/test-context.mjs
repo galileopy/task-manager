@@ -25,7 +25,7 @@ function listen(app) {
 
 export async function createTestContext() {
   const config = loadConfig();
-  const store = await createTestStore();
+  const store = await createTestStore({ taskBin: config.taskBin });
 
   const tasks = new TaskService({ taskBin: config.taskBin, taskrc: store.taskrc });
   const sidecar = new Sidecar(store.sidecarPath);
@@ -41,6 +41,7 @@ export async function createTestContext() {
     api,
     mcp,
     config,
+    seed: (args) => store.seed(args),
     reset: () => store.reset(),
     async close() {
       await mcp.close();
