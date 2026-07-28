@@ -65,6 +65,14 @@ function annotationUnresolved(detail) {
   return err;
 }
 
+// Everything after this is free text, never Taskwarrior syntax. Required wherever
+// we pass user text (a description, an annotation): Taskwarrior lexes an argument
+// shaped `project:x` as an attribute even when it is the ENTIRE argument and the
+// caller clearly meant text — it applies the attribute and drops the word. Passing
+// one argv element via execFile is not enough to prevent it; only this is. It must
+// come AFTER any real attribute arguments, since they need parsing.
+const END_OF_OPTIONS = '--';
+
 // rc flags every invocation needs (no shell, no confirmation prompts).
 const RC_CONFIRMATION_OFF = 'rc.confirmation=off';
 // `export` without this emits newline-delimited objects, not a JSON array.
@@ -140,7 +148,7 @@ export class TaskService {
   }
 
   async add(description, { project, tags = [], priority, due } = {}) {
-    const args = ['add', description];
+    const args = ['add'];
     if (project) args.push(`project:${project}`);
     // Tags via the `tags:` attribute (comma list), NOT positional `+tag` args.
     // A hyphenated `+gc-refine` is parsed as replacement description text here,
@@ -148,6 +156,9 @@ export class TaskService {
     if (tags.length) args.push(`tags:${tags.join(',')}`);
     if (priority) args.push(`priority:${priority}`);
     if (due) args.push(`due:${due}`);
+    // Attributes first, then the description as free text — a description of
+    // "project:x" must stay a description rather than set the project.
+    args.push(END_OF_OPTIONS, description);
     const out = await this.#run(args);
     const m = /Created task (\d+)/.exec(out);
     if (m) {
@@ -182,7 +193,7 @@ export class TaskService {
   }
 
   annotate(uuid, note) {
-    return this.#command(uuid, 'annotate', [note]);
+    return this.#command(uuid, 'annotate', [END_OF_OPTIONS, note]);
   }
 
   /**
@@ -199,7 +210,7 @@ export class TaskService {
     const task = await this.#readTask(uuid);
     const descriptions = (task?.annotations || []).map((a) => a.description);
     this.#assertRemovableAnnotation(uuid, descriptions, note);
-    return this.#command(uuid, 'denotate', [note]);
+    return this.#command(uuid, 'denotate', [END_OF_OPTIONS, note]);
   }
 
   // Rejections carry ERR_ANNOTATION_UNRESOLVED so a transport can tell "the

@@ -38,6 +38,14 @@ launchd lifecycle.
   querystring). Details in `server/CLAUDE.md`.
 - **Vocabulary is shared, not duplicated.** GTD tags/statuses come from `@tasks/shared/vocab`;
   don't re-declare them per package.
+- **User text reaches the CLI after `--`.** Taskwarrior lexes an argument shaped
+  `project:x` as an attribute *even when it is the whole argument and plainly meant
+  as text* — it applies the attribute and drops the word, with no error. Passing the
+  text as a single `execFile` argv element does **not** prevent this; only the
+  `END_OF_OPTIONS` (`--`) separator does. So every free-text position (`add`'s
+  description, `annotate`/`denotate`'s note) puts real attribute args first, then
+  `--`, then the text. `modify`'s `key:value` args must stay *before* it — they need
+  parsing. `text-parsing.service-spec.mjs` pins this.
 - **State Taskwarrior can't model lives in a JSON sidecar.** `server/gtd/sidecar.mjs` (the
   `Sidecar` class) persists managed contexts, settings thresholds, per-project metadata
   (outcome/status/review cadence), and an append-only event log — atomically (temp-write +
