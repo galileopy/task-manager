@@ -75,6 +75,13 @@ const END_OF_OPTIONS = '--';
 
 // rc flags every invocation needs (no shell, no confirmation prompts).
 const RC_CONFIRMATION_OFF = 'rc.confirmation=off';
+// Modifying a task in a recurring series triggers a SECOND question that
+// `rc.confirmation=off` does not cover — "modify all pending recurrences of this
+// same task?" — and an unanswered prompt blocks the CLI on stdin forever (the
+// request never returns, and the wedged child holds the store lock). `no` answers
+// it non-interactively and scopes the write to the instance addressed, which is
+// what every caller here means: a uuid names one task, not a series.
+const RC_RECURRENCE_THIS_INSTANCE_ONLY = 'rc.recurrence.confirmation=no';
 // `export` without this emits newline-delimited objects, not a JSON array.
 const RC_JSON_ARRAY_ON = 'rc.json.array=on';
 
@@ -93,7 +100,7 @@ export class TaskService {
   async #run(args) {
     const { stdout } = await execFileAsync(
       this.taskBin,
-      [`rc:${this.taskrc}`, RC_CONFIRMATION_OFF, ...args],
+      [`rc:${this.taskrc}`, RC_CONFIRMATION_OFF, RC_RECURRENCE_THIS_INSTANCE_ONLY, ...args],
       { encoding: 'utf8' },
     );
     return stdout;
