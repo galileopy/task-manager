@@ -15,8 +15,7 @@
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestContext } from './test-context.mjs';
-
-const descriptionsOf = (task) => (task.annotations || []).map((a) => a.description);
+import { descriptionsOf } from './annotations.mjs';
 
 describe('denotate', () => {
   let ctx;
