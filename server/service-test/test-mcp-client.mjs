@@ -22,8 +22,22 @@ export class TestMcpClient {
   // first text block and parse it, so specs assert on plain objects/arrays.
   async #call(name, args = {}) {
     const result = await this.#client.callTool({ name, arguments: args });
-    const text = result.content?.find((c) => c.type === 'text')?.text ?? 'null';
-    return JSON.parse(text);
+    return JSON.parse(this.#textBlock(result) ?? 'null');
+  }
+
+  // A tool that throws comes back as a normal result carrying `isError: true`
+  // and the message as text — callTool only throws on protocol errors. Specs
+  // asserting "this must be rejected, not silently ignored" need to see that
+  // flag, so return it raw instead of JSON.parsing the payload. Kept private:
+  // each operation gets its own named primitive below, so no spec reaches for a
+  // stringly-typed tool name.
+  async #callExpectingError(name, args = {}) {
+    const result = await this.#client.callTool({ name, arguments: args });
+    return { isError: result.isError === true, text: this.#textBlock(result) ?? '' };
+  }
+
+  #textBlock(result) {
+    return result.content?.find((c) => c.type === 'text')?.text;
   }
 
   listTasks(args) {
@@ -34,6 +48,11 @@ export class TestMcpClient {
   }
   modifyTask(args) {
     return this.#call('modify_task', args);
+  }
+  // Same call, for the cases where the tool is expected to reject: returns
+  // { isError, text } instead of the parsed task.
+  modifyTaskExpectingError(args) {
+    return this.#callExpectingError('modify_task', args);
   }
   completeTask(uuid) {
     return this.#call('complete_task', { uuid });

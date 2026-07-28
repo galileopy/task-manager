@@ -36,6 +36,89 @@ describe('modify_task tags', () => {
     assert.deepEqual([...modified.tags].sort(), ['gc-refine']);
   });
 
+  // --- `tags` full-set replacement -----------------------------------------
+  // The MCP tool had no `tags` param, so zod stripped it and modify() fell to
+  // its empty-spec no-op read — returning the unchanged task, which reads as
+  // success. REST (PATCH /api/v1/tasks) accepted `tags` all along, so this was
+  // also a transport-parity hole.
+
+  it('replaces the whole tag set via tags on the MCP transport', async () => {
+    const desc = 'SA-0000 modify tags replacement';
+    const { uuid } = await ctx.mcp.addTask({ description: desc, tags: ['in'] });
+
+    const modified = await ctx.mcp.modifyTask({ uuid, tags: ['next'] });
+    assert.equal(modified.description, desc);
+    assert.deepEqual([...modified.tags].sort(), ['next']);
+  });
+
+  it('clears every tag when tags is an empty array', async () => {
+    const { uuid } = await ctx.mcp.addTask({ description: 'strip my tags', tags: ['in', 'next'] });
+
+    const modified = await ctx.mcp.modifyTask({ uuid, tags: [] });
+    assert.deepEqual(modified.tags ?? [], []);
+  });
+
+  it('replaces the set including a hyphenated tag', async () => {
+    const desc = 'SA-0000 modify tags hyphenated';
+    const { uuid } = await ctx.mcp.addTask({ description: desc, tags: ['in'] });
+
+    const modified = await ctx.mcp.modifyTask({ uuid, tags: ['reviews', 'gc-refine'] });
+    assert.equal(modified.description, desc);
+    assert.deepEqual([...modified.tags].sort(), ['gc-refine', 'reviews']);
+  });
+
+  it('applies removeTags then addTags on top of a tags replacement', async () => {
+    const { uuid } = await ctx.mcp.addTask({ description: 'compose tag edits', tags: ['in'] });
+
+    const modified = await ctx.mcp.modifyTask({
+      uuid,
+      tags: ['someday', 'stale'],
+      removeTags: ['stale'],
+      addTags: ['next'],
+    });
+    assert.deepEqual([...modified.tags].sort(), ['next', 'someday']);
+  });
+
+  it('reaches the same tag set through REST as through MCP (transport parity)', async () => {
+    const viaMcp = await ctx.mcp.addTask({ description: 'parity mcp', tags: ['in'] });
+    const viaRest = await ctx.mcp.addTask({ description: 'parity rest', tags: ['in'] });
+
+    const mcpResult = await ctx.mcp.modifyTask({ uuid: viaMcp.uuid, tags: ['next', 'gc-refine'] });
+    const restResult = await ctx.api.patchTask(viaRest.uuid, { tags: ['next', 'gc-refine'] });
+    assert.equal(restResult.status, 200);
+
+    const restTags = (await ctx.mcp.listTasks({ search: 'parity rest' }))[0].tags;
+    assert.deepEqual([...mcpResult.tags].sort(), [...restTags].sort());
+  });
+
+  // --- silence is the real defect ------------------------------------------
+  // A modify that changes nothing must say so. Returning the task payload made
+  // the caller read a dropped param as "applied" — that silence is why the bug
+  // cost a CLI fallback instead of showing up as an error.
+  //
+  // The MCP SDK builds its own zod object from `inputSchema.shape` (server.mjs)
+  // and zod v4 STRIPS unknown keys, so a misspelled param never reaches
+  // execute() and cannot be named in the error. It does, however, leave the
+  // spec change-free — so the no-op guard below is what catches a typo too.
+
+  it('rejects a spec carrying no changes instead of returning the task unchanged', async () => {
+    const { uuid } = await ctx.mcp.addTask({ description: 'no-op guard', tags: ['in'] });
+
+    const res = await ctx.mcp.modifyTaskExpectingError({ uuid });
+    assert.equal(res.isError, true, 'a change-free modify must error, not report success');
+    assert.match(res.text, /no changes/i);
+  });
+
+  it('rejects a misspelled parameter, which arrives stripped and therefore change-free', async () => {
+    const { uuid } = await ctx.mcp.addTask({ description: 'typo guard', tags: ['in'] });
+
+    const res = await ctx.mcp.modifyTaskExpectingError({ uuid, tagz: ['next'] });
+    assert.equal(res.isError, true, 'a misspelled param must surface as an error, not a no-op');
+
+    const [after] = await ctx.mcp.listTasks({ search: 'typo guard' });
+    assert.deepEqual([...after.tags].sort(), ['in'], 'and must not have changed anything');
+  });
+
   it('promotes an inbox task to next via the REST route (adds next, strips in)', async () => {
     const { uuid } = await ctx.mcp.addTask({ description: 'promote me', tags: ['in'] });
 

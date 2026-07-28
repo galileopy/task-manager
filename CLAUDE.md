@@ -99,6 +99,47 @@ Edit `app/tailwind.src.css` (the source), never `app/app.css` (the built, commit
 
 Normally you don't run these — the server is a launchd service (`server/CLAUDE.md`).
 
+## The implementation loop
+
+Every change here follows the same five steps, in order. **Step 4 is not optional** —
+a change isn't finished when it works, it's finished when it works and has been cleaned.
+
+1. **Validate the defect at its root before writing anything.** Name the
+   `file:line` that causes it and say *why* it produces the reported symptom. A bug
+   often turns out to be two defects compounding (e.g. a param stripped by
+   validation, *plus* a permissive no-op path that made the loss silent) — fix
+   both, or it recurs wearing a different symptom. Check whether the report's own
+   diagnosis holds: "regression" frequently means "never existed".
+2. **Write the failing tests first, and watch them fail for the diagnosed reason.**
+   A test that fails for the wrong reason proves nothing. Assert on the real
+   symptom (`tags` stayed `['in']`), not on an internal call. Cover **both
+   transports** — that's what makes parity enforceable rather than aspirational.
+3. **Implement service-first.** Behaviour goes into `TaskService`; the MCP tool and
+   the REST route stay thin exposure layers over it. Never leave one transport able
+   to do something the other can't. Where a transport had its own copy of the
+   logic, delete it in favour of the service's.
+4. **Run `/refactor:review` over the working diff and apply the findings.** Scope it
+   to the diff (and what it directly implicates), not the whole file. In this repo:
+   `code-style` is n/a (plain `.mjs` — no inline object *types* to name), and
+   `*.service-spec.mjs` files route to `service-test` only. Re-run `pnpm test`
+   after each cleaner — the refactor is structural, so the suite must stay green
+   throughout.
+5. **Verify live on `http://localhost:1024`.** Tests run against a disposable
+   store, so they can't prove the surface the user actually hit. `--watch` does
+   **not** cover `../mcp/`, so after editing anything there:
+   `launchctl kickstart -k gui/$(id -u)/com.galileo.current-tasks`. Then exercise
+   the real endpoint (JSON-RPC over `curl` — a session's cached MCP tool schema is
+   stale until it reconnects, so a new param won't be callable from chat yet).
+
+Two habits that fall out of step 4 and are worth applying up front:
+
+- **Keep `execute` at one abstraction level** — arrange, delegate, present. Guards
+  and arg-building belong in private methods below it, not inline beside a one-line
+  delegation.
+- **Never re-spell a schema in prose.** Derive an error message's accepted-param
+  list from `inputSchema.shape` and the tool name from `this.name`, so the message
+  can't go stale when a param is added.
+
 ## Where to look
 
 - Running the service, the dashboard data/write pipeline, launchd fixing → **`server/CLAUDE.md`**.

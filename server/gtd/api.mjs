@@ -59,10 +59,6 @@ function httpError(status, message) {
 }
 
 // ---------------------------------------------------------------------------
-// PATCH /tasks/:id body (UpdateTaskDto) -> a TaskService.modify spec.
-// Returns { spec } or throws an httpError(400). `current` is the record before
-// the change (needed to reconcile the `tags` set and to know the prior state).
-// ---------------------------------------------------------------------------
 // Capacity filters shared by /tasks and /tasks/ready: cap by time estimate
 // (tasks without an estimate are excluded when the cap is set) and by energy
 // (tasks without an energy always pass).
@@ -76,7 +72,13 @@ function applyCapacityFilters(items, q) {
   return items;
 }
 
-function buildModifySpec(body, current) {
+// ---------------------------------------------------------------------------
+// PATCH /tasks/:id body (UpdateTaskDto) -> a TaskService.modify spec.
+// Throws an httpError(400) on an invalid combination. Depends only on the body:
+// the service resolves the final tag set itself, so no read-back of the current
+// record is needed here (the caller still reads it, for the event log).
+// ---------------------------------------------------------------------------
+function buildModifySpec(body) {
   const spec = {};
   const addTags = [];
   const removeTags = [];
@@ -113,20 +115,18 @@ function buildModifySpec(body, current) {
   if (body.deferUntil !== undefined) {
     if (body.deferUntil) {
       spec.wait = isoToTw(body.deferUntil);
-      addTags.push('tick');
+      addTags.push(TAG.TICK);
     } else {
       spec.wait = null;
-      removeTags.push('tick');
+      removeTags.push(TAG.TICK);
     }
   }
 
-  // `tags` replaces the user-facing tag set; reconcile against the current one.
-  if (Array.isArray(body.tags)) {
-    const currentUser = new Set(current.tags);
-    const desired = new Set(body.tags);
-    for (const t of desired) if (!currentUser.has(t)) addTags.push(t);
-    for (const t of currentUser) if (!desired.has(t)) removeTags.push(t);
-  }
+  // `tags` replaces the user-facing tag set. The service owns that resolution
+  // (base = tags, then removeTags, then addTags), so hand it straight through
+  // rather than reconciling against `current` a second time here — a status
+  // re-bucket above still composes, since its tag edits apply on top.
+  if (Array.isArray(body.tags)) spec.tags = body.tags;
 
   // A tag must never be in both lists — the target state tag is also a member
   // of GTD_STATE_TAGS, so without this the removal would cancel the add.
@@ -304,7 +304,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
       return res.json(toTaskRecord(tw));
     }
 
-    let tw = await tasks.modify(id, buildModifySpec(body, current));
+    let tw = await tasks.modify(id, buildModifySpec(body));
     if (body.status === STATUS.DONE) tw = await tasks.done(id);
     await recordPatchEvent(id, body, current);
     res.json(toTaskRecord(tw));
