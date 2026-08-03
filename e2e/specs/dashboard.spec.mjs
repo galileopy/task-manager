@@ -346,15 +346,20 @@ test('the waiting form prefills the current blocker for an already-waiting task'
   await expectInList(request, 'waiting', (t) => t.title === title && t.waitingOn === 'Bob');
 });
 
-test('Clear waiting moves the task to next and drops the blocker', async ({ page, request }) => {
+test('Next moves a waiting task out of the bucket and drops the blocker', async ({
+  page,
+  request,
+}) => {
   const title = `dash clear waiting ${Date.now()}`;
   await seed.waiting(request, title, 'Alice');
 
   await page.goto('/dashboard.html?state=waiting');
   const row = drow(page, title);
   await row.locator('button.menu-toggle').click();
-  // On a waiting row the "next" move is labelled for what it means there.
-  await row.getByRole('button', { name: 'Clear waiting' }).click();
+  // Labelled "Next" here as on every other screen — the menu does not rename
+  // itself for the row's current bucket, even though on a waiting row this is
+  // the action that unblocks it.
+  await row.getByRole('button', { name: 'Next' }).click();
 
   // UI: the task leaves the Waiting list.
   await expect(drow(page, title)).toHaveCount(0);
