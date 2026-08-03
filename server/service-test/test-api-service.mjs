@@ -65,6 +65,12 @@ export class TestApiService {
     return this.#json('PATCH', `/api/v1/tasks/${id}`, body);
   }
 
+  // The GTD "drop" — Taskwarrior has no cancel, so this deletes (recoverable
+  // until purge).
+  drop(id) {
+    return this.#json('POST', `/api/v1/tasks/${id}/drop`);
+  }
+
   // --- GTD workflow verbs (POST /api/v1/gtd/*) ---
   gtdCapture(description) {
     return this.#json('POST', '/api/v1/gtd/capture', { description });
