@@ -65,6 +65,20 @@ function annotationUnresolved(detail) {
   return err;
 }
 
+// Marks a rejection caused by the caller naming a task that does not resolve —
+// again the caller's mistake, so a transport answers 404 rather than 500. A
+// mutation on an unknown uuid makes the CLI exit non-zero with this on stderr.
+export const ERR_TASK_NOT_FOUND = 'TASK_NOT_FOUND';
+
+// Taskwarrior's own wording when a filter matches nothing on a write command.
+const TW_NO_MATCH = 'No tasks specified.';
+
+function taskNotFound(uuid) {
+  const err = new Error(`no task matches ${uuid}`);
+  err.code = ERR_TASK_NOT_FOUND;
+  return err;
+}
+
 /**
  * The one definition of "move this task to a bucket", as a `modify` spec.
  *
@@ -201,8 +215,18 @@ export class TaskService {
     return { message: out.trim() };
   }
 
+  // Every mutation is addressed by uuid, so an unresolvable one is a not-found
+  // rather than a Taskwarrior malfunction. Translating it here means both
+  // transports get the right answer without either parsing stderr, and the raw
+  // failure — which embeds the whole argv including the taskrc path — never
+  // reaches a response body.
   async #command(uuid, command, extra = []) {
-    await this.#run([uuid, command, ...extra]);
+    try {
+      await this.#run([uuid, command, ...extra]);
+    } catch (err) {
+      if (String(err?.stderr || '').includes(TW_NO_MATCH)) throw taskNotFound(uuid);
+      throw err;
+    }
     return this.#readTask(uuid);
   }
 
