@@ -5,14 +5,19 @@ module Waiting exposing (main)
 Uses `TaskList.program` (extracted in G2): a flat list of tasks blocked
 elsewhere, each row showing title, age (`Ui.ageLabel`), meta tags, a
 "Waiting on: <who>" line, and the ROW_ACTIONS.full preset (→ Next /
-→ Waiting / → Someday / Done / Drop, skipping whichever move matches the
-row's current status — always "waiting" here, so only
-→Next/→Someday/Done/Drop actually render). This page owns only the
-endpoint and its own customization: the "Waiting on: X" line and prefilling
-the inline "waiting on whom?" widget with the task's *current* waitingOn
-(Someday/Today start that widget blank instead — see TaskList's
-`waitingPrefill` config field). Fetch/init/update/reload/Browser.element
-wiring all live in TaskList.program.
+Edit blocker / → Someday / Done / Drop, skipping whichever *move* matches
+the row's current status — always "waiting" here, so → Waiting never
+renders as an entry action). This page owns only the endpoint and its own
+customization: the "Waiting on: X" line, and the inline "waiting on whom?"
+widget relabelled "Edit blocker" and prefilled with the task's *current*
+waitingOn (Someday/Today open that widget blank as an entry action instead
+— see TaskList's `waitingPrefill` config field).
+Fetch/init/update/reload/Browser.element wiring all live in
+TaskList.program.
+
+Leaving the bucket is `→ Next` / `→ Someday`: the server clears `waitingon`
+whenever the `waiting` tag comes off (TaskService.modify), so those moves
+already *are* "no longer blocked" and no separate clear action is needed.
 
 Shared with the other list pages via Api.elm (Task/decoder/HTTP helpers),
 Ui.elm (meta tags, age label) and TaskList.elm (the list skeleton + program
@@ -84,11 +89,23 @@ moveActions task =
 
           else
             Nothing
-        , if task.status /= statusWaiting then
-            Just (TaskList.ToggleWaitingRow { label = "→ Waiting" })
+        , -- Every row on this page is already waiting, so the widget's job here
+          -- is to *edit* the blocker rather than to enter the bucket — the one
+          -- place `waitingPrefill` (the task's current waitingOn) matters. The
+          -- exit from waiting is `→ Next` / `→ Someday`, which the server pairs
+          -- with clearing `waitingon`, so there is no separate "clear" action.
+          -- Always rendered, hence `Just`: unlike the moves below it, this action
+          -- is never the one that matches the row's own status.
+          Just
+            (TaskList.ToggleWaitingRow
+                { label =
+                    if task.status == statusWaiting then
+                        "Edit blocker"
 
-          else
-            Nothing
+                    else
+                        "→ Waiting"
+                }
+            )
         , if task.status /= statusSomeday then
             Just (TaskList.MoveAction { label = "→ Someday", danger = False, status = statusSomeday })
 

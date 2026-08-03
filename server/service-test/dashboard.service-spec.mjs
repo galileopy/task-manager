@@ -94,4 +94,25 @@ describe('dashboard partition', () => {
     assert.ok(row, 'task should be in the next bucket');
     assert.deepEqual([...row.tags].sort(), ['gc-refine', 'next']);
   });
+
+  // The row's waiting form prefills from this field and the menu labels itself
+  // off it. Dashboard.elm decodes it with `required`, so dropping it from the
+  // view model breaks the whole page, not just the one control — hence a spec on
+  // the field being present (and null, not absent) even when unset.
+  it('exposes waitingOn so a row can prefill its blocker', async () => {
+    const blocked = await ctx.mcp.gtdCapture('dash blocked task');
+    await ctx.mcp.gtdClarify({ uuid: blocked.uuid, bucket: 'waiting', waitingOn: 'Legal' });
+    const { uuid: plainUuid } = await ctx.mcp.addTask({ description: 'dash plain task', tags: ['next'] });
+
+    const dash = (await ctx.api.dashboard()).body;
+
+    const waitingRow = dash.states.waiting.find((t) => t.uuid === blocked.uuid);
+    assert.ok(waitingRow, 'blocked task should be in the waiting bucket');
+    assert.equal(waitingRow.waitingOn, 'Legal');
+
+    const plainRow = dash.states.next.find((t) => t.uuid === plainUuid);
+    assert.ok(plainRow, 'plain task should be in the next bucket');
+    assert.equal('waitingOn' in plainRow, true, 'field present even when unset');
+    assert.equal(plainRow.waitingOn, null);
+  });
 });

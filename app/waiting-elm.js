@@ -5306,9 +5306,11 @@ var $author$project$Waiting$moveActions = function (task) {
 				(!_Utils_eq(task.by, $author$project$Waiting$statusNext)) ? $elm$core$Maybe$Just(
 				$author$project$TaskList$MoveAction(
 					{M: false, z: '→ Next', by: $author$project$Waiting$statusNext})) : $elm$core$Maybe$Nothing,
-				(!_Utils_eq(task.by, $author$project$Waiting$statusWaiting)) ? $elm$core$Maybe$Just(
+				$elm$core$Maybe$Just(
 				$author$project$TaskList$ToggleWaitingRow(
-					{z: '→ Waiting'})) : $elm$core$Maybe$Nothing,
+					{
+						z: _Utils_eq(task.by, $author$project$Waiting$statusWaiting) ? 'Edit blocker' : '→ Waiting'
+					})),
 				(!_Utils_eq(task.by, $author$project$Waiting$statusSomeday)) ? $elm$core$Maybe$Just(
 				$author$project$TaskList$MoveAction(
 					{M: false, z: '→ Someday', by: $author$project$Waiting$statusSomeday})) : $elm$core$Maybe$Nothing,
@@ -6607,22 +6609,6 @@ var $elm$http$Http$jsonBody = function (value) {
 		'application/json',
 		A2($elm$json$Json$Encode$encode, 0, value));
 };
-var $author$project$Api$taskUrl = function (id) {
-	return '/api/v1/tasks/' + id;
-};
-var $author$project$Api$patchTask = F3(
-	function (toMsg, id, body) {
-		return $elm$http$Http$request(
-			{
-				ab: $elm$http$Http$jsonBody(body),
-				R: $elm$http$Http$expectWhatever(toMsg),
-				bg: _List_Nil,
-				bm: 'PATCH',
-				bE: $elm$core$Maybe$Nothing,
-				bG: $elm$core$Maybe$Nothing,
-				Z: $author$project$Api$taskUrl(id)
-			});
-	});
 var $elm$http$Http$post = function (r) {
 	return $elm$http$Http$request(
 		{ab: r.ab, R: r.R, bg: _List_Nil, bm: 'POST', bE: $elm$core$Maybe$Nothing, bG: $elm$core$Maybe$Nothing, Z: r.Z});
@@ -6636,6 +6622,9 @@ var $author$project$Api$postAction = F3(
 				Z: url
 			});
 	});
+var $author$project$Api$taskUrl = function (id) {
+	return '/api/v1/tasks/' + id;
+};
 var $author$project$Api$completeTask = F2(
 	function (toMsg, id) {
 		return A3(
@@ -6651,6 +6640,19 @@ var $author$project$Api$dropTask = F2(
 			toMsg,
 			$author$project$Api$taskUrl(id) + '/drop',
 			$elm$json$Json$Encode$object(_List_Nil));
+	});
+var $author$project$Api$patchTask = F3(
+	function (toMsg, id, body) {
+		return $elm$http$Http$request(
+			{
+				ab: $elm$http$Http$jsonBody(body),
+				R: $elm$http$Http$expectWhatever(toMsg),
+				bg: _List_Nil,
+				bm: 'PATCH',
+				bE: $elm$core$Maybe$Nothing,
+				bG: $elm$core$Maybe$Nothing,
+				Z: $author$project$Api$taskUrl(id)
+			});
 	});
 var $author$project$TaskList$runAction = F2(
 	function (task, action) {
@@ -6680,6 +6682,23 @@ var $author$project$TaskList$runAction = F2(
 			default:
 				return $elm$core$Platform$Cmd$none;
 		}
+	});
+var $author$project$Api$setWaiting = F3(
+	function (toMsg, id, who) {
+		return A3(
+			$author$project$Api$patchTask,
+			toMsg,
+			id,
+			$elm$json$Json$Encode$object(
+				_List_fromArray(
+					[
+						_Utils_Tuple2(
+						'status',
+						$elm$json$Json$Encode$string('waiting')),
+						_Utils_Tuple2(
+						'waitingOn',
+						$elm$json$Json$Encode$string(who))
+					])));
 	});
 var $elm$core$String$trim = _String_trim;
 var $elm$core$List$filter = F2(
@@ -6826,20 +6845,10 @@ var $author$project$TaskList$updateLoaded = F3(
 									l: $author$project$TaskList$NoWaitingUi
 								})),
 						A3(
-							$author$project$Api$patchTask,
+							$author$project$Api$setWaiting,
 							$author$project$TaskList$Wrote,
 							tid,
-							$elm$json$Json$Encode$object(
-								_List_fromArray(
-									[
-										_Utils_Tuple2(
-										'status',
-										$elm$json$Json$Encode$string('waiting')),
-										_Utils_Tuple2(
-										'waitingOn',
-										$elm$json$Json$Encode$string(
-											$elm$core$String$trim(who)))
-									]))),
+							$elm$core$String$trim(who)),
 						0) : _Utils_Tuple3(
 						$author$project$TaskList$Loaded(state),
 						$elm$core$Platform$Cmd$none,

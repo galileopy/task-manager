@@ -48,6 +48,7 @@ host page wires to `history.replaceState` (see dashboard-elm.html).
     access), read-only and safe to exercise.
 -}
 
+import Api
 import Browser
 import Dict exposing (Dict)
 import Html exposing (Html, button, div, form, h2, input, label, option, section, select, span, table, td, text, tr)
@@ -84,6 +85,11 @@ type alias DashTask =
     , annotations : List String
     , project : Maybe String
     , tags : List String
+
+    -- Who the task is blocked on. Only meaningful while `tags` carries
+    -- "waiting" (the server clears it when that tag comes off), so read the tag
+    -- to decide whether a row is waiting — never this field's presence.
+    , waitingOn : Maybe String
     , urgency : Float
     , dueISO : Maybe String
     , searchText : String
@@ -134,6 +140,7 @@ type alias State =
     , view : View
     , annotUi : RowUi
     , tickUi : RowUi
+    , waitingUi : RowUi
     , menuUi : Maybe String
     , busyId : Maybe String
     , copyUi : Maybe ( String, CopyStage )
@@ -281,6 +288,9 @@ type Msg
     | ToggleTick String
     | SetTickValue String String
     | SubmitTick String
+    | ToggleWaiting String
+    | SetWaitingValue String String
+    | SubmitWaiting String
     | ToggleMenu String
     | RunAction String String
     | Wrote (Result Http.Error ())
@@ -307,6 +317,7 @@ update msg model =
                     , counts = payload.counts
                     , annotUi = NoRowUi
                     , tickUi = NoRowUi
+                    , waitingUi = NoRowUi
                     , menuUi = Nothing
                     , busyId = Nothing
                 }
@@ -332,6 +343,7 @@ freshState search payload =
     , view = viewFromSearch search
     , annotUi = NoRowUi
     , tickUi = NoRowUi
+    , waitingUi = NoRowUi
     , menuUi = Nothing
     , busyId = Nothing
     , copyUi = Nothing
@@ -358,7 +370,15 @@ updateLoaded msg state =
             withCurrentView (\v -> { v | query = raw }) state
 
         ToggleAnnot uuid ->
-            ( Loaded { state | annotUi = toggleRowUi state.annotUi uuid, tickUi = NoRowUi, menuUi = Nothing }, Cmd.none )
+            ( Loaded
+                { state
+                    | annotUi = toggleRowUi state.annotUi uuid
+                    , tickUi = NoRowUi
+                    , waitingUi = NoRowUi
+                    , menuUi = Nothing
+                }
+            , Cmd.none
+            )
 
         SetAnnotValue uuid v ->
             ( Loaded { state | annotUi = setRowUiValue state.annotUi uuid v }, Cmd.none )
@@ -378,7 +398,15 @@ updateLoaded msg state =
                     ( Loaded state, Cmd.none )
 
         ToggleTick uuid ->
-            ( Loaded { state | tickUi = toggleRowUi state.tickUi uuid, annotUi = NoRowUi, menuUi = Nothing }, Cmd.none )
+            ( Loaded
+                { state
+                    | tickUi = toggleRowUi state.tickUi uuid
+                    , annotUi = NoRowUi
+                    , waitingUi = NoRowUi
+                    , menuUi = Nothing
+                }
+            , Cmd.none
+            )
 
         SetTickValue uuid v ->
             ( Loaded { state | tickUi = setRowUiValue state.tickUi uuid v }, Cmd.none )
@@ -397,6 +425,41 @@ updateLoaded msg state =
                 Nothing ->
                     ( Loaded state, Cmd.none )
 
+        ToggleWaiting uuid ->
+            ( Loaded
+                { state
+                    | waitingUi = toggleRowUiPrefilled state.waitingUi uuid (blockerFor state uuid)
+                    , annotUi = NoRowUi
+                    , tickUi = NoRowUi
+                    , menuUi = Nothing
+                }
+            , Cmd.none
+            )
+
+        SetWaitingValue uuid v ->
+            ( Loaded { state | waitingUi = setRowUiValue state.waitingUi uuid v }, Cmd.none )
+
+        SubmitWaiting uuid ->
+            case rowUiValueFor state.waitingUi uuid of
+                Just who ->
+                    if String.trim who == "" then
+                        ( Loaded state, Cmd.none )
+
+                    else
+                        -- The only row write here that goes through `/api/v1`
+                        -- rather than the legacy `/tasks/:uuid/:action` routes:
+                        -- there is no legacy waiting route, and adding a fourth
+                        -- hand-rolled bucket route would grow the surface this
+                        -- repo is retiring. Leaving waiting is
+                        -- `RunAction uuid "next"`, which is why there is no
+                        -- matching clear request.
+                        ( Loaded { state | busyId = Just uuid, waitingUi = NoRowUi }
+                        , Api.setWaiting Wrote uuid (String.trim who)
+                        )
+
+                Nothing ->
+                    ( Loaded state, Cmd.none )
+
         ToggleMenu uuid ->
             ( Loaded
                 { state
@@ -408,6 +471,7 @@ updateLoaded msg state =
                             Just uuid
                     , annotUi = NoRowUi
                     , tickUi = NoRowUi
+                    , waitingUi = NoRowUi
                 }
             , Cmd.none
             )
@@ -486,16 +550,36 @@ nonEmpty raw =
 
 toggleRowUi : RowUi -> String -> RowUi
 toggleRowUi rowUi uuid =
+    toggleRowUiPrefilled rowUi uuid ""
+
+
+{-| `toggleRowUi` with an initial input value for the newly-opened row. The
+waiting form uses it to prefill the task's current blocker, so opening it on an
+already-waiting task is an edit rather than a blank re-entry. -}
+toggleRowUiPrefilled : RowUi -> String -> String -> RowUi
+toggleRowUiPrefilled rowUi uuid prefill =
     case rowUi of
         RowOpen openId _ ->
             if openId == uuid then
                 NoRowUi
 
             else
-                RowOpen uuid ""
+                RowOpen uuid prefill
 
         NoRowUi ->
-            RowOpen uuid ""
+            RowOpen uuid prefill
+
+
+{-| The named blocker on one row, or "" when it has none — the waiting form's
+prefill. Searches the pinned in-progress list plus every bucket list, since a
+message carries only the uuid. Runs on menu open, not per keystroke. -}
+blockerFor : State -> String -> String
+blockerFor state uuid =
+    (state.inProgress.tasks ++ List.concat (Dict.values state.states))
+        |> List.filter (\t -> t.uuid == uuid)
+        |> List.head
+        |> Maybe.andThen .waitingOn
+        |> Maybe.withDefault ""
 
 
 setRowUiValue : RowUi -> String -> String -> RowUi
@@ -611,6 +695,7 @@ taskDecoder =
         |> required "annotations" (D.list D.string)
         |> required "project" (D.nullable D.string)
         |> required "tags" (D.list D.string)
+        |> required "waitingOn" (D.nullable D.string)
         |> required "urgency" D.float
         |> required "dueISO" (D.nullable D.string)
         |> required "searchText" D.string
@@ -1060,17 +1145,17 @@ view model =
                     text ""
 
                   else
-                    inProgressSection state.busyId state.copyUi state.annotUi state.tickUi state.menuUi activeRows
+                    inProgressSection state activeRows
                 , listSection state opts tags
                 ]
 
 
-inProgressSection : Maybe String -> Maybe ( String, CopyStage ) -> RowUi -> RowUi -> Maybe String -> List DashTask -> Html Msg
-inProgressSection busyId copyUi annotUi tickUi menuUi tasks =
+inProgressSection : RowState a -> List DashTask -> Html Msg
+inProgressSection rs tasks =
     section []
         [ h2 [] [ text "In progress ", span [ class "count" ] [ text (String.fromInt (List.length tasks)) ] ]
         , table [ class "task-table" ]
-            [ keyedRows (taskRow busyId copyUi annotUi tickUi menuUi { showNext = False, hideSomeday = False }) tasks ]
+            [ keyedRows (taskRow rs { showNext = False, hideSomeday = False }) tasks ]
         ]
 
 
@@ -1133,7 +1218,7 @@ listSection state opts tags =
 
             else
                 table [ class "task-table" ]
-                    [ keyedRows (taskRow state.busyId state.copyUi state.annotUi state.tickUi state.menuUi { showNext = showNext, hideSomeday = hideSomeday }) rows ]
+                    [ keyedRows (taskRow state { showNext = showNext, hideSomeday = hideSomeday }) rows ]
     in
     section []
         [ h2 [] [ text "Catalog" ]
@@ -1248,14 +1333,40 @@ type alias RowOpts =
     { showNext : Bool, hideSomeday : Bool }
 
 
-taskRow : Maybe String -> Maybe ( String, CopyStage ) -> RowUi -> RowUi -> Maybe String -> RowOpts -> DashTask -> Html Msg
-taskRow busyId copyUi annotUi tickUi menuUi opts t =
+{-| Whether a row sits in the waiting bucket. Keyed off the tag, never off
+`waitingOn` — the tag is what the buckets are built from, and the field is only
+kept in step with it (cleared when the tag comes off). -}
+isWaiting : DashTask -> Bool
+isWaiting t =
+    List.member "waiting" t.tags
+
+
+{-| The slice of `State` a row needs to render: which row is busy, which has the
+copy button mid-feedback, which of the three inline forms is open, and which row
+has its menu popped.
+
+An **extensible** record, so the row functions take `state` itself rather than
+six positional arguments or a hand-copied projection of it — adding a per-row UI
+field means naming it here only, with no copy function to keep in step. -}
+type alias RowState a =
+    { a
+        | busyId : Maybe String
+        , copyUi : Maybe ( String, CopyStage )
+        , annotUi : RowUi
+        , tickUi : RowUi
+        , waitingUi : RowUi
+        , menuUi : Maybe String
+    }
+
+
+taskRow : RowState a -> RowOpts -> DashTask -> Html Msg
+taskRow rs opts t =
     let
         busy =
-            busyId == Just t.uuid
+            rs.busyId == Just t.uuid
 
         copyStage =
-            case copyUi of
+            case rs.copyUi of
                 Just ( uuid, stage ) ->
                     if uuid == t.uuid then
                         Just stage
@@ -1293,14 +1404,15 @@ taskRow busyId copyUi annotUi tickUi menuUi opts t =
                     , onClick (ToggleMenu t.uuid)
                     ]
                     [ Ui.icon "dots" ]
-                , if menuUi == Just t.uuid then
+                , if rs.menuUi == Just t.uuid then
                     div [ class "menu-pop" ] (menuItems busy opts t)
 
                   else
                     text ""
                 ]
-            , tickForm busy tickUi t
-            , annotForm busy annotUi t
+            , tickForm busy rs.tickUi t
+            , annotForm busy rs.annotUi t
+            , waitingForm busy rs.waitingUi t
             ]
         ]
 
@@ -1333,12 +1445,26 @@ copyIdButton copyStage t =
 
 
 {-| The actions available inside a row's popover menu. Order mirrors the old
-inline layout: Next, Start/Stop, Someday, then the two form-openers. -}
+inline layout: Next, Start/Stop, Someday, Waiting, then the two form-openers. -}
 menuItems : Bool -> RowOpts -> DashTask -> List (Html Msg)
 menuItems busy opts t =
     List.concat
         [ if opts.showNext then
-            [ menuBtn busy "arrow-right" "" "Next" (RunAction t.uuid "next") ]
+            -- Same request either way ("next" strips the waiting tag and the
+            -- server clears the blocker with it), but for a row that IS waiting
+            -- the useful label is what the move means: it stops being blocked.
+            -- Labelling both "Next" would put two identical actions in one menu.
+            [ menuBtn busy
+                "arrow-right"
+                ""
+                (if isWaiting t then
+                    "Clear waiting"
+
+                 else
+                    "Next"
+                )
+                (RunAction t.uuid "next")
+            ]
 
           else
             []
@@ -1354,11 +1480,24 @@ menuItems busy opts t =
 
           else
             [ menuBtn busy "moon" "" "Someday" (RunAction t.uuid "someday") ]
-        , if t.isActive then
+        , -- Both barred for a started task: it can be neither blocked on someone
+          -- else nor deferred while it is actively being worked on.
+          if t.isActive then
             []
 
           else
-            [ menuBtn busy "clock" "tick-toggle" "Tickler…" (ToggleTick t.uuid) ]
+            [ menuBtn busy
+                "user"
+                "waiting-toggle"
+                (if isWaiting t then
+                    "Blocker…"
+
+                 else
+                    "Waiting…"
+                )
+                (ToggleWaiting t.uuid)
+            , menuBtn busy "clock" "tick-toggle" "Tickler…" (ToggleTick t.uuid)
+            ]
         , [ menuBtn busy "edit" "annot-toggle" "Note…" (ToggleAnnot t.uuid) ]
         , if t.isActive then
             -- Non-started task: default action (Start) is the direct button;
@@ -1507,6 +1646,35 @@ tickForm busy tickUi t =
             ]
             []
         , button [ class "btn ghost tick-set", type_ "submit", disabled busy ] [ text "set" ]
+        ]
+
+
+{-| The "waiting on whom?" form. Opened from the row menu's Waiting…/Blocker…
+item, prefilled with the task's current blocker when it has one. Mirrors
+`TaskList`'s inline widget on the list pages, and like `tickForm` it lives
+outside the popover so it survives the menu closing.
+
+Submitting parks the task in the waiting bucket; the blocker is `required`
+because the server rejects a blank one. -}
+waitingForm : Bool -> RowUi -> DashTask -> Html Msg
+waitingForm busy waitingUi t =
+    form
+        [ class "waiting-form"
+        , hidden (rowUiValueFor waitingUi t.uuid == Nothing)
+        , onSubmit (SubmitWaiting t.uuid)
+        ]
+        [ input
+            [ class "input waiting-input"
+            -- Same copy as TaskList's widget on the list pages: one control, so
+            -- one wording.
+            , A.placeholder "Waiting on whom?"
+            , A.autocomplete False
+            , A.required True
+            , value (Maybe.withDefault "" (rowUiValueFor waitingUi t.uuid))
+            , onInput (SetWaitingValue t.uuid)
+            ]
+            []
+        , button [ class "btn ghost waiting-set", type_ "submit", disabled busy ] [ text "Set" ]
         ]
 
 

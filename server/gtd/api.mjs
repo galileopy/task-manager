@@ -84,7 +84,12 @@ function buildModifySpec(body) {
   const removeTags = [];
 
   if (body.status !== undefined && STATUS_TO_TAG[body.status]) {
-    // Re-bucket: clear every GTD-state tag, then set the target one.
+    // Re-bucket: clear every GTD-state tag, then set the target one. Nothing
+    // here clears `waitingon` when the target is not `waiting` — TaskService's
+    // #withBlockerInvariant does it off the resolved tag set, for every caller
+    // rather than just this one. Don't add an explicit `spec.waitingon = null`;
+    // and note a `waitingOn` passed alongside a non-waiting status is dropped
+    // there too, so the two fields can't disagree.
     removeTags.push(...GTD_STATE_TAGS);
     addTags.push(STATUS_TO_TAG[body.status]);
   }

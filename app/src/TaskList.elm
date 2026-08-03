@@ -197,13 +197,7 @@ updateLoaded config msg state =
                 WaitingOpen openId who ->
                     if openId == tid && String.trim who /= "" then
                         ( Loaded { state | busyId = Just tid, waitingUi = NoWaitingUi }
-                        , Api.patchTask Wrote
-                            tid
-                            (E.object
-                                [ ( "status", E.string "waiting" )
-                                , ( "waitingOn", E.string (String.trim who) )
-                                ]
-                            )
+                        , Api.setWaiting Wrote tid (String.trim who)
                         , None
                         )
 
