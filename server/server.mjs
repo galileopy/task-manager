@@ -7,6 +7,7 @@ import {
   ERR_ANNOTATION_UNRESOLVED,
   ERR_TASK_NOT_FOUND,
   ERR_WAITING_NEEDS_BLOCKER,
+  ERR_TASK_STARTED,
   bucketMoveSpec,
 } from '@tasks/mcp/service';
 import { TAG, TW_STATUS } from '@tasks/shared/vocab';
@@ -316,6 +317,7 @@ const errMessage = (err) => String(err?.message || err);
 const SERVICE_ERROR_STATUS = {
   [ERR_TASK_NOT_FOUND]: HTTP_NOT_FOUND,
   [ERR_WAITING_NEEDS_BLOCKER]: HTTP_BAD_REQUEST,
+  [ERR_TASK_STARTED]: HTTP_BAD_REQUEST,
 };
 
 function sendWriteError(res, err) {
@@ -429,16 +431,10 @@ export function createApp({ tasks, sidecar }) {
   // Move a task to the Someday bucket. The tag work is `bucketMoveSpec`'s — one
   // shared rule for every re-bucket, so this route can't drift from the PATCH and
   // from clarify the way it did (it used to leave `waiting` on, filing the task
-  // under two buckets at once). Started tasks are barred (the UI hides the
-  // button); guard here too so a stale card can't do it.
+  // under two buckets at once). Parking a started task is refused by the
+  // service, so a stale card can't do it and this route needs no guard of its own.
   app.post('/tasks/:uuid/someday', async (req, res) => {
     try {
-      const [current] = await view.export([req.params.uuid]);
-      if (current?.start) {
-        return res
-          .status(HTTP_BAD_REQUEST)
-          .json({ ok: false, error: 'stop the task before moving it to someday' });
-      }
       const task = await tasks.modify(req.params.uuid, bucketMoveSpec(TAG.SOMEDAY));
       res.json({ ok: true, task });
     } catch (err) {
@@ -450,7 +446,7 @@ export function createApp({ tasks, sidecar }) {
   // date, and strip the working-view tags. A future `wait` flips the task out
   // of the pending set (TW 3.x), so it drops off every dashboard list until the
   // date arrives — distinct from Someday, which is dateless. A date is required.
-  // Barred for started tasks (stop first), same as Someday.
+  // Started tasks are refused by the service (stop first), same as Someday.
   app.post('/tasks/:uuid/tick', taskBody, async (req, res) => {
     const date = (req.body?.date || '').trim();
     if (!ISO_DATE.test(date)) {
@@ -459,12 +455,6 @@ export function createApp({ tasks, sidecar }) {
         .json({ ok: false, error: 'a date (YYYY-MM-DD) is required for a tickler' });
     }
     try {
-      const [current] = await view.export([req.params.uuid]);
-      if (current?.start) {
-        return res
-          .status(HTTP_BAD_REQUEST)
-          .json({ ok: false, error: 'stop the task before moving it to the tickler' });
-      }
       const task = await tasks.modify(req.params.uuid, {
         wait: date,
         due: date,
