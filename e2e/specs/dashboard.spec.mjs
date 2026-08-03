@@ -295,6 +295,73 @@ test('inline tick form defers the task into the tickler', async ({ page, request
   await expectInList(request, 'tickler', byTitle(title));
 });
 
+// The waiting form lives behind the per-row actions popover, so every waiting
+// test opens the menu then the form.
+const openWaitingForm = async (row) => {
+  await row.locator('button.menu-toggle').click();
+  await row.locator('button.waiting-toggle').click();
+};
+
+test('inline waiting form parks the task on a named blocker', async ({ page, request }) => {
+  const title = `dash waiting ${Date.now()}`;
+  await seed.next(request, title);
+
+  await page.goto('/dashboard.html');
+  const row = drow(page, title);
+  await openWaitingForm(row);
+  await row.locator('input.waiting-input').fill('Alice');
+  await row.locator('button.waiting-set').click();
+
+  // UI: the task leaves the Next list.
+  await expect(drow(page, title)).toHaveCount(0);
+  // Store: it is waiting, on Alice.
+  await expectInList(request, 'waiting', (t) => t.title === title && t.waitingOn === 'Alice');
+});
+
+test('the waiting form prefills the current blocker for an already-waiting task', async ({
+  page,
+  request,
+}) => {
+  const title = `dash waiting prefill ${Date.now()}`;
+  await seed.waiting(request, title, 'Alice');
+
+  await page.goto('/dashboard.html?state=waiting');
+  const row = drow(page, title);
+  await row.locator('button.menu-toggle').click();
+  // Already waiting, so the item reads as an edit rather than an entry action.
+  await expect(row.getByRole('button', { name: 'Blocker…' })).toBeVisible();
+  await row.locator('button.waiting-toggle').click();
+  await expect(row.locator('input.waiting-input')).toHaveValue('Alice');
+
+  await row.locator('input.waiting-input').fill('Bob');
+  await row.locator('button.waiting-set').click();
+
+  // The row stays in the waiting list, so there is no disappearance to wait on.
+  // Reopening the form is the UI-side assertion *and* the barrier: its value
+  // comes from the refetched view model, so it only reads "Bob" once the write
+  // has landed and the dashboard has reloaded.
+  await openWaitingForm(row);
+  await expect(row.locator('input.waiting-input')).toHaveValue('Bob');
+
+  await expectInList(request, 'waiting', (t) => t.title === title && t.waitingOn === 'Bob');
+});
+
+test('Clear waiting moves the task to next and drops the blocker', async ({ page, request }) => {
+  const title = `dash clear waiting ${Date.now()}`;
+  await seed.waiting(request, title, 'Alice');
+
+  await page.goto('/dashboard.html?state=waiting');
+  const row = drow(page, title);
+  await row.locator('button.menu-toggle').click();
+  // On a waiting row the "next" move is labelled for what it means there.
+  await row.getByRole('button', { name: 'Clear waiting' }).click();
+
+  // UI: the task leaves the Waiting list.
+  await expect(drow(page, title)).toHaveCount(0);
+  // Store: in next, with no lingering blocker.
+  await expectInList(request, 'next', (t) => t.title === title && !t.waitingOn);
+});
+
 test('loading with ?state= pre-selects that chip and its list', async ({ page, request }) => {
   const titles = await seedAllStates(request);
 

@@ -519,11 +519,11 @@ function _Debug_crash_UNUSED(identifier, fact1, fact2, fact3, fact4)
 
 function _Debug_regionToString(region)
 {
-	if (region.an.V === region.aA.V)
+	if (region.ao.W === region.aC.W)
 	{
-		return 'on line ' + region.an.V;
+		return 'on line ' + region.ao.W;
 	}
-	return 'on lines ' + region.an.V + ' through ' + region.aA.V;
+	return 'on lines ' + region.ao.W + ' through ' + region.aC.W;
 }
 
 
@@ -1857,9 +1857,9 @@ var _Platform_worker = F4(function(impl, flagDecoder, debugMetadata, args)
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.bC,
-		impl.bZ,
-		impl.bT,
+		impl.bD,
+		impl.b_,
+		impl.bU,
 		function() { return function() {} }
 	);
 });
@@ -2719,9 +2719,9 @@ var _VirtualDom_mapEventTuple = F2(function(func, tuple)
 var _VirtualDom_mapEventRecord = F2(function(func, record)
 {
 	return {
-		ab: func(record.ab),
-		ao: record.ao,
-		ak: record.ak
+		ac: func(record.ac),
+		ap: record.ap,
+		al: record.al
 	}
 });
 
@@ -2989,11 +2989,11 @@ function _VirtualDom_makeCallback(eventNode, initialHandler)
 		// 3 = Custom
 
 		var value = result.a;
-		var message = !tag ? value : tag < 3 ? value.a : value.ab;
-		var stopPropagation = tag == 1 ? value.b : tag == 3 && value.ao;
+		var message = !tag ? value : tag < 3 ? value.a : value.ac;
+		var stopPropagation = tag == 1 ? value.b : tag == 3 && value.ap;
 		var currentEventNode = (
 			stopPropagation && event.stopPropagation(),
-			(tag == 2 ? value.b : tag == 3 && value.ak) && event.preventDefault(),
+			(tag == 2 ? value.b : tag == 3 && value.al) && event.preventDefault(),
 			eventNode
 		);
 		var tagger;
@@ -3943,9 +3943,9 @@ var _Browser_element = _Debugger_element || F4(function(impl, flagDecoder, debug
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.bC,
-		impl.bZ,
-		impl.bT,
+		impl.bD,
+		impl.b_,
+		impl.bU,
 		function(sendToApp, initialModel) {
 			var view = impl.e;
 			/**/
@@ -3979,11 +3979,11 @@ var _Browser_document = _Debugger_document || F4(function(impl, flagDecoder, deb
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.bC,
-		impl.bZ,
-		impl.bT,
+		impl.bD,
+		impl.b_,
+		impl.bU,
 		function(sendToApp, initialModel) {
-			var divertHrefToApp = impl.am && impl.am(sendToApp)
+			var divertHrefToApp = impl.an && impl.an(sendToApp)
 			var view = impl.e;
 			var title = _VirtualDom_doc.title;
 			var bodyNode = _VirtualDom_doc.body;
@@ -3992,12 +3992,12 @@ var _Browser_document = _Debugger_document || F4(function(impl, flagDecoder, deb
 			{
 				_VirtualDom_divertHrefToApp = divertHrefToApp;
 				var doc = view(model);
-				var nextNode = _VirtualDom_node('body')(_List_Nil)(doc.au);
+				var nextNode = _VirtualDom_node('body')(_List_Nil)(doc.aw);
 				var patches = _VirtualDom_diff(currNode, nextNode);
 				bodyNode = _VirtualDom_applyPatches(bodyNode, currNode, patches, sendToApp);
 				currNode = nextNode;
 				_VirtualDom_divertHrefToApp = 0;
-				(title !== doc.bX) && (_VirtualDom_doc.title = title = doc.bX);
+				(title !== doc.bY) && (_VirtualDom_doc.title = title = doc.bY);
 			});
 		}
 	);
@@ -4053,12 +4053,12 @@ function _Browser_makeAnimator(model, draw)
 
 function _Browser_application(impl)
 {
-	var onUrlChange = impl.bH;
-	var onUrlRequest = impl.bI;
+	var onUrlChange = impl.bI;
+	var onUrlRequest = impl.bJ;
 	var key = function() { key.a(onUrlChange(_Browser_getUrl())); };
 
 	return _Browser_document({
-		am: function(sendToApp)
+		an: function(sendToApp)
 		{
 			key.a = sendToApp;
 			_Browser_window.addEventListener('popstate', key);
@@ -4074,9 +4074,9 @@ function _Browser_application(impl)
 					var next = $elm$url$Url$fromString(href).a;
 					sendToApp(onUrlRequest(
 						(next
-							&& curr.aZ === next.aZ
-							&& curr.aH === next.aH
-							&& curr.aV.a === next.aV.a
+							&& curr.a$ === next.a$
+							&& curr.aJ === next.aJ
+							&& curr.aX.a === next.aX.a
 						)
 							? $elm$browser$Browser$Internal(next)
 							: $elm$browser$Browser$External(href)
@@ -4084,13 +4084,13 @@ function _Browser_application(impl)
 				}
 			});
 		},
-		bC: function(flags)
+		bD: function(flags)
 		{
-			return A3(impl.bC, flags, _Browser_getUrl(), key);
+			return A3(impl.bD, flags, _Browser_getUrl(), key);
 		},
 		e: impl.e,
-		bZ: impl.bZ,
-		bT: impl.bT
+		b_: impl.b_,
+		bU: impl.bU
 	});
 }
 
@@ -4156,17 +4156,17 @@ var _Browser_decodeEvent = F2(function(decoder, event)
 function _Browser_visibilityInfo()
 {
 	return (typeof _VirtualDom_doc.hidden !== 'undefined')
-		? { bz: 'hidden', bn: 'visibilitychange' }
+		? { bA: 'hidden', bo: 'visibilitychange' }
 		:
 	(typeof _VirtualDom_doc.mozHidden !== 'undefined')
-		? { bz: 'mozHidden', bn: 'mozvisibilitychange' }
+		? { bA: 'mozHidden', bo: 'mozvisibilitychange' }
 		:
 	(typeof _VirtualDom_doc.msHidden !== 'undefined')
-		? { bz: 'msHidden', bn: 'msvisibilitychange' }
+		? { bA: 'msHidden', bo: 'msvisibilitychange' }
 		:
 	(typeof _VirtualDom_doc.webkitHidden !== 'undefined')
-		? { bz: 'webkitHidden', bn: 'webkitvisibilitychange' }
-		: { bz: 'hidden', bn: 'visibilitychange' };
+		? { bA: 'webkitHidden', bo: 'webkitvisibilitychange' }
+		: { bA: 'hidden', bo: 'visibilitychange' };
 }
 
 
@@ -4247,12 +4247,12 @@ var _Browser_call = F2(function(functionName, id)
 function _Browser_getViewport()
 {
 	return {
-		a4: _Browser_getScene(),
-		bf: {
-			bh: _Browser_window.pageXOffset,
-			bi: _Browser_window.pageYOffset,
-			bg: _Browser_doc.documentElement.clientWidth,
-			aF: _Browser_doc.documentElement.clientHeight
+		a6: _Browser_getScene(),
+		bg: {
+			bi: _Browser_window.pageXOffset,
+			bj: _Browser_window.pageYOffset,
+			bh: _Browser_doc.documentElement.clientWidth,
+			aH: _Browser_doc.documentElement.clientHeight
 		}
 	};
 }
@@ -4262,8 +4262,8 @@ function _Browser_getScene()
 	var body = _Browser_doc.body;
 	var elem = _Browser_doc.documentElement;
 	return {
-		bg: Math.max(body.scrollWidth, body.offsetWidth, elem.scrollWidth, elem.offsetWidth, elem.clientWidth),
-		aF: Math.max(body.scrollHeight, body.offsetHeight, elem.scrollHeight, elem.offsetHeight, elem.clientHeight)
+		bh: Math.max(body.scrollWidth, body.offsetWidth, elem.scrollWidth, elem.offsetWidth, elem.clientWidth),
+		aH: Math.max(body.scrollHeight, body.offsetHeight, elem.scrollHeight, elem.offsetHeight, elem.clientHeight)
 	};
 }
 
@@ -4286,15 +4286,15 @@ function _Browser_getViewportOf(id)
 	return _Browser_withNode(id, function(node)
 	{
 		return {
-			a4: {
-				bg: node.scrollWidth,
-				aF: node.scrollHeight
+			a6: {
+				bh: node.scrollWidth,
+				aH: node.scrollHeight
 			},
-			bf: {
-				bh: node.scrollLeft,
-				bi: node.scrollTop,
-				bg: node.clientWidth,
-				aF: node.clientHeight
+			bg: {
+				bi: node.scrollLeft,
+				bj: node.scrollTop,
+				bh: node.clientWidth,
+				aH: node.clientHeight
 			}
 		};
 	});
@@ -4324,18 +4324,18 @@ function _Browser_getElement(id)
 		var x = _Browser_window.pageXOffset;
 		var y = _Browser_window.pageYOffset;
 		return {
-			a4: _Browser_getScene(),
-			bf: {
-				bh: x,
-				bi: y,
-				bg: _Browser_doc.documentElement.clientWidth,
-				aF: _Browser_doc.documentElement.clientHeight
+			a6: _Browser_getScene(),
+			bg: {
+				bi: x,
+				bj: y,
+				bh: _Browser_doc.documentElement.clientWidth,
+				aH: _Browser_doc.documentElement.clientHeight
 			},
-			bv: {
-				bh: x + rect.left,
-				bi: y + rect.top,
-				bg: rect.width,
-				aF: rect.height
+			bw: {
+				bi: x + rect.left,
+				bj: y + rect.top,
+				bh: rect.width,
+				aH: rect.height
 			}
 		};
 	});
@@ -4380,25 +4380,25 @@ var _Http_toTask = F3(function(router, toTask, request)
 	return _Scheduler_binding(function(callback)
 	{
 		function done(response) {
-			callback(toTask(request.ag.a(response)));
+			callback(toTask(request.ah.a(response)));
 		}
 
 		var xhr = new XMLHttpRequest();
 		xhr.addEventListener('error', function() { done($elm$http$Http$NetworkError_); });
 		xhr.addEventListener('timeout', function() { done($elm$http$Http$Timeout_); });
-		xhr.addEventListener('load', function() { done(_Http_toResponse(request.ag.b, xhr)); });
-		$elm$core$Maybe$isJust(request.bY) && _Http_track(router, xhr, request.bY.a);
+		xhr.addEventListener('load', function() { done(_Http_toResponse(request.ah.b, xhr)); });
+		$elm$core$Maybe$isJust(request.bZ) && _Http_track(router, xhr, request.bZ.a);
 
 		try {
-			xhr.open(request.bE, request.aq, true);
+			xhr.open(request.bF, request.as, true);
 		} catch (e) {
-			return done($elm$http$Http$BadUrl_(request.aq));
+			return done($elm$http$Http$BadUrl_(request.as));
 		}
 
 		_Http_configureRequest(xhr, request);
 
-		request.au.a && xhr.setRequestHeader('Content-Type', request.au.a);
-		xhr.send(request.au.b);
+		request.aw.a && xhr.setRequestHeader('Content-Type', request.aw.a);
+		xhr.send(request.aw.b);
 
 		return function() { xhr.c = true; xhr.abort(); };
 	});
@@ -4409,13 +4409,13 @@ var _Http_toTask = F3(function(router, toTask, request)
 
 function _Http_configureRequest(xhr, request)
 {
-	for (var headers = request.by; headers.b; headers = headers.b) // WHILE_CONS
+	for (var headers = request.bz; headers.b; headers = headers.b) // WHILE_CONS
 	{
 		xhr.setRequestHeader(headers.a.a, headers.a.b);
 	}
-	xhr.timeout = request.bW.a || 0;
-	xhr.responseType = request.ag.d;
-	xhr.withCredentials = request.bl;
+	xhr.timeout = request.bX.a || 0;
+	xhr.responseType = request.ah.d;
+	xhr.withCredentials = request.bm;
 }
 
 
@@ -4436,10 +4436,10 @@ function _Http_toResponse(toBody, xhr)
 function _Http_toMetadata(xhr)
 {
 	return {
-		aq: xhr.responseURL,
-		bR: xhr.status,
-		bS: xhr.statusText,
-		by: _Http_parseHeaders(xhr.getAllResponseHeaders())
+		as: xhr.responseURL,
+		bS: xhr.status,
+		bT: xhr.statusText,
+		bz: _Http_parseHeaders(xhr.getAllResponseHeaders())
 	};
 }
 
@@ -4534,15 +4534,15 @@ function _Http_track(router, xhr, tracker)
 	xhr.upload.addEventListener('progress', function(event) {
 		if (xhr.c) { return; }
 		_Scheduler_rawSpawn(A2($elm$core$Platform$sendToSelf, router, _Utils_Tuple2(tracker, $elm$http$Http$Sending({
-			bP: event.loaded,
-			a8: event.total
+			bQ: event.loaded,
+			ba: event.total
 		}))));
 	});
 	xhr.addEventListener('progress', function(event) {
 		if (xhr.c) { return; }
 		_Scheduler_rawSpawn(A2($elm$core$Platform$sendToSelf, router, _Utils_Tuple2(tracker, $elm$http$Http$Receiving({
-			bN: event.loaded,
-			a8: event.lengthComputable ? $elm$core$Maybe$Just(event.total) : $elm$core$Maybe$Nothing
+			bO: event.loaded,
+			ba: event.lengthComputable ? $elm$core$Maybe$Just(event.total) : $elm$core$Maybe$Nothing
 		}))));
 	});
 }
@@ -4563,7 +4563,7 @@ function _Url_percentDecode(string)
 		return $elm$core$Maybe$Nothing;
 	}
 }var $author$project$Dashboard$CopyDone = function (a) {
-	return {$: 17, a: a};
+	return {$: 20, a: a};
 };
 var $elm$core$List$cons = _List_cons;
 var $elm$core$Elm$JsArray$foldr = _JsArray_foldr;
@@ -5072,7 +5072,7 @@ var $elm$url$Url$Http = 0;
 var $elm$url$Url$Https = 1;
 var $elm$url$Url$Url = F6(
 	function (protocol, host, port_, path, query, fragment) {
-		return {aE: fragment, aH: host, aS: path, aV: port_, aZ: protocol, q: query};
+		return {aG: fragment, aJ: host, aU: path, aX: port_, a$: protocol, r: query};
 	});
 var $elm$core$String$contains = _String_contains;
 var $elm$core$String$length = _String_length;
@@ -5950,7 +5950,7 @@ var $elm$http$Http$resolve = F2(
 			case 3:
 				var metadata = response.a;
 				return $elm$core$Result$Err(
-					$elm$http$Http$BadStatus(metadata.bR));
+					$elm$http$Http$BadStatus(metadata.bS));
 			default:
 				var body = response.b;
 				return A2(
@@ -5978,7 +5978,7 @@ var $elm$http$Http$Request = function (a) {
 };
 var $elm$http$Http$State = F2(
 	function (reqs, subs) {
-		return {a$: reqs, ba: subs};
+		return {a1: reqs, bc: subs};
 	});
 var $elm$http$Http$init = $elm$core$Task$succeed(
 	A2($elm$http$Http$State, $elm$core$Dict$empty, _List_Nil));
@@ -6022,7 +6022,7 @@ var $elm$http$Http$updateReqs = F3(
 					return A2(
 						$elm$core$Task$andThen,
 						function (pid) {
-							var _v4 = req.bY;
+							var _v4 = req.bZ;
 							if (_v4.$ === 1) {
 								return A3($elm$http$Http$updateReqs, router, otherCmds, reqs);
 							} else {
@@ -6052,7 +6052,7 @@ var $elm$http$Http$onEffects = F4(
 				return $elm$core$Task$succeed(
 					A2($elm$http$Http$State, reqs, subs));
 			},
-			A3($elm$http$Http$updateReqs, router, cmds, state.a$));
+			A3($elm$http$Http$updateReqs, router, cmds, state.a1));
 	});
 var $elm$core$List$maybeCons = F3(
 	function (f, mx, xs) {
@@ -6095,7 +6095,7 @@ var $elm$http$Http$onSelfMsg = F3(
 				A2(
 					$elm$core$List$filterMap,
 					A3($elm$http$Http$maybeSend, router, tracker, progress),
-					state.ba)));
+					state.bc)));
 	});
 var $elm$http$Http$Cancel = function (a) {
 	return {$: 0, a: a};
@@ -6109,14 +6109,14 @@ var $elm$http$Http$cmdMap = F2(
 			var r = cmd.a;
 			return $elm$http$Http$Request(
 				{
-					bl: r.bl,
-					au: r.au,
-					ag: A2(_Http_mapExpect, func, r.ag),
-					by: r.by,
-					bE: r.bE,
-					bW: r.bW,
-					bY: r.bY,
-					aq: r.aq
+					bm: r.bm,
+					aw: r.aw,
+					ah: A2(_Http_mapExpect, func, r.ah),
+					bz: r.bz,
+					bF: r.bF,
+					bX: r.bX,
+					bZ: r.bZ,
+					as: r.as
 				});
 		}
 	});
@@ -6139,15 +6139,15 @@ var $elm$http$Http$subscription = _Platform_leaf('Http');
 var $elm$http$Http$request = function (r) {
 	return $elm$http$Http$command(
 		$elm$http$Http$Request(
-			{bl: false, au: r.au, ag: r.ag, by: r.by, bE: r.bE, bW: r.bW, bY: r.bY, aq: r.aq}));
+			{bm: false, aw: r.aw, ah: r.ah, bz: r.bz, bF: r.bF, bX: r.bX, bZ: r.bZ, as: r.as}));
 };
 var $elm$http$Http$get = function (r) {
 	return $elm$http$Http$request(
-		{au: $elm$http$Http$emptyBody, ag: r.ag, by: _List_Nil, bE: 'GET', bW: $elm$core$Maybe$Nothing, bY: $elm$core$Maybe$Nothing, aq: r.aq});
+		{aw: $elm$http$Http$emptyBody, ah: r.ah, bz: _List_Nil, bF: 'GET', bX: $elm$core$Maybe$Nothing, bZ: $elm$core$Maybe$Nothing, as: r.as});
 };
 var $author$project$Dashboard$Payload = F4(
 	function (dateStr, inProgress, states, counts) {
-		return {K: counts, D: dateStr, F: inProgress, w: states};
+		return {L: counts, F: dateStr, B: inProgress, t: states};
 	});
 var $elm$core$Dict$fromList = function (assocs) {
 	return A3(
@@ -6170,7 +6170,7 @@ var $elm$json$Json$Decode$dict = function (decoder) {
 };
 var $author$project$Dashboard$InProgress = F2(
 	function (count, tasks) {
-		return {bq: count, bc: tasks};
+		return {br: count, aq: tasks};
 	});
 var $elm$json$Json$Decode$int = _Json_decodeInt;
 var $elm$json$Json$Decode$list = _Json_decodeList;
@@ -6185,10 +6185,12 @@ var $author$project$Dashboard$DashTask = function (cardClass) {
 								return function (annotations) {
 									return function (project) {
 										return function (tags) {
-											return function (urgency) {
-												return function (dueISO) {
-													return function (searchText) {
-														return {as: annotations, av: cardClass, az: desc, U: dueISO, M: isActive, aN: metaBits, bG: notes, aU: pills, g: project, a5: searchText, a7: shortUuid, bU: tags, ap: urgency, d: uuid};
+											return function (waitingOn) {
+												return function (urgency) {
+													return function (dueISO) {
+														return function (searchText) {
+															return {au: annotations, ax: cardClass, aB: desc, V: dueISO, N: isActive, aP: metaBits, bH: notes, aW: pills, g: project, a7: searchText, a9: shortUuid, bV: tags, ar: urgency, c: uuid, b$: waitingOn};
+														};
 													};
 												};
 											};
@@ -6217,7 +6219,7 @@ var $elm$json$Json$Decode$nullable = function (decoder) {
 };
 var $author$project$Dashboard$Pill = F2(
 	function (cls, text) {
-		return {af: cls, bd: text};
+		return {ag: cls, be: text};
 	});
 var $author$project$Dashboard$pillDecoder = A3(
 	$elm$json$Json$Decode$map2,
@@ -6246,49 +6248,53 @@ var $author$project$Dashboard$taskDecoder = A3(
 			$elm$json$Json$Decode$float,
 			A3(
 				$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-				'tags',
-				$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
+				'waitingOn',
+				$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
 				A3(
 					$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-					'project',
-					$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+					'tags',
+					$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
 					A3(
 						$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-						'annotations',
-						$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
+						'project',
+						$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
 						A3(
 							$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-							'notes',
-							$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
+							'annotations',
+							$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
 							A3(
 								$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-								'pills',
-								$elm$json$Json$Decode$list($author$project$Dashboard$pillDecoder),
+								'notes',
+								$elm$json$Json$Decode$nullable($elm$json$Json$Decode$string),
 								A3(
 									$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-									'isActive',
-									$elm$json$Json$Decode$bool,
+									'pills',
+									$elm$json$Json$Decode$list($author$project$Dashboard$pillDecoder),
 									A3(
 										$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-										'shortUuid',
-										$elm$json$Json$Decode$string,
+										'isActive',
+										$elm$json$Json$Decode$bool,
 										A3(
 											$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-											'uuid',
+											'shortUuid',
 											$elm$json$Json$Decode$string,
 											A3(
 												$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-												'metaBits',
-												$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
+												'uuid',
+												$elm$json$Json$Decode$string,
 												A3(
 													$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-													'desc',
-													$elm$json$Json$Decode$string,
+													'metaBits',
+													$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
 													A3(
 														$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
-														'cardClass',
+														'desc',
 														$elm$json$Json$Decode$string,
-														$elm$json$Json$Decode$succeed($author$project$Dashboard$DashTask)))))))))))))));
+														A3(
+															$NoRedInk$elm_json_decode_pipeline$Json$Decode$Pipeline$required,
+															'cardClass',
+															$elm$json$Json$Decode$string,
+															$elm$json$Json$Decode$succeed($author$project$Dashboard$DashTask))))))))))))))));
 var $author$project$Dashboard$inProgressDecoder = A3(
 	$elm$json$Json$Decode$map2,
 	$author$project$Dashboard$InProgress,
@@ -6317,12 +6323,12 @@ var $author$project$Dashboard$payloadDecoder = A3(
 				$elm$json$Json$Decode$succeed($author$project$Dashboard$Payload)))));
 var $author$project$Dashboard$fetchDashboard = $elm$http$Http$get(
 	{
-		ag: A2($elm$http$Http$expectJson, $author$project$Dashboard$GotModel, $author$project$Dashboard$payloadDecoder),
-		aq: '/api/v1/dashboard'
+		ah: A2($elm$http$Http$expectJson, $author$project$Dashboard$GotModel, $author$project$Dashboard$payloadDecoder),
+		as: '/api/v1/dashboard'
 	});
 var $author$project$Dashboard$init = function (flags) {
 	return _Utils_Tuple2(
-		$author$project$Dashboard$Loading(flags.al),
+		$author$project$Dashboard$Loading(flags.am),
 		$author$project$Dashboard$fetchDashboard);
 };
 var $author$project$Dashboard$Failed = function (a) {
@@ -6421,11 +6427,11 @@ var $author$project$Dashboard$viewFromSearch = function (search) {
 	var params = $author$project$Dashboard$paramsFrom(search);
 	return {
 		g: A2($elm$core$Dict$get, 'project', params),
-		q: A2(
+		r: A2(
 			$elm$core$Maybe$withDefault,
 			'',
 			A2($elm$core$Dict$get, 'q', params)),
-		I: A3(
+		J: A3(
 			$author$project$Dashboard$oneOfOr,
 			$author$project$Dashboard$sorts,
 			$author$project$Dashboard$defaultSort,
@@ -6433,7 +6439,7 @@ var $author$project$Dashboard$viewFromSearch = function (search) {
 				$elm$core$Maybe$withDefault,
 				'',
 				A2($elm$core$Dict$get, 'sort', params))),
-		r: A3(
+		s: A3(
 			$author$project$Dashboard$oneOfOr,
 			$author$project$Dashboard$chipStates,
 			$author$project$Dashboard$defaultState,
@@ -6441,23 +6447,24 @@ var $author$project$Dashboard$viewFromSearch = function (search) {
 				$elm$core$Maybe$withDefault,
 				'',
 				A2($elm$core$Dict$get, 'state', params))),
-		B: A2($elm$core$Dict$get, 'tag', params)
+		D: A2($elm$core$Dict$get, 'tag', params)
 	};
 };
 var $author$project$Dashboard$freshState = F2(
 	function (search, payload) {
 		return {
 			k: $author$project$Dashboard$NoRowUi,
-			T: $elm$core$Maybe$Nothing,
-			s: $elm$core$Maybe$Nothing,
-			x: $elm$core$Maybe$Nothing,
-			K: payload.K,
-			D: payload.D,
+			U: $elm$core$Maybe$Nothing,
+			u: $elm$core$Maybe$Nothing,
+			A: $elm$core$Maybe$Nothing,
+			L: payload.L,
 			F: payload.F,
-			t: $elm$core$Maybe$Nothing,
-			w: payload.w,
+			B: payload.B,
+			v: $elm$core$Maybe$Nothing,
+			t: payload.t,
 			m: $author$project$Dashboard$NoRowUi,
-			e: $author$project$Dashboard$viewFromSearch(search)
+			e: $author$project$Dashboard$viewFromSearch(search),
+			n: $author$project$Dashboard$NoRowUi
 		};
 	});
 var $author$project$Dashboard$httpErrorLabel = function (err) {
@@ -6481,6 +6488,9 @@ var $elm$core$Platform$Cmd$batch = _Platform_batch;
 var $elm$core$Platform$Cmd$none = $elm$core$Platform$Cmd$batch(_List_Nil);
 var $author$project$Dashboard$Copied = 1;
 var $author$project$Dashboard$Copying = 0;
+var $author$project$Dashboard$Wrote = function (a) {
+	return {$: 18, a: a};
+};
 var $elm$core$Maybe$map = F2(
 	function (f, maybe) {
 		if (!maybe.$) {
@@ -6494,13 +6504,81 @@ var $elm$core$Maybe$map = F2(
 var $author$project$Dashboard$activeCopyUuid = function (copyUi) {
 	return A2($elm$core$Maybe$map, $elm$core$Tuple$first, copyUi);
 };
+var $elm$core$Maybe$andThen = F2(
+	function (callback, maybeValue) {
+		if (!maybeValue.$) {
+			var value = maybeValue.a;
+			return callback(value);
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
+	});
+var $elm$core$List$append = F2(
+	function (xs, ys) {
+		if (!ys.b) {
+			return xs;
+		} else {
+			return A3($elm$core$List$foldr, $elm$core$List$cons, ys, xs);
+		}
+	});
+var $elm$core$List$concat = function (lists) {
+	return A3($elm$core$List$foldr, $elm$core$List$append, _List_Nil, lists);
+};
+var $elm$core$List$filter = F2(
+	function (isGood, list) {
+		return A3(
+			$elm$core$List$foldr,
+			F2(
+				function (x, xs) {
+					return isGood(x) ? A2($elm$core$List$cons, x, xs) : xs;
+				}),
+			_List_Nil,
+			list);
+	});
+var $elm$core$List$head = function (list) {
+	if (list.b) {
+		var x = list.a;
+		var xs = list.b;
+		return $elm$core$Maybe$Just(x);
+	} else {
+		return $elm$core$Maybe$Nothing;
+	}
+};
+var $elm$core$Dict$values = function (dict) {
+	return A3(
+		$elm$core$Dict$foldr,
+		F3(
+			function (key, value, valueList) {
+				return A2($elm$core$List$cons, value, valueList);
+			}),
+		_List_Nil,
+		dict);
+};
+var $author$project$Dashboard$blockerFor = F2(
+	function (state, uuid) {
+		return A2(
+			$elm$core$Maybe$withDefault,
+			'',
+			A2(
+				$elm$core$Maybe$andThen,
+				function ($) {
+					return $.b$;
+				},
+				$elm$core$List$head(
+					A2(
+						$elm$core$List$filter,
+						function (t) {
+							return _Utils_eq(t.c, uuid);
+						},
+						_Utils_ap(
+							state.B.aq,
+							$elm$core$List$concat(
+								$elm$core$Dict$values(state.t)))))));
+	});
 var $elm$json$Json$Encode$string = _Json_wrap;
 var $author$project$Dashboard$copyUuid = _Platform_outgoingPort('copyUuid', $elm$json$Json$Encode$string);
 var $author$project$Dashboard$nonEmpty = function (raw) {
 	return (raw === '') ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(raw);
-};
-var $author$project$Dashboard$Wrote = function (a) {
-	return {$: 15, a: a};
 };
 var $elm$http$Http$expectBytesResponse = F2(
 	function (toMsg, toResult) {
@@ -6521,15 +6599,15 @@ var $elm$http$Http$expectWhatever = function (toMsg) {
 };
 var $elm$http$Http$post = function (r) {
 	return $elm$http$Http$request(
-		{au: r.au, ag: r.ag, by: _List_Nil, bE: 'POST', bW: $elm$core$Maybe$Nothing, bY: $elm$core$Maybe$Nothing, aq: r.aq});
+		{aw: r.aw, ah: r.ah, bz: _List_Nil, bF: 'POST', bX: $elm$core$Maybe$Nothing, bZ: $elm$core$Maybe$Nothing, as: r.as});
 };
 var $author$project$Dashboard$postAction = F2(
 	function (uuid, action) {
 		return $elm$http$Http$post(
 			{
-				au: $elm$http$Http$emptyBody,
-				ag: $elm$http$Http$expectWhatever($author$project$Dashboard$Wrote),
-				aq: '/tasks/' + (uuid + ('/' + action))
+				aw: $elm$http$Http$emptyBody,
+				ah: $elm$http$Http$expectWhatever($author$project$Dashboard$Wrote),
+				as: '/tasks/' + (uuid + ('/' + action))
 			});
 	});
 var $elm$http$Http$jsonBody = function (value) {
@@ -6555,7 +6633,7 @@ var $author$project$Dashboard$postAnnotate = F2(
 	function (uuid, note) {
 		return $elm$http$Http$post(
 			{
-				au: $elm$http$Http$jsonBody(
+				aw: $elm$http$Http$jsonBody(
 					$elm$json$Json$Encode$object(
 						_List_fromArray(
 							[
@@ -6563,15 +6641,15 @@ var $author$project$Dashboard$postAnnotate = F2(
 								'note',
 								$elm$json$Json$Encode$string(note))
 							]))),
-				ag: $elm$http$Http$expectWhatever($author$project$Dashboard$Wrote),
-				aq: '/tasks/' + (uuid + '/annotate')
+				ah: $elm$http$Http$expectWhatever($author$project$Dashboard$Wrote),
+				as: '/tasks/' + (uuid + '/annotate')
 			});
 	});
 var $author$project$Dashboard$postTick = F2(
 	function (uuid, date) {
 		return $elm$http$Http$post(
 			{
-				au: $elm$http$Http$jsonBody(
+				aw: $elm$http$Http$jsonBody(
 					$elm$json$Json$Encode$object(
 						_List_fromArray(
 							[
@@ -6579,8 +6657,8 @@ var $author$project$Dashboard$postTick = F2(
 								'date',
 								$elm$json$Json$Encode$string(date))
 							]))),
-				ag: $elm$http$Http$expectWhatever($author$project$Dashboard$Wrote),
-				aq: '/tasks/' + (uuid + '/tick')
+				ah: $elm$http$Http$expectWhatever($author$project$Dashboard$Wrote),
+				as: '/tasks/' + (uuid + '/tick')
 			});
 	});
 var $author$project$Dashboard$Reloaded = function (a) {
@@ -6588,11 +6666,11 @@ var $author$project$Dashboard$Reloaded = function (a) {
 };
 var $author$project$Dashboard$reload = $elm$http$Http$get(
 	{
-		ag: A2($elm$http$Http$expectJson, $author$project$Dashboard$Reloaded, $author$project$Dashboard$payloadDecoder),
-		aq: '/api/v1/dashboard'
+		ah: A2($elm$http$Http$expectJson, $author$project$Dashboard$Reloaded, $author$project$Dashboard$payloadDecoder),
+		as: '/api/v1/dashboard'
 	});
 var $author$project$Dashboard$CopyReset = function (a) {
-	return {$: 18, a: a};
+	return {$: 21, a: a};
 };
 var $elm$core$Process$sleep = _Process_sleep;
 var $author$project$Dashboard$resetCopyAfter = function (uuid) {
@@ -6626,18 +6704,55 @@ var $author$project$Dashboard$setRowUiValue = F3(
 			return $author$project$Dashboard$NoRowUi;
 		}
 	});
-var $author$project$Dashboard$toggleRowUi = F2(
-	function (rowUi, uuid) {
+var $author$project$Api$taskUrl = function (id) {
+	return '/api/v1/tasks/' + id;
+};
+var $author$project$Api$patchTask = F3(
+	function (toMsg, id, body) {
+		return $elm$http$Http$request(
+			{
+				aw: $elm$http$Http$jsonBody(body),
+				ah: $elm$http$Http$expectWhatever(toMsg),
+				bz: _List_Nil,
+				bF: 'PATCH',
+				bX: $elm$core$Maybe$Nothing,
+				bZ: $elm$core$Maybe$Nothing,
+				as: $author$project$Api$taskUrl(id)
+			});
+	});
+var $author$project$Api$setWaiting = F3(
+	function (toMsg, id, who) {
+		return A3(
+			$author$project$Api$patchTask,
+			toMsg,
+			id,
+			$elm$json$Json$Encode$object(
+				_List_fromArray(
+					[
+						_Utils_Tuple2(
+						'status',
+						$elm$json$Json$Encode$string('waiting')),
+						_Utils_Tuple2(
+						'waitingOn',
+						$elm$json$Json$Encode$string(who))
+					])));
+	});
+var $author$project$Dashboard$toggleRowUiPrefilled = F3(
+	function (rowUi, uuid, prefill) {
 		if (rowUi.$ === 1) {
 			var openId = rowUi.a;
-			return _Utils_eq(openId, uuid) ? $author$project$Dashboard$NoRowUi : A2($author$project$Dashboard$RowOpen, uuid, '');
+			return _Utils_eq(openId, uuid) ? $author$project$Dashboard$NoRowUi : A2($author$project$Dashboard$RowOpen, uuid, prefill);
 		} else {
-			return A2($author$project$Dashboard$RowOpen, uuid, '');
+			return A2($author$project$Dashboard$RowOpen, uuid, prefill);
 		}
+	});
+var $author$project$Dashboard$toggleRowUi = F2(
+	function (rowUi, uuid) {
+		return A3($author$project$Dashboard$toggleRowUiPrefilled, rowUi, uuid, '');
 	});
 var $elm$core$String$trim = _String_trim;
 var $author$project$Ui$warn = function (message) {
-	return {ab: message, ae: 'warn'};
+	return {ac: message, af: 'warn'};
 };
 var $elm$core$List$isEmpty = function (xs) {
 	if (!xs.b) {
@@ -6654,7 +6769,7 @@ var $author$project$Dashboard$buildQuery = function (v) {
 		$elm$core$Basics$identity,
 		_List_fromArray(
 			[
-				(!_Utils_eq(v.r, $author$project$Dashboard$defaultState)) ? $elm$core$Maybe$Just('state=' + v.r) : $elm$core$Maybe$Nothing,
+				(!_Utils_eq(v.s, $author$project$Dashboard$defaultState)) ? $elm$core$Maybe$Just('state=' + v.s) : $elm$core$Maybe$Nothing,
 				A2(
 				$elm$core$Maybe$map,
 				function (p) {
@@ -6666,10 +6781,10 @@ var $author$project$Dashboard$buildQuery = function (v) {
 				function (t) {
 					return 'tag=' + $elm$url$Url$percentEncode(t);
 				},
-				v.B),
-				($elm$core$String$trim(v.q) !== '') ? $elm$core$Maybe$Just(
-				'q=' + $elm$url$Url$percentEncode(v.q)) : $elm$core$Maybe$Nothing,
-				(!_Utils_eq(v.I, $author$project$Dashboard$defaultSort)) ? $elm$core$Maybe$Just('sort=' + v.I) : $elm$core$Maybe$Nothing
+				v.D),
+				($elm$core$String$trim(v.r) !== '') ? $elm$core$Maybe$Just(
+				'q=' + $elm$url$Url$percentEncode(v.r)) : $elm$core$Maybe$Nothing,
+				(!_Utils_eq(v.J, $author$project$Dashboard$defaultSort)) ? $elm$core$Maybe$Just('sort=' + v.J) : $elm$core$Maybe$Nothing
 			]));
 	return $elm$core$List$isEmpty(params) ? '' : ('?' + A2($elm$core$String$join, '&', params));
 };
@@ -6695,7 +6810,7 @@ var $author$project$Dashboard$updateLoaded = F2(
 					function (v) {
 						return _Utils_update(
 							v,
-							{r: s});
+							{s: s});
 					},
 					state);
 			case 3:
@@ -6718,7 +6833,7 @@ var $author$project$Dashboard$updateLoaded = F2(
 						return _Utils_update(
 							v,
 							{
-								B: $author$project$Dashboard$nonEmpty(raw)
+								D: $author$project$Dashboard$nonEmpty(raw)
 							});
 					},
 					state);
@@ -6729,7 +6844,7 @@ var $author$project$Dashboard$updateLoaded = F2(
 					function (v) {
 						return _Utils_update(
 							v,
-							{I: raw});
+							{J: raw});
 					},
 					state);
 			case 6:
@@ -6739,7 +6854,7 @@ var $author$project$Dashboard$updateLoaded = F2(
 					function (v) {
 						return _Utils_update(
 							v,
-							{q: raw});
+							{r: raw});
 					},
 					state);
 			case 7:
@@ -6750,8 +6865,9 @@ var $author$project$Dashboard$updateLoaded = F2(
 							state,
 							{
 								k: A2($author$project$Dashboard$toggleRowUi, state.k, uuid),
-								t: $elm$core$Maybe$Nothing,
-								m: $author$project$Dashboard$NoRowUi
+								v: $elm$core$Maybe$Nothing,
+								m: $author$project$Dashboard$NoRowUi,
+								n: $author$project$Dashboard$NoRowUi
 							})),
 					$elm$core$Platform$Cmd$none);
 			case 8:
@@ -6778,7 +6894,7 @@ var $author$project$Dashboard$updateLoaded = F2(
 								state,
 								{
 									k: $author$project$Dashboard$NoRowUi,
-									s: $elm$core$Maybe$Just(uuid)
+									u: $elm$core$Maybe$Just(uuid)
 								})),
 						A2(
 							$author$project$Dashboard$postAnnotate,
@@ -6797,8 +6913,9 @@ var $author$project$Dashboard$updateLoaded = F2(
 							state,
 							{
 								k: $author$project$Dashboard$NoRowUi,
-								t: $elm$core$Maybe$Nothing,
-								m: A2($author$project$Dashboard$toggleRowUi, state.m, uuid)
+								v: $elm$core$Maybe$Nothing,
+								m: A2($author$project$Dashboard$toggleRowUi, state.m, uuid),
+								n: $author$project$Dashboard$NoRowUi
 							})),
 					$elm$core$Platform$Cmd$none);
 			case 11:
@@ -6824,7 +6941,7 @@ var $author$project$Dashboard$updateLoaded = F2(
 							_Utils_update(
 								state,
 								{
-									s: $elm$core$Maybe$Just(uuid),
+									u: $elm$core$Maybe$Just(uuid),
 									m: $author$project$Dashboard$NoRowUi
 								})),
 						A2($author$project$Dashboard$postTick, uuid, date));
@@ -6841,13 +6958,67 @@ var $author$project$Dashboard$updateLoaded = F2(
 							state,
 							{
 								k: $author$project$Dashboard$NoRowUi,
-								t: _Utils_eq(
-									state.t,
-									$elm$core$Maybe$Just(uuid)) ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(uuid),
-								m: $author$project$Dashboard$NoRowUi
+								v: $elm$core$Maybe$Nothing,
+								m: $author$project$Dashboard$NoRowUi,
+								n: A3(
+									$author$project$Dashboard$toggleRowUiPrefilled,
+									state.n,
+									uuid,
+									A2($author$project$Dashboard$blockerFor, state, uuid))
 							})),
 					$elm$core$Platform$Cmd$none);
 			case 14:
+				var uuid = msg.a;
+				var v = msg.b;
+				return _Utils_Tuple2(
+					$author$project$Dashboard$Loaded(
+						_Utils_update(
+							state,
+							{
+								n: A3($author$project$Dashboard$setRowUiValue, state.n, uuid, v)
+							})),
+					$elm$core$Platform$Cmd$none);
+			case 15:
+				var uuid = msg.a;
+				var _v3 = A2($author$project$Dashboard$rowUiValueFor, state.n, uuid);
+				if (!_v3.$) {
+					var who = _v3.a;
+					return ($elm$core$String$trim(who) === '') ? _Utils_Tuple2(
+						$author$project$Dashboard$Loaded(state),
+						$elm$core$Platform$Cmd$none) : _Utils_Tuple2(
+						$author$project$Dashboard$Loaded(
+							_Utils_update(
+								state,
+								{
+									u: $elm$core$Maybe$Just(uuid),
+									n: $author$project$Dashboard$NoRowUi
+								})),
+						A3(
+							$author$project$Api$setWaiting,
+							$author$project$Dashboard$Wrote,
+							uuid,
+							$elm$core$String$trim(who)));
+				} else {
+					return _Utils_Tuple2(
+						$author$project$Dashboard$Loaded(state),
+						$elm$core$Platform$Cmd$none);
+				}
+			case 16:
+				var uuid = msg.a;
+				return _Utils_Tuple2(
+					$author$project$Dashboard$Loaded(
+						_Utils_update(
+							state,
+							{
+								k: $author$project$Dashboard$NoRowUi,
+								v: _Utils_eq(
+									state.v,
+									$elm$core$Maybe$Just(uuid)) ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(uuid),
+								m: $author$project$Dashboard$NoRowUi,
+								n: $author$project$Dashboard$NoRowUi
+							})),
+					$elm$core$Platform$Cmd$none);
+			case 17:
 				var uuid = msg.a;
 				var action = msg.b;
 				return _Utils_Tuple2(
@@ -6855,11 +7026,11 @@ var $author$project$Dashboard$updateLoaded = F2(
 						_Utils_update(
 							state,
 							{
-								s: $elm$core$Maybe$Just(uuid),
-								t: $elm$core$Maybe$Nothing
+								u: $elm$core$Maybe$Just(uuid),
+								v: $elm$core$Maybe$Nothing
 							})),
 					A2($author$project$Dashboard$postAction, uuid, action));
-			case 15:
+			case 18:
 				if (!msg.a.$) {
 					return _Utils_Tuple2(
 						$author$project$Dashboard$Loaded(state),
@@ -6871,48 +7042,48 @@ var $author$project$Dashboard$updateLoaded = F2(
 							_Utils_update(
 								state,
 								{
-									T: $elm$core$Maybe$Just(
+									U: $elm$core$Maybe$Just(
 										$author$project$Ui$warn(
 											$author$project$Dashboard$httpErrorLabel(err))),
-									s: $elm$core$Maybe$Nothing
+									u: $elm$core$Maybe$Nothing
 								})),
 						$elm$core$Platform$Cmd$none);
 				}
-			case 16:
+			case 19:
 				var uuid = msg.a;
 				return _Utils_Tuple2(
 					$author$project$Dashboard$Loaded(
 						_Utils_update(
 							state,
 							{
-								x: $elm$core$Maybe$Just(
+								A: $elm$core$Maybe$Just(
 									_Utils_Tuple2(uuid, 0))
 							})),
 					$author$project$Dashboard$copyUuid(uuid));
-			case 17:
+			case 20:
 				var uuid = msg.a;
 				return _Utils_eq(
-					$author$project$Dashboard$activeCopyUuid(state.x),
+					$author$project$Dashboard$activeCopyUuid(state.A),
 					$elm$core$Maybe$Just(uuid)) ? _Utils_Tuple2(
 					$author$project$Dashboard$Loaded(
 						_Utils_update(
 							state,
 							{
-								x: $elm$core$Maybe$Just(
+								A: $elm$core$Maybe$Just(
 									_Utils_Tuple2(uuid, 1))
 							})),
 					$author$project$Dashboard$resetCopyAfter(uuid)) : _Utils_Tuple2(
 					$author$project$Dashboard$Loaded(state),
 					$elm$core$Platform$Cmd$none);
-			case 18:
+			case 21:
 				var uuid = msg.a;
 				return _Utils_eq(
-					$author$project$Dashboard$activeCopyUuid(state.x),
+					$author$project$Dashboard$activeCopyUuid(state.A),
 					$elm$core$Maybe$Just(uuid)) ? _Utils_Tuple2(
 					$author$project$Dashboard$Loaded(
 						_Utils_update(
 							state,
-							{x: $elm$core$Maybe$Nothing})),
+							{A: $elm$core$Maybe$Nothing})),
 					$elm$core$Platform$Cmd$none) : _Utils_Tuple2(
 					$author$project$Dashboard$Loaded(state),
 					$elm$core$Platform$Cmd$none);
@@ -6960,7 +7131,7 @@ var $author$project$Dashboard$update = F2(
 								$author$project$Dashboard$Loaded(
 									_Utils_update(
 										state,
-										{k: $author$project$Dashboard$NoRowUi, s: $elm$core$Maybe$Nothing, K: payload.K, D: payload.D, F: payload.F, t: $elm$core$Maybe$Nothing, w: payload.w, m: $author$project$Dashboard$NoRowUi})),
+										{k: $author$project$Dashboard$NoRowUi, u: $elm$core$Maybe$Nothing, L: payload.L, F: payload.F, B: payload.B, v: $elm$core$Maybe$Nothing, t: payload.t, m: $author$project$Dashboard$NoRowUi, n: $author$project$Dashboard$NoRowUi})),
 								$elm$core$Platform$Cmd$none);
 						} else {
 							var err = _v0.a.a.a;
@@ -6970,10 +7141,10 @@ var $author$project$Dashboard$update = F2(
 									_Utils_update(
 										state,
 										{
-											T: $elm$core$Maybe$Just(
+											U: $elm$core$Maybe$Just(
 												$author$project$Ui$warn(
 													$author$project$Dashboard$httpErrorLabel(err))),
-											s: $elm$core$Maybe$Nothing
+											u: $elm$core$Maybe$Nothing
 										})),
 								$elm$core$Platform$Cmd$none);
 						}
@@ -7003,24 +7174,13 @@ var $author$project$Ui$bannerView = function (banner) {
 		$elm$html$Html$div,
 		_List_fromArray(
 			[
-				$elm$html$Html$Attributes$class('banner ' + banner.ae)
+				$elm$html$Html$Attributes$class('banner ' + banner.af)
 			]),
 		_List_fromArray(
 			[
-				$elm$html$Html$text(banner.ab)
+				$elm$html$Html$text(banner.ac)
 			]));
 };
-var $elm$core$List$filter = F2(
-	function (isGood, list) {
-		return A3(
-			$elm$core$List$foldr,
-			F2(
-				function (x, xs) {
-					return isGood(x) ? A2($elm$core$List$cons, x, xs) : xs;
-				}),
-			_List_Nil,
-			list);
-	});
 var $elm$core$Basics$composeL = F3(
 	function (g, f, x) {
 		return g(
@@ -7140,7 +7300,7 @@ var $author$project$Dashboard$filterByQuery = F2(
 		return ($elm$core$String$trim(raw) === '') ? list : A2(
 			$elm$core$List$filter,
 			function (t) {
-				return A2($author$project$Dashboard$queryMatches, raw, t.a5);
+				return A2($author$project$Dashboard$queryMatches, raw, t.a7);
 			},
 			list);
 	});
@@ -7177,7 +7337,7 @@ var $author$project$Dashboard$keyedRows = F2(
 				$elm$core$List$map,
 				function (t) {
 					return _Utils_Tuple2(
-						t.d,
+						t.c,
 						render(t));
 				},
 				tasks));
@@ -7187,10 +7347,10 @@ var $elm$html$Html$span = _VirtualDom_node('span');
 var $elm$html$Html$table = _VirtualDom_node('table');
 var $author$project$Dashboard$RunAction = F2(
 	function (a, b) {
-		return {$: 14, a: a, b: b};
+		return {$: 17, a: a, b: b};
 	});
 var $author$project$Dashboard$ToggleMenu = function (a) {
-	return {$: 13, a: a};
+	return {$: 16, a: a};
 };
 var $author$project$Dashboard$SetAnnotValue = F2(
 	function (a, b) {
@@ -7272,10 +7432,10 @@ var $author$project$Dashboard$annotForm = F3(
 					$elm$html$Html$Attributes$class('annot-form'),
 					$elm$html$Html$Attributes$hidden(
 					_Utils_eq(
-						A2($author$project$Dashboard$rowUiValueFor, annotUi, t.d),
+						A2($author$project$Dashboard$rowUiValueFor, annotUi, t.c),
 						$elm$core$Maybe$Nothing)),
 					$elm$html$Html$Events$onSubmit(
-					$author$project$Dashboard$SubmitAnnot(t.d))
+					$author$project$Dashboard$SubmitAnnot(t.c))
 				]),
 			_List_fromArray(
 				[
@@ -7290,9 +7450,9 @@ var $author$project$Dashboard$annotForm = F3(
 							A2(
 								$elm$core$Maybe$withDefault,
 								'',
-								A2($author$project$Dashboard$rowUiValueFor, annotUi, t.d))),
+								A2($author$project$Dashboard$rowUiValueFor, annotUi, t.c))),
 							$elm$html$Html$Events$onInput(
-							$author$project$Dashboard$SetAnnotValue(t.d))
+							$author$project$Dashboard$SetAnnotValue(t.c))
 						]),
 					_List_Nil)
 				]));
@@ -7373,7 +7533,7 @@ var $author$project$Dashboard$annotationsView = function (annotations) {
 };
 var $elm$html$Html$button = _VirtualDom_node('button');
 var $author$project$Dashboard$CopyUuid = function (a) {
-	return {$: 16, a: a};
+	return {$: 19, a: a};
 };
 var $author$project$Ui$iconBody = function (name) {
 	switch (name) {
@@ -7393,6 +7553,8 @@ var $author$project$Ui$iconBody = function (name) {
 			return '<rect x=\u00226\u0022 y=\u00226\u0022 width=\u002212\u0022 height=\u002212\u0022 rx=\u00221.5\u0022/>';
 		case 'arrow-right':
 			return '<path d=\u0022M5 12h14\u0022/><path d=\u0022M13 6l6 6-6 6\u0022/>';
+		case 'user':
+			return '<path d=\u0022M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2\u0022/><circle cx=\u002212\u0022 cy=\u00227\u0022 r=\u00224\u0022/>';
 		default:
 			return '';
 	}
@@ -7484,7 +7646,7 @@ var $author$project$Dashboard$copyIdButton = F2(
 								]),
 							_List_fromArray(
 								[
-									$elm$html$Html$text(t.a7)
+									$elm$html$Html$text(t.a9)
 								]))
 						]));
 			}
@@ -7500,7 +7662,7 @@ var $author$project$Dashboard$copyIdButton = F2(
 					A2($elm$html$Html$Attributes$attribute, 'title', 'copy id'),
 					A2($elm$html$Html$Attributes$attribute, 'aria-label', 'copy id'),
 					$elm$html$Html$Events$onClick(
-					$author$project$Dashboard$CopyUuid(t.d))
+					$author$project$Dashboard$CopyUuid(t.c))
 				]),
 			body);
 	});
@@ -7511,16 +7673,11 @@ var $author$project$Dashboard$ToggleAnnot = function (a) {
 var $author$project$Dashboard$ToggleTick = function (a) {
 	return {$: 10, a: a};
 };
-var $elm$core$List$append = F2(
-	function (xs, ys) {
-		if (!ys.b) {
-			return xs;
-		} else {
-			return A3($elm$core$List$foldr, $elm$core$List$cons, ys, xs);
-		}
-	});
-var $elm$core$List$concat = function (lists) {
-	return A3($elm$core$List$foldr, $elm$core$List$append, _List_Nil, lists);
+var $author$project$Dashboard$ToggleWaiting = function (a) {
+	return {$: 13, a: a};
+};
+var $author$project$Dashboard$isWaiting = function (t) {
+	return A2($elm$core$List$member, 'waiting', t.bV);
 };
 var $author$project$Dashboard$menuBtn = F5(
 	function (busy, iconName, extraClass, label, msg) {
@@ -7554,17 +7711,17 @@ var $author$project$Dashboard$menuItems = F3(
 		return $elm$core$List$concat(
 			_List_fromArray(
 				[
-					opts.ad ? _List_fromArray(
+					opts.ae ? _List_fromArray(
 					[
 						A5(
 						$author$project$Dashboard$menuBtn,
 						busy,
 						'arrow-right',
 						'',
-						'Next',
-						A2($author$project$Dashboard$RunAction, t.d, 'next'))
+						$author$project$Dashboard$isWaiting(t) ? 'Clear waiting' : 'Next',
+						A2($author$project$Dashboard$RunAction, t.c, 'next'))
 					]) : _List_Nil,
-					t.M ? _List_fromArray(
+					t.N ? _List_fromArray(
 					[
 						A5(
 						$author$project$Dashboard$menuBtn,
@@ -7572,9 +7729,9 @@ var $author$project$Dashboard$menuItems = F3(
 						'square',
 						'',
 						'Stop',
-						A2($author$project$Dashboard$RunAction, t.d, 'stop'))
+						A2($author$project$Dashboard$RunAction, t.c, 'stop'))
 					]) : _List_Nil,
-					(t.M || opts.aa) ? _List_Nil : _List_fromArray(
+					(t.N || opts.ab) ? _List_Nil : _List_fromArray(
 					[
 						A5(
 						$author$project$Dashboard$menuBtn,
@@ -7582,17 +7739,24 @@ var $author$project$Dashboard$menuItems = F3(
 						'moon',
 						'',
 						'Someday',
-						A2($author$project$Dashboard$RunAction, t.d, 'someday'))
+						A2($author$project$Dashboard$RunAction, t.c, 'someday'))
 					]),
-					t.M ? _List_Nil : _List_fromArray(
+					t.N ? _List_Nil : _List_fromArray(
 					[
+						A5(
+						$author$project$Dashboard$menuBtn,
+						busy,
+						'user',
+						'waiting-toggle',
+						$author$project$Dashboard$isWaiting(t) ? 'Blocker…' : 'Waiting…',
+						$author$project$Dashboard$ToggleWaiting(t.c)),
 						A5(
 						$author$project$Dashboard$menuBtn,
 						busy,
 						'clock',
 						'tick-toggle',
 						'Tickler…',
-						$author$project$Dashboard$ToggleTick(t.d))
+						$author$project$Dashboard$ToggleTick(t.c))
 					]),
 					_List_fromArray(
 					[
@@ -7602,9 +7766,9 @@ var $author$project$Dashboard$menuItems = F3(
 						'edit',
 						'annot-toggle',
 						'Note…',
-						$author$project$Dashboard$ToggleAnnot(t.d))
+						$author$project$Dashboard$ToggleAnnot(t.c))
 					]),
-					t.M ? _List_Nil : _List_fromArray(
+					t.N ? _List_Nil : _List_fromArray(
 					[
 						A5(
 						$author$project$Dashboard$menuBtn,
@@ -7612,7 +7776,7 @@ var $author$project$Dashboard$menuItems = F3(
 						'check',
 						'',
 						'Done',
-						A2($author$project$Dashboard$RunAction, t.d, 'done'))
+						A2($author$project$Dashboard$RunAction, t.c, 'done'))
 					])
 				]));
 	});
@@ -7651,11 +7815,11 @@ var $author$project$Dashboard$pillsView = function (pills) {
 						_List_fromArray(
 							[
 								$elm$html$Html$Attributes$class(
-								'pill' + ((p.af === '') ? '' : (' ' + p.af)))
+								'pill' + ((p.ag === '') ? '' : (' ' + p.ag)))
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text(p.bd)
+								$elm$html$Html$text(p.be)
 							]));
 				},
 				pills))
@@ -7688,10 +7852,10 @@ var $author$project$Dashboard$tickForm = F3(
 					$elm$html$Html$Attributes$class('tick-form'),
 					$elm$html$Html$Attributes$hidden(
 					_Utils_eq(
-						A2($author$project$Dashboard$rowUiValueFor, tickUi, t.d),
+						A2($author$project$Dashboard$rowUiValueFor, tickUi, t.c),
 						$elm$core$Maybe$Nothing)),
 					$elm$html$Html$Events$onSubmit(
-					$author$project$Dashboard$SubmitTick(t.d))
+					$author$project$Dashboard$SubmitTick(t.c))
 				]),
 			_List_fromArray(
 				[
@@ -7706,9 +7870,9 @@ var $author$project$Dashboard$tickForm = F3(
 							A2(
 								$elm$core$Maybe$withDefault,
 								'',
-								A2($author$project$Dashboard$rowUiValueFor, tickUi, t.d))),
+								A2($author$project$Dashboard$rowUiValueFor, tickUi, t.c))),
 							$elm$html$Html$Events$onInput(
-							$author$project$Dashboard$SetTickValue(t.d))
+							$author$project$Dashboard$SetTickValue(t.c))
 						]),
 					_List_Nil),
 					A2(
@@ -7726,26 +7890,81 @@ var $author$project$Dashboard$tickForm = F3(
 				]));
 	});
 var $elm$html$Html$tr = _VirtualDom_node('tr');
-var $author$project$Dashboard$taskRow = F7(
-	function (busyId, copyUi, annotUi, tickUi, menuUi, opts, t) {
+var $author$project$Dashboard$SetWaitingValue = F2(
+	function (a, b) {
+		return {$: 14, a: a, b: b};
+	});
+var $author$project$Dashboard$SubmitWaiting = function (a) {
+	return {$: 15, a: a};
+};
+var $author$project$Dashboard$waitingForm = F3(
+	function (busy, waitingUi, t) {
+		return A2(
+			$elm$html$Html$form,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('waiting-form'),
+					$elm$html$Html$Attributes$hidden(
+					_Utils_eq(
+						A2($author$project$Dashboard$rowUiValueFor, waitingUi, t.c),
+						$elm$core$Maybe$Nothing)),
+					$elm$html$Html$Events$onSubmit(
+					$author$project$Dashboard$SubmitWaiting(t.c))
+				]),
+			_List_fromArray(
+				[
+					A2(
+					$elm$html$Html$input,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('input waiting-input'),
+							$elm$html$Html$Attributes$placeholder('Waiting on whom?'),
+							$elm$html$Html$Attributes$autocomplete(false),
+							$elm$html$Html$Attributes$required(true),
+							$elm$html$Html$Attributes$value(
+							A2(
+								$elm$core$Maybe$withDefault,
+								'',
+								A2($author$project$Dashboard$rowUiValueFor, waitingUi, t.c))),
+							$elm$html$Html$Events$onInput(
+							$author$project$Dashboard$SetWaitingValue(t.c))
+						]),
+					_List_Nil),
+					A2(
+					$elm$html$Html$button,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('btn ghost waiting-set'),
+							$elm$html$Html$Attributes$type_('submit'),
+							$elm$html$Html$Attributes$disabled(busy)
+						]),
+					_List_fromArray(
+						[
+							$elm$html$Html$text('Set')
+						]))
+				]));
+	});
+var $author$project$Dashboard$taskRow = F3(
+	function (rs, opts, t) {
 		var copyStage = function () {
-			if (!copyUi.$) {
-				var _v1 = copyUi.a;
+			var _v0 = rs.A;
+			if (!_v0.$) {
+				var _v1 = _v0.a;
 				var uuid = _v1.a;
 				var stage = _v1.b;
-				return _Utils_eq(uuid, t.d) ? $elm$core$Maybe$Just(stage) : $elm$core$Maybe$Nothing;
+				return _Utils_eq(uuid, t.c) ? $elm$core$Maybe$Just(stage) : $elm$core$Maybe$Nothing;
 			} else {
 				return $elm$core$Maybe$Nothing;
 			}
 		}();
 		var busy = _Utils_eq(
-			busyId,
-			$elm$core$Maybe$Just(t.d));
+			rs.u,
+			$elm$core$Maybe$Just(t.c));
 		return A2(
 			$elm$html$Html$tr,
 			_List_fromArray(
 				[
-					$elm$html$Html$Attributes$class(t.av)
+					$elm$html$Html$Attributes$class(t.ax)
 				]),
 			_List_fromArray(
 				[
@@ -7783,12 +8002,12 @@ var $author$project$Dashboard$taskRow = F7(
 										]),
 									_List_fromArray(
 										[
-											$elm$html$Html$text(t.az)
+											$elm$html$Html$text(t.aB)
 										]))
 								])),
-							$author$project$Dashboard$notesView(t.bG),
-							$author$project$Dashboard$pillsRow(t.aU),
-							$author$project$Dashboard$annotationsView(t.as)
+							$author$project$Dashboard$notesView(t.bH),
+							$author$project$Dashboard$pillsRow(t.aW),
+							$author$project$Dashboard$annotationsView(t.au)
 						])),
 					A2(
 					$elm$html$Html$td,
@@ -7799,7 +8018,7 @@ var $author$project$Dashboard$taskRow = F7(
 					_List_fromArray(
 						[
 							$author$project$Dashboard$rawHtml(
-							A2($elm$core$String$join, ' · ', t.aN))
+							A2($elm$core$String$join, ' · ', t.aP))
 						])),
 					A2(
 					$elm$html$Html$td,
@@ -7809,7 +8028,7 @@ var $author$project$Dashboard$taskRow = F7(
 						]),
 					_List_fromArray(
 						[
-							t.M ? A2(
+							t.N ? A2(
 							$elm$html$Html$button,
 							_List_fromArray(
 								[
@@ -7817,7 +8036,7 @@ var $author$project$Dashboard$taskRow = F7(
 									$elm$html$Html$Attributes$type_('button'),
 									$elm$html$Html$Attributes$disabled(busy),
 									$elm$html$Html$Events$onClick(
-									A2($author$project$Dashboard$RunAction, t.d, 'done'))
+									A2($author$project$Dashboard$RunAction, t.c, 'done'))
 								]),
 							_List_fromArray(
 								[
@@ -7830,7 +8049,7 @@ var $author$project$Dashboard$taskRow = F7(
 									$elm$html$Html$Attributes$type_('button'),
 									$elm$html$Html$Attributes$disabled(busy),
 									$elm$html$Html$Events$onClick(
-									A2($author$project$Dashboard$RunAction, t.d, 'start'))
+									A2($author$project$Dashboard$RunAction, t.c, 'start'))
 								]),
 							_List_fromArray(
 								[
@@ -7862,15 +8081,15 @@ var $author$project$Dashboard$taskRow = F7(
 											A2($elm$html$Html$Attributes$attribute, 'aria-label', 'actions'),
 											$elm$html$Html$Attributes$disabled(busy),
 											$elm$html$Html$Events$onClick(
-											$author$project$Dashboard$ToggleMenu(t.d))
+											$author$project$Dashboard$ToggleMenu(t.c))
 										]),
 									_List_fromArray(
 										[
 											$author$project$Ui$icon('dots')
 										])),
 									_Utils_eq(
-									menuUi,
-									$elm$core$Maybe$Just(t.d)) ? A2(
+									rs.v,
+									$elm$core$Maybe$Just(t.c)) ? A2(
 									$elm$html$Html$div,
 									_List_fromArray(
 										[
@@ -7878,13 +8097,14 @@ var $author$project$Dashboard$taskRow = F7(
 										]),
 									A3($author$project$Dashboard$menuItems, busy, opts, t)) : $elm$html$Html$text('')
 								])),
-							A3($author$project$Dashboard$tickForm, busy, tickUi, t),
-							A3($author$project$Dashboard$annotForm, busy, annotUi, t)
+							A3($author$project$Dashboard$tickForm, busy, rs.m, t),
+							A3($author$project$Dashboard$annotForm, busy, rs.k, t),
+							A3($author$project$Dashboard$waitingForm, busy, rs.n, t)
 						]))
 				]));
 	});
-var $author$project$Dashboard$inProgressSection = F6(
-	function (busyId, copyUi, annotUi, tickUi, menuUi, tasks) {
+var $author$project$Dashboard$inProgressSection = F2(
+	function (rs, tasks) {
 		return A2(
 			$elm$html$Html$section,
 			_List_Nil,
@@ -7919,14 +8139,10 @@ var $author$project$Dashboard$inProgressSection = F6(
 						[
 							A2(
 							$author$project$Dashboard$keyedRows,
-							A6(
+							A2(
 								$author$project$Dashboard$taskRow,
-								busyId,
-								copyUi,
-								annotUi,
-								tickUi,
-								menuUi,
-								{aa: false, ad: false}),
+								rs,
+								{ab: false, ae: false}),
 							tasks)
 						]))
 				]));
@@ -7936,7 +8152,7 @@ var $author$project$Dashboard$effectiveProject = F2(
 	function (viewProject, opts) {
 		if (!viewProject.$) {
 			var p = viewProject.a;
-			return _Utils_eq(p, $author$project$Dashboard$noProject) ? (opts._ ? $elm$core$Maybe$Just($author$project$Dashboard$noProject) : $elm$core$Maybe$Nothing) : (A2($elm$core$List$member, p, opts.ac) ? $elm$core$Maybe$Just(p) : $elm$core$Maybe$Nothing);
+			return _Utils_eq(p, $author$project$Dashboard$noProject) ? (opts.aa ? $elm$core$Maybe$Just($author$project$Dashboard$noProject) : $elm$core$Maybe$Nothing) : (A2($elm$core$List$member, p, opts.ad) ? $elm$core$Maybe$Just(p) : $elm$core$Maybe$Nothing);
 		} else {
 			return $elm$core$Maybe$Nothing;
 		}
@@ -7976,7 +8192,7 @@ var $author$project$Dashboard$stateChip = F3(
 			_List_fromArray(
 				[
 					$elm$html$Html$Attributes$class(
-					'tab-btn' + (_Utils_eq(s, v.r) ? ' active' : '')),
+					'tab-btn' + (_Utils_eq(s, v.s) ? ' active' : '')),
 					$elm$html$Html$Attributes$type_('button'),
 					$elm$html$Html$Events$onClick(
 					$author$project$Dashboard$SetState(s))
@@ -8039,20 +8255,20 @@ var $author$project$Dashboard$applyFilters = F4(
 			}
 		}();
 		var byTag = function () {
-			var _v0 = A2($author$project$Dashboard$effectiveTag, v.B, tags);
+			var _v0 = A2($author$project$Dashboard$effectiveTag, v.D, tags);
 			if (!_v0.$) {
 				var t = _v0.a;
 				return A2(
 					$elm$core$List$filter,
 					function (task) {
-						return A2($elm$core$List$member, t, task.bU);
+						return A2($elm$core$List$member, t, task.bV);
 					},
 					byProject);
 			} else {
 				return byProject;
 			}
 		}();
-		return A2($author$project$Dashboard$filterByQuery, v.q, byTag);
+		return A2($author$project$Dashboard$filterByQuery, v.r, byTag);
 	});
 var $elm$core$List$concatMap = F2(
 	function (f, list) {
@@ -8089,7 +8305,7 @@ var $author$project$Dashboard$filteredCounts = F3(
 								state.e,
 								opts,
 								tags,
-								A2($author$project$Dashboard$rowsForState, s, state.w))));
+								A2($author$project$Dashboard$rowsForState, s, state.t))));
 				}),
 			$elm$core$Dict$empty,
 			$author$project$Dashboard$chipStates);
@@ -8104,7 +8320,7 @@ var $elm$html$Html$select = _VirtualDom_node('select');
 var $elm$html$Html$Attributes$selected = $elm$html$Html$Attributes$boolProperty('selected');
 var $author$project$Dashboard$projectControl = F2(
 	function (v, opts) {
-		var noneOption = opts._ ? _List_fromArray(
+		var noneOption = opts.aa ? _List_fromArray(
 			[
 				A2(
 				$elm$html$Html$option,
@@ -8139,7 +8355,7 @@ var $author$project$Dashboard$projectControl = F2(
 							$elm$html$Html$text(name)
 						]));
 			},
-			opts.ac);
+			opts.ad);
 		var allOption = A2(
 			$elm$html$Html$option,
 			_List_fromArray(
@@ -8203,11 +8419,11 @@ var $author$project$Dashboard$searchControl = function (v) {
 								$elm$html$Html$Attributes$type_('text'),
 								$elm$html$Html$Attributes$placeholder('desc or notes…'),
 								$elm$html$Html$Attributes$autocomplete(false),
-								$elm$html$Html$Attributes$value(v.q),
+								$elm$html$Html$Attributes$value(v.r),
 								$elm$html$Html$Events$onInput($author$project$Dashboard$SetQuery)
 							]),
 						_List_Nil),
-						(v.q !== '') ? A2(
+						(v.r !== '') ? A2(
 						$elm$html$Html$button,
 						_List_fromArray(
 							[
@@ -8227,14 +8443,14 @@ var $author$project$Dashboard$searchControl = function (v) {
 var $elm$core$List$sortWith = _List_sortWith;
 var $author$project$Dashboard$sortByUrgency = F2(
 	function (a, b) {
-		return A2($elm$core$Basics$compare, b.ap, a.ap);
+		return A2($elm$core$Basics$compare, b.ar, a.ar);
 	});
 var $author$project$Dashboard$sortByDue = F2(
 	function (a, b) {
-		if (_Utils_eq(a.U, b.U)) {
+		if (_Utils_eq(a.V, b.V)) {
 			return A2($author$project$Dashboard$sortByUrgency, a, b);
 		} else {
-			var _v0 = _Utils_Tuple2(a.U, b.U);
+			var _v0 = _Utils_Tuple2(a.V, b.V);
 			if (_v0.a.$ === 1) {
 				var _v1 = _v0.a;
 				return 2;
@@ -8285,13 +8501,13 @@ var $author$project$Dashboard$selectRows = F3(
 	function (state, opts, tags) {
 		return A2(
 			$elm$core$List$sortWith,
-			$author$project$Dashboard$sorterFor(state.e.I),
+			$author$project$Dashboard$sorterFor(state.e.J),
 			A4(
 				$author$project$Dashboard$applyFilters,
 				state.e,
 				opts,
 				tags,
-				A2($author$project$Dashboard$rowsForState, state.e.r, state.w)));
+				A2($author$project$Dashboard$rowsForState, state.e.s, state.t)));
 	});
 var $author$project$Dashboard$SetSort = function (a) {
 	return {$: 5, a: a};
@@ -8334,7 +8550,7 @@ var $author$project$Dashboard$sortControl = function (v) {
 								[
 									$elm$html$Html$Attributes$value(s),
 									$elm$html$Html$Attributes$selected(
-									_Utils_eq(s, v.I))
+									_Utils_eq(s, v.J))
 								]),
 							_List_fromArray(
 								[
@@ -8360,7 +8576,7 @@ var $author$project$Dashboard$tagControl = F2(
 							$elm$html$Html$Attributes$value(t),
 							$elm$html$Html$Attributes$selected(
 							_Utils_eq(
-								v.B,
+								v.D,
 								$elm$core$Maybe$Just(t)))
 						]),
 					_List_fromArray(
@@ -8375,7 +8591,7 @@ var $author$project$Dashboard$tagControl = F2(
 				[
 					$elm$html$Html$Attributes$value(''),
 					$elm$html$Html$Attributes$selected(
-					_Utils_eq(v.B, $elm$core$Maybe$Nothing))
+					_Utils_eq(v.D, $elm$core$Maybe$Nothing))
 				]),
 			_List_fromArray(
 				[
@@ -8402,10 +8618,10 @@ var $author$project$Dashboard$tagControl = F2(
 	});
 var $author$project$Dashboard$listSection = F3(
 	function (state, opts, tags) {
-		var stateNoun = _Utils_eq(state.e.r, $author$project$Dashboard$allState) ? 'tasks' : ($author$project$Dashboard$stateLabel(state.e.r) + ' tasks');
-		var showNext = state.e.r !== 'next';
+		var stateNoun = _Utils_eq(state.e.s, $author$project$Dashboard$allState) ? 'tasks' : ($author$project$Dashboard$stateLabel(state.e.s) + ' tasks');
+		var showNext = state.e.s !== 'next';
 		var rows = A3($author$project$Dashboard$selectRows, state, opts, tags);
-		var hideSomeday = state.e.r === 'someday';
+		var hideSomeday = state.e.s === 'someday';
 		var filterLabel = A2(
 			$elm$core$String$join,
 			', ',
@@ -8425,9 +8641,9 @@ var $author$project$Dashboard$listSection = F3(
 						function (t) {
 							return 'tagged ' + t;
 						},
-						A2($author$project$Dashboard$effectiveTag, state.e.B, tags)),
-						($elm$core$String$trim(state.e.q) !== '') ? $elm$core$Maybe$Just(
-						'matching \u0022' + ($elm$core$String$trim(state.e.q) + '\u0022')) : $elm$core$Maybe$Nothing
+						A2($author$project$Dashboard$effectiveTag, state.e.D, tags)),
+						($elm$core$String$trim(state.e.r) !== '') ? $elm$core$Maybe$Just(
+						'matching \u0022' + ($elm$core$String$trim(state.e.r) + '\u0022')) : $elm$core$Maybe$Nothing
 					])));
 		var body = $elm$core$List$isEmpty(rows) ? A2(
 			$elm$html$Html$div,
@@ -8449,14 +8665,10 @@ var $author$project$Dashboard$listSection = F3(
 				[
 					A2(
 					$author$project$Dashboard$keyedRows,
-					A6(
+					A2(
 						$author$project$Dashboard$taskRow,
-						state.s,
-						state.x,
-						state.k,
-						state.m,
-						state.t,
-						{aa: hideSomeday, ad: showNext}),
+						state,
+						{ab: hideSomeday, ae: showNext}),
 					rows)
 				]));
 		return A2(
@@ -8535,7 +8747,7 @@ var $author$project$Dashboard$projectOptions = function (byState) {
 					return $.g;
 				},
 				allTasks)));
-	return {_: hasNone, ac: names};
+	return {aa: hasNone, ad: names};
 };
 var $elm$html$Html$strong = _VirtualDom_node('strong');
 var $author$project$Dashboard$tabTags = _List_fromArray(
@@ -8557,7 +8769,7 @@ var $author$project$Dashboard$tagOptions = function (byState) {
 				A2(
 					$elm$core$List$concatMap,
 					function ($) {
-						return $.bU;
+						return $.bV;
 					},
 					A2(
 						$elm$core$List$concatMap,
@@ -8594,9 +8806,9 @@ var $author$project$Dashboard$view = function (model) {
 				$author$project$Ui$warn(message));
 		default:
 			var state = model.a;
-			var tags = $author$project$Dashboard$tagOptions(state.w);
-			var opts = $author$project$Dashboard$projectOptions(state.w);
-			var activeRows = A2($author$project$Dashboard$filterByQuery, state.e.q, state.F.bc);
+			var tags = $author$project$Dashboard$tagOptions(state.t);
+			var opts = $author$project$Dashboard$projectOptions(state.t);
+			var activeRows = A2($author$project$Dashboard$filterByQuery, state.e.r, state.B.aq);
 			return A2(
 				$elm$html$Html$div,
 				_List_fromArray(
@@ -8613,10 +8825,10 @@ var $author$project$Dashboard$view = function (model) {
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text(state.D)
+								$elm$html$Html$text(state.F)
 							])),
 						function () {
-						var _v1 = state.T;
+						var _v1 = state.U;
 						if (!_v1.$) {
 							var b = _v1.a;
 							return $author$project$Ui$bannerView(b);
@@ -8624,18 +8836,18 @@ var $author$project$Dashboard$view = function (model) {
 							return $author$project$Ui$hiddenBannerView;
 						}
 					}(),
-						$elm$core$List$isEmpty(activeRows) ? $elm$html$Html$text('') : A6($author$project$Dashboard$inProgressSection, state.s, state.x, state.k, state.m, state.t, activeRows),
+						$elm$core$List$isEmpty(activeRows) ? $elm$html$Html$text('') : A2($author$project$Dashboard$inProgressSection, state, activeRows),
 						A3($author$project$Dashboard$listSection, state, opts, tags)
 					]));
 	}
 };
 var $author$project$Dashboard$main = $elm$browser$Browser$element(
 	{
-		bC: $author$project$Dashboard$init,
-		bT: function (_v0) {
+		bD: $author$project$Dashboard$init,
+		bU: function (_v0) {
 			return $author$project$Dashboard$copyDone($author$project$Dashboard$CopyDone);
 		},
-		bZ: $author$project$Dashboard$update,
+		b_: $author$project$Dashboard$update,
 		e: $author$project$Dashboard$view
 	});
 _Platform_export({'Dashboard':{'init':$author$project$Dashboard$main(
@@ -8643,6 +8855,6 @@ _Platform_export({'Dashboard':{'init':$author$project$Dashboard$main(
 		$elm$json$Json$Decode$andThen,
 		function (search) {
 			return $elm$json$Json$Decode$succeed(
-				{al: search});
+				{am: search});
 		},
 		A2($elm$json$Json$Decode$field, 'search', $elm$json$Json$Decode$string)))(0)}});}(this));

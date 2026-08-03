@@ -173,6 +173,11 @@ function decorateTask(t, todayISO, variant = '') {
     // tag filter; it excludes the tab-state tags itself.
     project: t.project || null,
     tags: (t.tags || []).filter(Boolean),
+    // Who the task is blocked on, so the row's waiting form can prefill the
+    // current blocker and label itself "Blocker…" rather than "Waiting…".
+    // Meaningful only alongside the `waiting` tag (TaskService clears it when
+    // that tag comes off), so the client keys off the tag, not this field.
+    waitingOn: t.waitingon || null,
     urgency: t.urgency ?? 0,
     dueISO: parseTwDate(t.due)?.toISOString() ?? null,
     // Lowercased haystack for the dashboard's free-text search box: the raw
@@ -394,9 +399,12 @@ export function createApp({ tasks, sidecar }) {
   }
 
   // Move a task to the Someday bucket: add the `someday` tag and strip the tags
-  // that keep it in the working view (`next`/`in`). partition() then files it in
-  // the Someday tab, out of In progress / Next / Inbox. Started tasks are barred
-  // (the UI hides the button); guard here too so a stale card can't do it.
+  // that file it elsewhere (`next`/`in`/`waiting`). partition() then files it in
+  // the Someday tab, out of In progress / Next / Inbox / Waiting. `waiting` is in
+  // that list because the GTD buckets are mutually exclusive — a task must never
+  // read as both `someday` and `waiting`; dropping it also lets TaskService clear
+  // the now-meaningless `waitingon`. Started tasks are barred (the UI hides the
+  // button); guard here too so a stale card can't do it.
   app.post('/tasks/:uuid/someday', async (req, res) => {
     try {
       const [current] = await view.export([req.params.uuid]);
@@ -407,7 +415,7 @@ export function createApp({ tasks, sidecar }) {
       }
       const task = await tasks.modify(req.params.uuid, {
         addTags: [TAG.SOMEDAY],
-        removeTags: [TAG.NEXT, TAG.IN],
+        removeTags: [TAG.NEXT, TAG.IN, TAG.WAITING],
       });
       res.json({ ok: true, task });
     } catch (err) {

@@ -327,5 +327,9 @@ iconBody name =
         "arrow-right" ->
             "<path d=\"M5 12h14\"/><path d=\"M13 6l6 6-6 6\"/>"
 
+        "user" ->
+            -- head + shoulders (the waiting-on-somebody action)
+            "<path d=\"M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/>"
+
         _ ->
             ""

@@ -7,6 +7,7 @@ module Api exposing
     , dropTask
     , tickTask
     , patchTask
+    , setWaiting
     , httpErrorLabel
     , optionalField
     )
@@ -128,6 +129,25 @@ dropTask toMsg id =
 tickTask : (Result Http.Error () -> msg) -> String -> String -> Cmd msg
 tickTask toMsg id date =
     postAction toMsg (taskUrl id ++ "/tick") (E.object [ ( "date", E.string date ) ])
+
+
+{-| Park a task in the waiting bucket, blocked on `who`.
+
+The one wire contract for "this is waiting on somebody", shared by the inline
+widget on the list pages (`TaskList`) and the dashboard's row form — both used to
+spell the same two-field body out for themselves. `who` must be non-empty: the
+server rejects a blank blocker, and the two fields move together (it clears
+`waitingon` whenever the `waiting` tag comes off).
+-}
+setWaiting : (Result Http.Error () -> msg) -> String -> String -> Cmd msg
+setWaiting toMsg id who =
+    patchTask toMsg
+        id
+        (E.object
+            [ ( "status", E.string "waiting" )
+            , ( "waitingOn", E.string who )
+            ]
+        )
 
 
 {-| PATCH a task with an arbitrary JSON body (deferUntil, clarify fields, …). -}
