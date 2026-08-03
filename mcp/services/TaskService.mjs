@@ -65,6 +65,32 @@ function annotationUnresolved(detail) {
   return err;
 }
 
+/**
+ * The one definition of "move this task to a bucket", as a `modify` spec.
+ *
+ * Sets the target GTD-state tag and clears the others — plus `tick` and `wait`,
+ * because an explicit bucket move ends any pending deferral. Without the `wait`
+ * clear the move silently does nothing visible: a future `wait` takes the task
+ * out of TW's pending set, so it stays off every list and only the tickler page
+ * can see it. `due` is not touched here — it is a real deadline field that
+ * tickle merely reuses as its return date; `modify` drops it only when it
+ * mirrors `wait` (see #withTicklerDueInvariant).
+ *
+ * Exported so the callers that re-bucket — clarify(), the /api/v1 PATCH, and the
+ * legacy dashboard routes — share one rule instead of three hand-maintained tag
+ * lists that have already drifted apart once.
+ *
+ * The target tag is filtered out of removeTags: modify()'s reconciliation
+ * applies removals before additions, so leaving it in would cancel the add.
+ */
+export function bucketMoveSpec(bucket) {
+  return {
+    addTags: [bucket],
+    removeTags: [...GTD_STATE_TAGS, GTD_TAG.TICK].filter((t) => t !== bucket),
+    wait: null,
+  };
+}
+
 // Everything after this is free text, never Taskwarrior syntax. Required wherever
 // we pass user text (a description, an annotation): Taskwarrior lexes an argument
 // shaped `project:x` as an attribute even when it is the ENTIRE argument and the
@@ -273,12 +299,7 @@ export class TaskService {
     if (!CLARIFY_BUCKETS.has(bucket)) {
       throw new Error(`clarify: bucket must be one of ${[...CLARIFY_BUCKETS].join(', ')}`);
     }
-    // The bucket tag must not appear in removeTags or modify()'s reconciliation
-    // would cancel the add.
-    const spec = {
-      addTags: [bucket],
-      removeTags: [...GTD_STATE_TAGS, GTD_TAG.TICK].filter((t) => t !== bucket),
-    };
+    const spec = bucketMoveSpec(bucket);
     if (project !== undefined) spec.project = project;
     if (waitingOn !== undefined) spec.waitingon = waitingOn;
     return this.modify(uuid, spec);
@@ -310,7 +331,8 @@ export class TaskService {
   async modify(uuid, spec = {}) {
     const { tags, addTags = [], removeTags = [], ...attrs } = spec;
     const desiredTags = await this.#resolveTags(uuid, { tags, addTags, removeTags });
-    const extra = this.#attrArgs(this.#withBlockerInvariant(attrs, desiredTags));
+    const withDue = await this.#withTicklerDueInvariant(uuid, attrs);
+    const extra = this.#attrArgs(this.#withBlockerInvariant(withDue, desiredTags));
     if (desiredTags) extra.push(`tags:${[...desiredTags].join(',')}`);
     // `task <uuid> modify` with no mods is an error; treat an empty spec as a
     // no-op read so callers can PATCH with nothing and still get the task back.
@@ -338,6 +360,26 @@ export class TaskService {
    * The /api/v1 PATCH accepts `status` and `waitingOn` independently, so that
    * combination is reachable and has to resolve one way or the other.
    */
+  /**
+   * `tickle` parks a task by setting `wait` AND `due` to the same return date,
+   * so when a caller clears the defer the mirrored `due` is left behind as an
+   * orphan deadline the lists then render.
+   *
+   * `due` is a genuine deadline field, though — clearing it on every defer-clear
+   * would destroy real deadlines. So it is dropped only when it still mirrors
+   * `wait`, which is tickle's own signature. A deferred task that carries a real
+   * deadline keeps it.
+   *
+   * Only reads the task on the narrow path that needs it: a spec clearing `wait`
+   * without saying anything about `due`.
+   */
+  async #withTicklerDueInvariant(uuid, attrs) {
+    if (attrs.wait !== null || 'due' in attrs) return attrs;
+    const current = await this.#readTask(uuid);
+    if (!current?.due || !current?.wait || current.due !== current.wait) return attrs;
+    return { ...attrs, due: null };
+  }
+
   #withBlockerInvariant(attrs, desiredTags) {
     if (desiredTags === null) return attrs;
     if (desiredTags.has(GTD_TAG.WAITING)) return attrs;

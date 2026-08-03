@@ -2,7 +2,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { registerMcp } from '@tasks/mcp';
-import { TaskService, ERR_ANNOTATION_UNRESOLVED } from '@tasks/mcp/service';
+import { TaskService, ERR_ANNOTATION_UNRESOLVED, bucketMoveSpec } from '@tasks/mcp/service';
 import { TAG, TW_STATUS } from '@tasks/shared/vocab';
 import { isDeferredFutureTw, parseTwDate } from './gtd/serialize.mjs';
 import { registerGtdApi } from './gtd/api.mjs';
@@ -26,6 +26,7 @@ const STATE_NEXT = 'next';
 const TAB_INBOX = 'inbox';
 const TAB_WAITING = 'waiting';
 const TAB_SOMEDAY = 'someday';
+const TAB_TICKLER = 'tickler';
 
 // Due-label severity classes.
 const DUE_OVERDUE = 'overdue';
@@ -225,9 +226,15 @@ function sortInProgress(active, todayISO) {
 }
 
 async function partition(tasks, nowMs) {
-  const [active, allPending] = await Promise.all([
+  const [active, allPending, deferred] = await Promise.all([
     tasks.export([FILTER_PENDING, 'start.any:']),
     tasks.export([FILTER_PENDING]),
+    // The tickler set. A future `wait` flips the task's TW status to `waiting`,
+    // so it is NOT in the pending export above and would otherwise be invisible
+    // on the dashboard entirely — which is how a deferred task could be
+    // re-bucketed into nowhere without anyone noticing. `rc.gc=off` stops those
+    // rows being un-waited mid-read. Same filter as GET /api/v1/tasks/tickler.
+    tasks.export(['rc.gc=off', `status:${TW_STATUS.WAITING}`]),
   ]);
   const activeUuids = new Set(active.map((t) => t.uuid));
   const next = [];
@@ -250,7 +257,7 @@ async function partition(tasks, nowMs) {
     // capture is never silently dropped from the dashboard.
     else if (tags.size === 0) inbox.push(t);
   }
-  return { active, next, inbox, waiting, someday };
+  return { active, next, inbox, waiting, someday, tickler: deferred };
 }
 
 async function buildViewModel(tasks) {
@@ -263,7 +270,7 @@ async function buildViewModel(tasks) {
     day: 'numeric',
   });
 
-  const { active, next, inbox, waiting, someday } = await partition(tasks, today.getTime());
+  const { active, next, inbox, waiting, someday, tickler } = await partition(tasks, today.getTime());
   const activeSorted = sortInProgress(active, todayISO);
 
   // The four filterable buckets as flat decorated lists (no project grouping —
@@ -283,12 +290,14 @@ async function buildViewModel(tasks) {
       [TAB_INBOX]: decorate(inbox),
       [TAB_WAITING]: decorate(waiting),
       [TAB_SOMEDAY]: decorate(someday),
+      [TAB_TICKLER]: decorate(tickler),
     },
     counts: {
       [STATE_NEXT]: next.length,
       [TAB_INBOX]: inbox.length,
       [TAB_WAITING]: waiting.length,
       [TAB_SOMEDAY]: someday.length,
+      [TAB_TICKLER]: tickler.length,
     },
   };
 }
@@ -398,12 +407,10 @@ export function createApp({ tasks, sidecar }) {
     });
   }
 
-  // Move a task to the Someday bucket: add the `someday` tag and strip the tags
-  // that file it elsewhere (`next`/`in`/`waiting`). partition() then files it in
-  // the Someday tab, out of In progress / Next / Inbox / Waiting. `waiting` is in
-  // that list because the GTD buckets are mutually exclusive — a task must never
-  // read as both `someday` and `waiting`; dropping it also lets TaskService clear
-  // the now-meaningless `waitingon`. Started tasks are barred (the UI hides the
+  // Move a task to the Someday bucket. The tag work is `bucketMoveSpec`'s — one
+  // shared rule for every re-bucket, so this route can't drift from the PATCH and
+  // from clarify the way it did (it used to leave `waiting` on, filing the task
+  // under two buckets at once). Started tasks are barred (the UI hides the
   // button); guard here too so a stale card can't do it.
   app.post('/tasks/:uuid/someday', async (req, res) => {
     try {
@@ -413,10 +420,7 @@ export function createApp({ tasks, sidecar }) {
           .status(HTTP_BAD_REQUEST)
           .json({ ok: false, error: 'stop the task before moving it to someday' });
       }
-      const task = await tasks.modify(req.params.uuid, {
-        addTags: [TAG.SOMEDAY],
-        removeTags: [TAG.NEXT, TAG.IN, TAG.WAITING],
-      });
+      const task = await tasks.modify(req.params.uuid, bucketMoveSpec(TAG.SOMEDAY));
       res.json({ ok: true, task });
     } catch (err) {
       sendWriteError(res, err);
@@ -454,15 +458,12 @@ export function createApp({ tasks, sidecar }) {
     }
   });
 
-  // Promote a task to the Next bucket: add the `next` tag and strip the tags that
-  // file it elsewhere (`in`/`waiting`/`someday`). partition() then lists it under
-  // Next. Works from Inbox, Waiting, or Someday.
+  // Promote a task to the Next bucket. Works from Inbox, Waiting, Someday, or the
+  // Tickler — `bucketMoveSpec` ends any pending deferral, so a deferred task
+  // actually surfaces in Next rather than staying invisible.
   app.post('/tasks/:uuid/next', async (req, res) => {
     try {
-      const task = await tasks.modify(req.params.uuid, {
-        addTags: [TAG.NEXT],
-        removeTags: [TAG.IN, TAG.WAITING, TAG.SOMEDAY],
-      });
+      const task = await tasks.modify(req.params.uuid, bucketMoveSpec(TAG.NEXT));
       res.json({ ok: true, task });
     } catch (err) {
       sendWriteError(res, err);

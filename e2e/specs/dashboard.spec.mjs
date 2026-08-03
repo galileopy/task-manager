@@ -391,6 +391,35 @@ test('Drop removes the task from the list and the store', async ({ page, request
   await expectNotInList(request, 'all', byTitle(title));
 });
 
+// Deferred tasks are not `pending` in Taskwarrior, so before the Tickler chip
+// existed they appeared nowhere on the dashboard — which is how a deferred task
+// could be re-bucketed into invisibility unnoticed.
+test('the Tickler chip lists deferred tasks', async ({ page, request }) => {
+  const title = `dash tickler ${Date.now()}`;
+  await seed.tickler(request, title, '2099-01-01');
+
+  await page.goto('/dashboard.html?state=next');
+  await expect(drow(page, title)).toHaveCount(0);
+
+  await page.getByRole('button', { name: /^Tickler/ }).click();
+  await expect(drow(page, title)).toBeVisible();
+});
+
+test('Next on a deferred task ends the deferral and surfaces it', async ({ page, request }) => {
+  const title = `dash undefer ${Date.now()}`;
+  await seed.tickler(request, title, '2099-01-01');
+
+  await page.goto('/dashboard.html?state=tickler');
+  const row = drow(page, title);
+  await row.locator('button.menu-toggle').click();
+  await row.getByRole('button', { name: 'Next' }).click();
+
+  // Leaves the tickler list...
+  await expect(drow(page, title)).toHaveCount(0);
+  // ...and is actually visible in next, not parked in limbo.
+  await expectInList(request, 'next', byTitle(title));
+});
+
 test('loading with ?state= pre-selects that chip and its list', async ({ page, request }) => {
   const titles = await seedAllStates(request);
 
