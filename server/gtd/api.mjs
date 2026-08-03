@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { STATUS, TAG, TW_STATUS } from '@tasks/shared/vocab';
-import { bucketMoveSpec } from '@tasks/mcp/service';
+import { bucketMoveSpec, ERR_TASK_NOT_FOUND } from '@tasks/mcp/service';
 import {
   toTaskRecord,
   withAgeDays,
@@ -179,7 +179,10 @@ export function registerGtdApi(app, { tasks, sidecar }) {
 
   const asyncRoute = (fn) => (req, res) => {
     Promise.resolve(fn(req, res)).catch((err) => {
-      const status = err.status || HTTP_SERVER_ERROR;
+      // A service-level "no such task" is the caller's mistake, so it answers
+      // 404 like the routes that read the task before writing.
+      const status =
+        err.status || (err.code === ERR_TASK_NOT_FOUND ? HTTP_NOT_FOUND : HTTP_SERVER_ERROR);
       if (status >= HTTP_SERVER_ERROR) console.error('gtd api error:', err);
       res.status(status).json({
         title: status >= HTTP_SERVER_ERROR ? 'Internal error' : 'Bad request',

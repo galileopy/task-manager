@@ -2,7 +2,12 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { registerMcp } from '@tasks/mcp';
-import { TaskService, ERR_ANNOTATION_UNRESOLVED, bucketMoveSpec } from '@tasks/mcp/service';
+import {
+  TaskService,
+  ERR_ANNOTATION_UNRESOLVED,
+  ERR_TASK_NOT_FOUND,
+  bucketMoveSpec,
+} from '@tasks/mcp/service';
 import { TAG, TW_STATUS } from '@tasks/shared/vocab';
 import { isDeferredFutureTw, parseTwDate } from './gtd/serialize.mjs';
 import { registerGtdApi } from './gtd/api.mjs';
@@ -39,6 +44,7 @@ const FILTER_PENDING = `status:${TW_STATUS.PENDING}`;
 
 // HTTP status codes used by the write routes.
 const HTTP_BAD_REQUEST = 400;
+const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 
 // A tickler date is a bare calendar day (YYYY-MM-DD) from the UI date picker.
@@ -305,6 +311,12 @@ async function buildViewModel(tasks) {
 const errMessage = (err) => String(err?.message || err);
 
 function sendWriteError(res, err) {
+  // An unresolvable uuid is the caller naming something that isn't there, not a
+  // fault here. Answering 404 also keeps the raw CLI failure out of the body —
+  // it embeds the whole `task` argv, including the absolute taskrc path.
+  if (err?.code === ERR_TASK_NOT_FOUND) {
+    return res.status(HTTP_NOT_FOUND).json({ ok: false, error: errMessage(err) });
+  }
   console.error('task write error:', err);
   res.status(HTTP_SERVER_ERROR).json({ ok: false, error: errMessage(err) });
 }
