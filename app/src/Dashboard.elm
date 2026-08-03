@@ -167,11 +167,15 @@ init flags =
 -- CONSTANTS (mirrors dashboard.js's STATES/SORTS/labels/sentinels)
 
 
-{-| The four real server buckets — the keys present in the `states` Dict. Used
-to build the project/tag options and to concatenate for the "all" view. -}
+{-| The real server buckets — the keys present in the `states` Dict. Used to
+build the project/tag options and to concatenate for the "all" view.
+
+`tickler` is the deferred set: those tasks are NOT `pending` in Taskwarrior (a
+future `wait` moves them to its own `waiting` status), so they appear in no other
+bucket and the server exports them separately. -}
 states : List String
 states =
-    [ "inbox", "next", "waiting", "someday" ]
+    [ "inbox", "next", "waiting", "someday", "tickler" ]
 
 
 allState : String
@@ -179,7 +183,7 @@ allState =
     "all"
 
 
-{-| The chip bar: the four buckets, then "All" last (the rarely-used escape
+{-| The chip bar: the buckets, then "All" last (the rarely-used escape
 hatch that drops the bucket restriction so search ranges over everything). -}
 chipStates : List String
 chipStates =
@@ -200,6 +204,9 @@ stateLabel s =
 
         "someday" ->
             "Someday"
+
+        "tickler" ->
+            "Tickler"
 
         "all" ->
             "All"

@@ -6340,7 +6340,7 @@ var $author$project$Dashboard$Loaded = function (a) {
 var $author$project$Dashboard$NoRowUi = {$: 0};
 var $author$project$Dashboard$allState = 'all';
 var $author$project$Dashboard$states = _List_fromArray(
-	['inbox', 'next', 'waiting', 'someday']);
+	['inbox', 'next', 'waiting', 'someday', 'tickler']);
 var $author$project$Dashboard$chipStates = _Utils_ap(
 	$author$project$Dashboard$states,
 	_List_fromArray(
@@ -8222,6 +8222,8 @@ var $author$project$Dashboard$stateLabel = function (s) {
 			return 'Waiting';
 		case 'someday':
 			return 'Someday';
+		case 'tickler':
+			return 'Tickler';
 		case 'all':
 			return 'All';
 		default:
