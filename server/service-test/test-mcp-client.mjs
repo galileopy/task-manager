@@ -91,6 +91,10 @@ export class TestMcpClient {
   gtdTickle(uuid, date) {
     return this.#call('gtd_tickle', { uuid, date });
   }
+  // Same call, for the cases where the tool is expected to reject.
+  gtdTickleExpectingError(uuid, date) {
+    return this.#callExpectingError('gtd_tickle', { uuid, date });
+  }
 
   close() {
     return this.#client.close();
