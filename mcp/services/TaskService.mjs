@@ -84,6 +84,26 @@ function taskNotFound(uuid) {
 // 400. The mirror of the blocker-clearing rule in modify().
 export const ERR_WAITING_NEEDS_BLOCKER = 'WAITING_NEEDS_BLOCKER';
 
+// Marks a rejection caused by parking a task that is still started — also a bad
+// request, so a transport answers 400.
+export const ERR_TASK_STARTED = 'TASK_STARTED';
+
+// The buckets that park a task, i.e. declare it not-being-worked-on, mapped to
+// how the refusal names them. `next` is absent on purpose: it is where a started
+// task belongs, so promoting one is not parking it.
+const PARKING_LABELS = {
+  [GTD_TAG.IN]: 'the inbox',
+  [GTD_TAG.WAITING]: 'waiting',
+  [GTD_TAG.SOMEDAY]: 'someday',
+  [GTD_TAG.TICK]: 'the tickler',
+};
+
+function taskStarted(bucket) {
+  const err = new Error(`stop the task before moving it to ${bucket}`);
+  err.code = ERR_TASK_STARTED;
+  return err;
+}
+
 function waitingNeedsBlocker() {
   const err = new Error(
     `a task moved to the ${GTD_TAG.WAITING} bucket must name a blocker (waitingon)`,
@@ -367,6 +387,7 @@ export class TaskService {
    */
   async modify(uuid, spec = {}) {
     const { tags, addTags = [], removeTags = [], ...attrs } = spec;
+    await this.#assertNotParkingStarted(uuid, { tags, addTags, attrs });
     await this.#assertBlockerNamed(uuid, { tags, addTags, attrs });
     const desiredTags = await this.#resolveTags(uuid, { tags, addTags, removeTags });
     const withDue = await this.#withTicklerDueInvariant(uuid, attrs);
@@ -410,6 +431,28 @@ export class TaskService {
    * tasks that reached the bad state before this rule existed must stay editable,
    * including editable enough to repair.
    */
+  /**
+   * A started task is "In Progress", and that is its entire state — it must not
+   * also read as someday, or sit deferred where no list shows it. So a write that
+   * parks a started task is refused until it is stopped.
+   *
+   * Parking means one of PARKING_TAGS, or a future-dated `wait`. `next` is not
+   * parking (it is where a started task belongs), and neither are done/drop or any
+   * non-bucket edit — those reach the CLI by other paths or leave the tag set
+   * alone, so they never trip this.
+   *
+   * The legacy dashboard routes had this guard; the PATCH and the GTD verbs did
+   * not. Living here, all of them get it.
+   */
+  async #assertNotParkingStarted(uuid, { tags, addTags, attrs }) {
+    const requested = [...addTags, ...(Array.isArray(tags) ? tags : [])];
+    const parkingTag = Object.keys(PARKING_LABELS).find((t) => requested.includes(t));
+    const parking = parkingTag ? PARKING_LABELS[parkingTag] : attrs.wait ? 'the tickler' : null;
+    if (!parking) return;
+    const current = await this.#readTask(uuid);
+    if (current?.start) throw taskStarted(parking);
+  }
+
   async #assertBlockerNamed(uuid, { tags, addTags, attrs }) {
     const asksForWaiting =
       addTags.includes(GTD_TAG.WAITING) || (Array.isArray(tags) && tags.includes(GTD_TAG.WAITING));
