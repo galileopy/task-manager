@@ -309,13 +309,39 @@ export class TaskService {
    */
   async modify(uuid, spec = {}) {
     const { tags, addTags = [], removeTags = [], ...attrs } = spec;
-    const extra = this.#attrArgs(attrs);
-    const tagsArg = await this.#tagsArg(uuid, { tags, addTags, removeTags });
-    if (tagsArg) extra.push(tagsArg);
+    const desiredTags = await this.#resolveTags(uuid, { tags, addTags, removeTags });
+    const extra = this.#attrArgs(this.#withBlockerInvariant(attrs, desiredTags));
+    if (desiredTags) extra.push(`tags:${[...desiredTags].join(',')}`);
     // `task <uuid> modify` with no mods is an error; treat an empty spec as a
     // no-op read so callers can PATCH with nothing and still get the task back.
     if (extra.length === 0) return this.#readTask(uuid);
     return this.#command(uuid, 'modify', extra);
+  }
+
+  /**
+   * `waitingon` names who a task is blocked on, which is only meaningful while
+   * the task sits in the `waiting` bucket. So a write that takes the `waiting`
+   * tag off must clear the field in the same call, or the task keeps a stale
+   * blocker that the UI still renders ("waiting on Legal" on a task that is now
+   * `next`). Enforced here, on the resolved tag set, so every caller inherits
+   * it — clarify/tickle, the /api/v1 PATCH, the legacy dashboard routes, and
+   * modify_task on both transports.
+   *
+   * One case is deliberately left alone: `desiredTags === null`, meaning the
+   * caller asked for no tag change at all, so an unrelated write must not wipe
+   * the blocker.
+   *
+   * An explicit `waitingon` in the spec does NOT exempt the write. It only
+   * survives because the task is staying in the bucket — asking to leave
+   * waiting *and* naming a blocker in the same call is contradictory, and
+   * honouring the field there would rebuild the very state this rule prevents.
+   * The /api/v1 PATCH accepts `status` and `waitingOn` independently, so that
+   * combination is reachable and has to resolve one way or the other.
+   */
+  #withBlockerInvariant(attrs, desiredTags) {
+    if (desiredTags === null) return attrs;
+    if (desiredTags.has(GTD_TAG.WAITING)) return attrs;
+    return { ...attrs, waitingon: null };
   }
 
   // `key:value` tokens for the MODIFY_ATTRS-recognized keys; `key:` (empty)
@@ -330,25 +356,26 @@ export class TaskService {
   }
 
   /**
-   * The single `tags:` token expressing the desired tag set, or null when the
-   * caller asked for no tag change. `tags` sets the set outright (so no read of
-   * the current tags is needed); `removeTags`/`addTags` then apply on top of it,
-   * or on top of the current set when `tags` is absent — letting a caller
-   * replace wholesale, adjust incrementally, or do both in one call.
+   * The desired tag set as a Set, or null when the caller asked for no tag
+   * change. `tags` sets the set outright (so no read of the current tags is
+   * needed); `removeTags`/`addTags` then apply on top of it, or on top of the
+   * current set when `tags` is absent — letting a caller replace wholesale,
+   * adjust incrementally, or do both in one call.
    *
-   * Always the `tags:` attribute (full-set replacement), NEVER `+t`/`-t` tokens:
-   * in this Taskwarrior a hyphenated `+gc-refine` token is parsed as replacement
-   * description text rather than a tag, so it silently clobbers the description
-   * and never adds the tag. `tags:` (empty) clears them all.
+   * The caller renders this as the single `tags:` attribute (full-set
+   * replacement), NEVER `+t`/`-t` tokens: in this Taskwarrior a hyphenated
+   * `+gc-refine` token is parsed as replacement description text rather than a
+   * tag, so it silently clobbers the description and never adds the tag.
+   * `tags:` (empty) clears them all.
    */
-  async #tagsArg(uuid, { tags, addTags, removeTags }) {
+  async #resolveTags(uuid, { tags, addTags, removeTags }) {
     const replacing = Array.isArray(tags);
     if (!replacing && !addTags.length && !removeTags.length) return null;
     const base = replacing ? tags : (await this.#readTask(uuid))?.tags || [];
     const remove = new Set(removeTags);
     const desired = new Set(base.filter((t) => !remove.has(t)));
     for (const t of addTags) if (!remove.has(t)) desired.add(t);
-    return `tags:${[...desired].join(',')}`;
+    return desired;
   }
 
   /**
