@@ -7718,7 +7718,7 @@ var $author$project$Dashboard$menuItems = F3(
 						busy,
 						'arrow-right',
 						'',
-						$author$project$Dashboard$isWaiting(t) ? 'Clear waiting' : 'Next',
+						'Next',
 						A2($author$project$Dashboard$RunAction, t.c, 'next'))
 					]) : _List_Nil,
 					t.N ? _List_fromArray(

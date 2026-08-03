@@ -1450,21 +1450,11 @@ menuItems : Bool -> RowOpts -> DashTask -> List (Html Msg)
 menuItems busy opts t =
     List.concat
         [ if opts.showNext then
-            -- Same request either way ("next" strips the waiting tag and the
-            -- server clears the blocker with it), but for a row that IS waiting
-            -- the useful label is what the move means: it stops being blocked.
-            -- Labelling both "Next" would put two identical actions in one menu.
-            [ menuBtn busy
-                "arrow-right"
-                ""
-                (if isWaiting t then
-                    "Clear waiting"
-
-                 else
-                    "Next"
-                )
-                (RunAction t.uuid "next")
-            ]
+            -- Always "Next", never relabelled for the row's current bucket: the
+            -- menu reads the same on every screen, so the item does not move or
+            -- rename under you. On a waiting row this is also the way out of the
+            -- bucket — the server clears `waitingon` with the tag.
+            [ menuBtn busy "arrow-right" "" "Next" (RunAction t.uuid "next") ]
 
           else
             []
