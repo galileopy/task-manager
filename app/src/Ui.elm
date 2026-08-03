@@ -331,5 +331,9 @@ iconBody name =
             -- head + shoulders (the waiting-on-somebody action)
             "<path d=\"M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2\"/><circle cx=\"12\" cy=\"7\" r=\"4\"/>"
 
+        "trash" ->
+            -- bin with lid (the destructive drop action)
+            "<path d=\"M4 7h16\"/><path d=\"M10 4h4a1 1 0 0 1 1 1v2H9V5a1 1 0 0 1 1-1z\"/><path d=\"M6 7l1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13\"/>"
+
         _ ->
             ""
