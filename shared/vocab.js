@@ -29,4 +29,9 @@ export const TW_STATUS = Object.freeze({
   PENDING: 'pending',
   COMPLETED: 'completed',
   DELETED: 'deleted',
+  // Taskwarrior's own `waiting` status, set by a future `wait` date — NOT the
+  // GTD `waiting` bucket (that is TAG.WAITING, and those tasks are `pending`).
+  // This status is exactly the tickler set: deferred, and absent from every
+  // pending query.
+  WAITING: 'waiting',
 });

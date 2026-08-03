@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { STATUS, TAG, TW_STATUS } from '@tasks/shared/vocab';
+import { bucketMoveSpec } from '@tasks/mcp/service';
 import {
   toTaskRecord,
   withAgeDays,
@@ -84,14 +85,18 @@ function buildModifySpec(body) {
   const removeTags = [];
 
   if (body.status !== undefined && STATUS_TO_TAG[body.status]) {
-    // Re-bucket: clear every GTD-state tag, then set the target one. Nothing
-    // here clears `waitingon` when the target is not `waiting` — TaskService's
-    // #withBlockerInvariant does it off the resolved tag set, for every caller
-    // rather than just this one. Don't add an explicit `spec.waitingon = null`;
-    // and note a `waitingOn` passed alongside a non-waiting status is dropped
-    // there too, so the two fields can't disagree.
-    removeTags.push(...GTD_STATE_TAGS);
-    addTags.push(STATUS_TO_TAG[body.status]);
+    // Re-bucket through the shared rule, so this route, clarify() and the legacy
+    // dashboard routes cannot drift. It also clears `tick`/`wait`, which is what
+    // makes a bucket move on a deferred task actually surface the task.
+    //
+    // Two clears are deliberately NOT spelled out here: `waitingon` (dropped by
+    // TaskService's #withBlockerInvariant off the resolved tag set) and the
+    // mirrored tickle `due` (#withTicklerDueInvariant). Both are service-level so
+    // every caller inherits them — don't re-add them locally.
+    const move = bucketMoveSpec(STATUS_TO_TAG[body.status]);
+    addTags.push(...move.addTags);
+    removeTags.push(...move.removeTags);
+    spec.wait = move.wait;
   }
 
   if (body.status === STATUS.WAITING) {
@@ -244,7 +249,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     // In TW 3.x a future `wait` flips the task's status to `waiting` (it is no
     // longer `pending`), which is exactly the tickler set. rc.gc=off keeps
     // those rows from being un-waited mid-read.
-    res.json(await exportRecords(['rc.gc=off', 'status:waiting']));
+    res.json(await exportRecords(['rc.gc=off', `status:${TW_STATUS.WAITING}`]));
   }));
 
   r.get('/tasks', asyncRoute(async (req, res) => {
