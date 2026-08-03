@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { STATUS, TAG, TW_STATUS } from '@tasks/shared/vocab';
-import { bucketMoveSpec, ERR_TASK_NOT_FOUND } from '@tasks/mcp/service';
+import { bucketMoveSpec, ERR_TASK_NOT_FOUND, ERR_WAITING_NEEDS_BLOCKER } from '@tasks/mcp/service';
 import {
   toTaskRecord,
   withAgeDays,
@@ -52,6 +52,12 @@ const HTTP_BAD_REQUEST = 400;
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 const HTTP_SERVER_ERROR = 500;
+
+// Service-level rejections that describe a caller mistake, not a fault here.
+const SERVICE_ERROR_STATUS = {
+  [ERR_TASK_NOT_FOUND]: HTTP_NOT_FOUND,
+  [ERR_WAITING_NEEDS_BLOCKER]: HTTP_BAD_REQUEST,
+};
 
 function httpError(status, message) {
   const err = new Error(message);
@@ -181,8 +187,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     Promise.resolve(fn(req, res)).catch((err) => {
       // A service-level "no such task" is the caller's mistake, so it answers
       // 404 like the routes that read the task before writing.
-      const status =
-        err.status || (err.code === ERR_TASK_NOT_FOUND ? HTTP_NOT_FOUND : HTTP_SERVER_ERROR);
+      const status = err.status || SERVICE_ERROR_STATUS[err.code] || HTTP_SERVER_ERROR;
       if (status >= HTTP_SERVER_ERROR) console.error('gtd api error:', err);
       res.status(status).json({
         title: status >= HTTP_SERVER_ERROR ? 'Internal error' : 'Bad request',

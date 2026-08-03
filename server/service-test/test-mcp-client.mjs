@@ -84,6 +84,10 @@ export class TestMcpClient {
   gtdClarify(args) {
     return this.#call('gtd_clarify', args);
   }
+  // Same call, for the cases where the tool is expected to reject.
+  gtdClarifyExpectingError(args) {
+    return this.#callExpectingError('gtd_clarify', args);
+  }
   gtdTickle(uuid, date) {
     return this.#call('gtd_tickle', { uuid, date });
   }
