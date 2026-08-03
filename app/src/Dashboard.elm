@@ -292,6 +292,7 @@ type Msg
     | SetWaitingValue String String
     | SubmitWaiting String
     | ToggleMenu String
+    | DropTask String
     | RunAction String String
     | Wrote (Result Http.Error ())
     | CopyUuid String
@@ -474,6 +475,15 @@ updateLoaded msg state =
                     , waitingUi = NoRowUi
                 }
             , Cmd.none
+            )
+
+        DropTask uuid ->
+            -- Taskwarrior has no cancel, so a drop is a delete; it stays
+            -- recoverable until purge, which is why this needs no confirmation
+            -- step (and the list pages' Drop has never had one). Goes through
+            -- `/api/v1` like the waiting write — there is no legacy drop route.
+            ( Loaded { state | busyId = Just uuid, menuUi = Nothing }
+            , Api.dropTask Wrote uuid
             )
 
         RunAction uuid action ->
@@ -1496,6 +1506,9 @@ menuItems busy opts t =
 
           else
             [ menuBtn busy "check" "" "Done" (RunAction t.uuid "done") ]
+        , -- Last, and the only danger-styled item: the destructive action should
+          -- not sit adjacent to Done in the hit area.
+          [ menuBtn busy "trash" "danger" "Drop" (DropTask t.uuid) ]
         ]
 
 

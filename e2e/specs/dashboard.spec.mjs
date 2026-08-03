@@ -16,7 +16,14 @@
 // only surfaced there, not on the /api/v1 task record) and the tickler list.
 
 import { test, expect } from '@playwright/test';
-import { seed, resetStore, createProject, expectInList, byTitle } from '../helpers/store.mjs';
+import {
+  seed,
+  resetStore,
+  createProject,
+  expectInList,
+  expectNotInList,
+  byTitle,
+} from '../helpers/store.mjs';
 
 // A dashboard row: a table row carrying the task's description text.
 const drow = (page, title) => page.locator('table.task-table tr', { hasText: title });
@@ -365,6 +372,23 @@ test('Next moves a waiting task out of the bucket and drops the blocker', async 
   await expect(drow(page, title)).toHaveCount(0);
   // Store: in next, with no lingering blocker.
   await expectInList(request, 'next', (t) => t.title === title && !t.waitingOn);
+});
+
+// Drop is the destructive row action (Taskwarrior delete — recoverable until
+// purge). The list pages have had it all along; the dashboard had no way to get
+// rid of a task at all.
+test('Drop removes the task from the list and the store', async ({ page, request }) => {
+  const title = `dash drop ${Date.now()}`;
+  await seed.next(request, title);
+
+  await page.goto('/dashboard.html');
+  const row = drow(page, title);
+  await row.locator('button.menu-toggle').click();
+  await row.getByRole('button', { name: 'Drop' }).click();
+
+  await expect(drow(page, title)).toHaveCount(0);
+  await expectNotInList(request, 'next', byTitle(title));
+  await expectNotInList(request, 'all', byTitle(title));
 });
 
 test('loading with ?state= pre-selects that chip and its list', async ({ page, request }) => {

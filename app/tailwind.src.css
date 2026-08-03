@@ -601,6 +601,12 @@
     @apply bg-accent-wash;
   }
 
+  /* The destructive item. Tinted text, not the filled `.btn.danger` treatment —
+     a solid warn block inside a flat popover reads as the primary action. */
+  .menu-item.danger {
+    @apply text-warn;
+  }
+
   .menu-item:disabled {
     @apply opacity-60 cursor-not-allowed;
   }
