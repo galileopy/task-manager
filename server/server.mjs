@@ -6,6 +6,7 @@ import {
   TaskService,
   ERR_ANNOTATION_UNRESOLVED,
   ERR_TASK_NOT_FOUND,
+  ERR_WAITING_NEEDS_BLOCKER,
   bucketMoveSpec,
 } from '@tasks/mcp/service';
 import { TAG, TW_STATUS } from '@tasks/shared/vocab';
@@ -310,13 +311,19 @@ async function buildViewModel(tasks) {
 
 const errMessage = (err) => String(err?.message || err);
 
+// Service-level rejections that describe a caller mistake, not a fault here.
+// Anything unmapped stays a 500 and gets logged.
+const SERVICE_ERROR_STATUS = {
+  [ERR_TASK_NOT_FOUND]: HTTP_NOT_FOUND,
+  [ERR_WAITING_NEEDS_BLOCKER]: HTTP_BAD_REQUEST,
+};
+
 function sendWriteError(res, err) {
   // An unresolvable uuid is the caller naming something that isn't there, not a
   // fault here. Answering 404 also keeps the raw CLI failure out of the body —
   // it embeds the whole `task` argv, including the absolute taskrc path.
-  if (err?.code === ERR_TASK_NOT_FOUND) {
-    return res.status(HTTP_NOT_FOUND).json({ ok: false, error: errMessage(err) });
-  }
+  const status = SERVICE_ERROR_STATUS[err?.code];
+  if (status) return res.status(status).json({ ok: false, error: errMessage(err) });
   console.error('task write error:', err);
   res.status(HTTP_SERVER_ERROR).json({ ok: false, error: errMessage(err) });
 }

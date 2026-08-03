@@ -79,6 +79,19 @@ function taskNotFound(uuid) {
   return err;
 }
 
+// Marks a rejection caused by a write putting a task into the `waiting` bucket
+// without naming who it is blocked on — a bad request, so a transport answers
+// 400. The mirror of the blocker-clearing rule in modify().
+export const ERR_WAITING_NEEDS_BLOCKER = 'WAITING_NEEDS_BLOCKER';
+
+function waitingNeedsBlocker() {
+  const err = new Error(
+    `a task moved to the ${GTD_TAG.WAITING} bucket must name a blocker (waitingon)`,
+  );
+  err.code = ERR_WAITING_NEEDS_BLOCKER;
+  return err;
+}
+
 /**
  * The one definition of "move this task to a bucket", as a `modify` spec.
  *
@@ -354,6 +367,7 @@ export class TaskService {
    */
   async modify(uuid, spec = {}) {
     const { tags, addTags = [], removeTags = [], ...attrs } = spec;
+    await this.#assertBlockerNamed(uuid, { tags, addTags, attrs });
     const desiredTags = await this.#resolveTags(uuid, { tags, addTags, removeTags });
     const withDue = await this.#withTicklerDueInvariant(uuid, attrs);
     const extra = this.#attrArgs(this.#withBlockerInvariant(withDue, desiredTags));
@@ -384,6 +398,27 @@ export class TaskService {
    * The /api/v1 PATCH accepts `status` and `waitingOn` independently, so that
    * combination is reachable and has to resolve one way or the other.
    */
+  /**
+   * The mirror of #withBlockerInvariant: that one clears `waitingon` when the
+   * `waiting` tag comes off, this one refuses to put the tag ON without a
+   * blocker. Together they keep the tag and the field inseparable, so no task can
+   * render "Waiting on: not specified".
+   *
+   * Fires only when a write *asks* for the tag — via `addTags` or a replacement
+   * `tags` set — not whenever a waiting task is touched. That distinction matters
+   * for two reasons: a task already in the bucket carries its blocker already, and
+   * tasks that reached the bad state before this rule existed must stay editable,
+   * including editable enough to repair.
+   */
+  async #assertBlockerNamed(uuid, { tags, addTags, attrs }) {
+    const asksForWaiting =
+      addTags.includes(GTD_TAG.WAITING) || (Array.isArray(tags) && tags.includes(GTD_TAG.WAITING));
+    if (!asksForWaiting) return;
+    if (attrs.waitingon) return;
+    const current = await this.#readTask(uuid);
+    if (!current?.waitingon) throw waitingNeedsBlocker();
+  }
+
   /**
    * `tickle` parks a task by setting `wait` AND `due` to the same return date,
    * so when a caller clears the defer the mirrored `due` is left behind as an
