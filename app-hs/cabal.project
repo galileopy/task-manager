@@ -1,0 +1,8 @@
+packages: .
+
+-- Pinned to the Stackage LTS 22.44 combination: monomer 1.6.0.1 on GHC 9.6.7.
+-- That snapshot builds monomer's whole transitive tree (nanovg, the sdl2
+-- bindings) as one set, which is the only version pairing with evidence behind
+-- it — monomer's own docs name no GHC version. setup.sh installs the compiler
+-- half; this pins the package half.
+constraints: monomer ==1.6.0.1
