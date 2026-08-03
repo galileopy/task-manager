@@ -1,0 +1,27 @@
+cabal-version:      2.4
+name:               tasks-shell
+version:            0.1.0.0
+synopsis:           Spike: the tasks app shell in Haskell/Monomer
+build-type:         Simple
+
+executable tasks-shell
+    main-is:          Main.hs
+    other-modules:    Shell.DevTools
+                      Shell.Nav
+                      Shell.Theme
+    hs-source-dirs:   src
+    build-depends:    base    >=4.16 && <5
+                    , monomer >=1.6  && <2
+                    , lens
+                    , text
+                    -- All four are already in monomer's own dependency tree;
+                    -- named here because Shell.DevTools imports them directly.
+                    -- OpenGLRaw gives Graphics.GL (glReadPixels), JuicyPixels
+                    -- writes the PNG, vector carries the pixel buffer.
+                    , JuicyPixels
+                    , OpenGLRaw
+                    , data-default
+                    , vector
+    default-language: Haskell2010
+    -- Monomer drives SDL2 on the main loop; -threaded is required, not optional.
+    ghc-options:      -Wall -threaded
