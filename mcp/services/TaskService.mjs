@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { resolveStore } from '../config.mjs';
+import { contractStatus } from '../contract.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -180,6 +182,26 @@ export class TaskService {
   async export(filter = []) {
     const out = await this.#run([RC_JSON_ARRAY_ON, ...filter, 'export']);
     return JSON.parse(out || '[]');
+  }
+
+  /**
+   * The state of the .taskrc contract in THIS store — its version, which source
+   * configured it, and any contract key the store is missing.
+   *
+   * Read from two places because neither alone is enough: `_show` gives the
+   * effective configuration (what actually decides whether a modify errors or an
+   * urgency ranks, including anything `include`d), while the marker and version
+   * are comments only the raw taskrc carries.
+   *
+   * A missing taskrc is not an error here — it is the answer (`source: none`),
+   * and it is what setup runs this to find out.
+   */
+  async contractStatus() {
+    const [show, taskrc] = await Promise.all([
+      this.#run(['_show']),
+      readFile(this.taskrc, 'utf8').catch(() => ''),
+    ]);
+    return contractStatus({ show, taskrc });
   }
 
   /**
@@ -551,6 +573,7 @@ export class TaskService {
       export: (filter) => this.export(filter),
       list: (opts) => this.list(opts),
       projects: () => this.projects(),
+      contractStatus: () => this.contractStatus(),
     });
   }
 }

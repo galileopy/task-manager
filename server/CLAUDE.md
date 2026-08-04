@@ -38,14 +38,16 @@ The client (`../app/src/Dashboard.elm`, compiled to `../app/dashboard-elm.js`) r
 
 ## Setup on a fresh machine
 
-The seven core MCP tools run against any stock Taskwarrior. The **modify / `/api/v1` PATCH** path additionally needs six UDAs declared (`context`, `waitingon`, `gtdnote`, `gtdparent`, `estimate`, `energy`) — without them `task modify gtdparent:..` errors. On a box that has Taskwarrior but **not** the full `gtd:init` config, install just those UDAs:
+The seven core read tools run against any stock Taskwarrior. Everything else needs the store to carry the **.taskrc contract** — the seven UDAs the modify / `/api/v1` PATCH path sets (without them `task modify gtdparent:..` errors), plus the urgency coefficients `TaskService.list()` and the dashboard rank by. Install it:
 
 ```bash
-npm run setup --prefix ../mcp        # idempotent; honours TASKRC / TASK_BIN
-TASKRC=$HOME/.taskrc npm run setup --prefix ../mcp
+pnpm setup                           # from the workspace root; idempotent
+TASKS_ROOT=$HOME/.tasks pnpm setup   # honours the same store resolution as the service
 ```
 
-`../mcp/setup.mjs` mirrors `gtd:init` (check `task`, resolve the same `TASKRC`/`TASK_BIN` as `TaskService`, create a minimal `.taskrc` if missing, back up + append a marker-wrapped block from `../mcp/taskrc.uda-snippet`, verify). It no-ops if the UDAs are already present (e.g. `gtd:init` already ran). For the full GTD reports/urgency config, run `/gtd:init` instead — this setup is the minimal subset the service requires.
+`../mcp/setup.mjs` checks `task`, resolves the same store as `TaskService` (`@tasks/mcp/config`), creates a minimal `.taskrc` if missing, then asks the service what the store already has (`contractStatus()`) before writing anything. See the contract section in `../CLAUDE.md` for what it owns and why it defers to the gtd plugin. For the GTD reports, contexts and aliases, run `/gtd:init` — those are the plugin's, not ours.
+
+**Reading the contract at runtime:** `GET /api/v1/contract` and the `store_contract` MCP tool both return `{ satisfied, missing, source, installedVersion, expectedVersion, keys }`. Reach for either when a write fails on an unknown attribute, or a capped/urgency-sorted list comes back ignoring the GTD buckets — both mean the store is missing part of the contract.
 
 ## Commands
 
