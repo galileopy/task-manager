@@ -454,6 +454,18 @@ export function createApp({ tasks, sidecar }) {
     }
   });
 
+  // The .taskrc contract this store carries — version, source, missing keys.
+  // Parity with the `store_contract` MCP tool. Read-only: it reports on the
+  // store's configuration, and `pnpm setup` is what changes it.
+  app.get('/api/v1/contract', async (_req, res) => {
+    try {
+      res.json(await view.contractStatus());
+    } catch (err) {
+      console.error(err);
+      res.status(HTTP_SERVER_ERROR).json({ error: errMessage(err) });
+    }
+  });
+
   // Homepage, folded into the app: the static dashboard page (app shell + left
   // sidebar + theme + palette), hydrated by /api/v1/dashboard above.
   app.get('/', (_req, res) => res.sendFile(join(GTD_PUBLIC, 'dashboard.html')));

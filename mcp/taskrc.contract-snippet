@@ -1,0 +1,106 @@
+# === gtd-taskrc-contract ===
+# contract-version=1
+#
+# The Taskwarrior configuration the tasks app (web + MCP) owns and depends on.
+# Installed by `pnpm setup`, which appends this file verbatim.
+#
+# WHY THIS IS A CONTRACT
+# Two independently published artifacts share one Taskwarrior store: this app,
+# and the `gtd` Claude Code plugin (its skills and reports). They are companions
+# — either may be installed first, and neither requires the other. So this block
+# is versioned and marker-delimited: `pnpm setup` reads a store to find out
+# whether the contract is already satisfied and by whom, and never stacks a
+# second copy on top of one that is there. Read the status any time via the
+# `store_contract` MCP tool or `GET /api/v1/contract`.
+#
+# WHAT IS OURS, AND WHAT IS NOT
+# We declare exactly what the app's own behaviour needs: the UDAs it writes, and
+# the urgency coefficients it ranks by. The plugin's reports, contexts, aliases
+# and theme are NOT here — only its skills read those, so they are not ours to
+# own. Run `/gtd:init` for that half.
+#
+# THE TAG VOCABULARY — the part neither side can enforce
+#   +in        inbox: captured, not yet clarified
+#   +next      next action: clarified, on the active list
+#   +waiting   blocked on someone else (who/what goes in the `waitingon` UDA)
+#   +someday   parked, no date
+#   +tick      tickler — a deferral marker on top of a state, paired with wait:
+#   +legacy    pre-GTD task not yet triaged
+# These strings are shared by the app (`@tasks/shared/vocab` TAG, and the
+# server's bucket partition) and by the plugin's report filters. Nothing checks
+# that the two agree: rename one and tasks silently land in the wrong bucket
+# rather than erroring. So a change here is a BREAKING change to the contract.
+#
+# COMPAT — when either side changes this
+#   Adding a key (a new UDA, a new coefficient): bump contract-version. A store
+#     written by an older version keeps working; `pnpm setup` reports the
+#     mismatch and completing the block is enough.
+#   Renaming or removing a tag, or renaming a UDA: breaking. Bump the version
+#     and migrate the stored tasks — declaring the new name does not move them.
+#   A store configured by the plugin carries no version marker, so its version
+#     reads as unknown rather than as a mismatch. That is deliberate: the plugin
+#     ships its own copy of these keys, and only the values matter to us.
+
+# ============================================================================
+# UDAs — the attributes TaskService.modify() and the /api/v1 PATCH set.
+# Taskwarrior errors on an undeclared attribute, so without these the whole
+# write path fails. (The seven core read tools need none of it.)
+#
+# Note: gtdparent, NOT parent — `parent` is a reserved core attribute.
+# ============================================================================
+
+# No uda.context.values: the managed-contexts list is dynamic, validated in the
+# API layer. A fixed enum would make Taskwarrior reject new contexts.
+uda.context.type=string
+uda.context.label=Context
+
+uda.waitingon.type=string
+uda.waitingon.label=WaitingOn
+
+uda.gtdnote.type=string
+uda.gtdnote.label=Notes
+
+uda.gtdparent.type=string
+uda.gtdparent.label=ParentTask
+
+# Optional GTD attributes also accepted by TaskService.modify()
+uda.estimate.type=numeric
+uda.estimate.label=Estimate
+uda.estimate.default=30
+
+uda.energy.type=string
+uda.energy.label=Energy
+uda.energy.values=high,medium,low
+uda.energy.default=medium
+
+uda.brainpower.type=string
+uda.brainpower.label=BrainPower
+uda.brainpower.values=H,M,L
+uda.brainpower.default=M
+
+# ============================================================================
+# URGENCY COEFFICIENTS — the app's ranking, not a display preference.
+# TaskService.list() sorts by urgency to decide which tasks a `limit` keeps, and
+# the dashboard offers urgency as a sort. So these values decide what a capped
+# or sorted list actually surfaces.
+#
+# The demotions are the load-bearing half. Taskwarrior already ships
+# `urgency.user.tag.next.coefficient=15.0`, but it demotes nothing — and
+# `urgency.tags.coefficient=1.0` PROMOTES a task by +1 for carrying any tag at
+# all. Undeclared, a parked task therefore outranks a plain one and the three
+# parked buckets are indistinguishable. `next` is declared anyway so the ranking
+# is readable here rather than inherited invisibly.
+# ============================================================================
+
+urgency.user.tag.in.coefficient=-10.0
+urgency.user.tag.next.coefficient=15.0
+urgency.user.tag.waiting.coefficient=-5.0
+urgency.user.tag.someday.coefficient=-10.0
+
+# Overrides Taskwarrior's defaults (6.0 / 3.9 / 1.8) with the plugin's values, so
+# a store configured by either artifact ranks identically.
+urgency.uda.priority.H.coefficient=6.0
+urgency.uda.priority.M.coefficient=3.0
+urgency.uda.priority.L.coefficient=1.0
+
+# === end gtd-taskrc-contract ===

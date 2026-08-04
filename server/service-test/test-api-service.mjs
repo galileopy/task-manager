@@ -61,6 +61,12 @@ export class TestApiService {
     return this.#json('GET', '/api/v1/tasks/inbox');
   }
 
+  // GET /api/v1/contract — the .taskrc contract status (version + who
+  // configured the store + what it is missing).
+  contract() {
+    return this.#json('GET', '/api/v1/contract');
+  }
+
   // GET /api/v1/tasks with an optional query object (e.g. { search, tag }).
   listTasks(query = {}) {
     const qs = new URLSearchParams(query).toString();

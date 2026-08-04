@@ -21,7 +21,7 @@ launchd lifecycle.
 |-----|---------|------|
 | `server/` | `@tasks/server` | Express app. Hosts the static SPA (`GET /` → `app/dashboard.html`), the `GET /api/v1/dashboard` and `GET /api/v1/done` view models, the task **write** routes (`POST /tasks…`), the GTD REST API (`server/gtd/api.mjs`, `/api/v1/*` PATCH etc.), and mounts the MCP at `/mcp` via `registerMcp`. **Has its own `CLAUDE.md`**. |
 | `app/` | `@tasks/app` | The static frontend, **written in Elm**. Sources live in `app/src/` (one module per page + shared `Api`/`Ui`/`Dates`/`TaskList`/`Catalog` — the last being the dashboard+Done catalog table: row shape, filters, sorters, row cells); each page compiles to a committed `app/<page>-elm.js` mounted by its `app/<page>.html` (`Elm.<Module>.init({node, flags})`). Multi-page (dashboard, done, inbox, waiting, someday, today, project(s), ready, tickler, weekly-review, settings, capture); `base.js` keeps only the page shell (nav, theme, command palette). CSS is built by the Tailwind CLI from `tailwind.src.css` (which `@source`-scans the `.elm` sources) into the committed `app.css` (`pnpm --filter @tasks/app css` / `css:build`) — edit `tailwind.src.css`, never `app.css`. Served by `@tasks/server`. Compile: `ELM=$(find ../node_modules/.pnpm/elm* -name elm -type f -path '*bin*' | head -1); "$ELM" make src/<Module>.elm --optimize --output=<page>-elm.js` from `app/` (npx does not work). |
-| `mcp/` | `@tasks/mcp` | The Taskwarrior MCP core. `config.mjs` (`@tasks/mcp/config`) resolves **where the data lives** — `TASKS_ROOT` → `$XDG_DATA_HOME/tasks` → `~/.tasks`, yielding taskrc/data dir/sidecar/logs; `resolveStore` is a pure function of the env it is handed, and `assertStoreReady` refuses a root that holds no store. `services/TaskService.mjs` is the single wrapper around the `task` CLI (async `execFile`; the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags + JSON parsing live here). `tools/` are the MCP tools; `server.mjs`/`registerMcp` mount them; `bin.mjs` is the standalone stdio MCP (`claude mcp` server `tasks`); `setup.mjs` installs the required UDAs. |
+| `mcp/` | `@tasks/mcp` | The Taskwarrior MCP core. `config.mjs` (`@tasks/mcp/config`) resolves **where the data lives** — `TASKS_ROOT` → `$XDG_DATA_HOME/tasks` → `~/.tasks`, yielding taskrc/data dir/sidecar/logs; `resolveStore` is a pure function of the env it is handed, and `assertStoreReady` refuses a root that holds no store. `services/TaskService.mjs` is the single wrapper around the `task` CLI (async `execFile`; the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags + JSON parsing live here). `tools/` are the MCP tools; `server.mjs`/`registerMcp` mount them; `bin.mjs` is the standalone stdio MCP (`claude mcp` server `tasks`); `contract.mjs` (`@tasks/mcp/contract`) defines the versioned `.taskrc` contract and reads a store's status against it, from the single spelling in `taskrc.contract-snippet`; `setup.mjs` installs that contract (idempotent, and defers to a store the gtd plugin already configured). |
 | `shared/` | `@tasks/shared` | Cross-package constants — `vocab.js` exports `TAG`, `TW_STATUS`/`STATUS` (the GTD tag + status vocabulary). Imported by both server and app (`@tasks/shared/vocab`). |
 | `orchestrator/` | — | **Design-stage only** (`DESIGN.md`, no code yet): a queue-driven system for dispatching coding work to autonomous Claude workers in tmux panes via the `tasks` MCP. Read `DESIGN.md` before assuming anything here is implemented. |
 
@@ -59,6 +59,32 @@ launchd lifecycle.
   rename) under an in-process async lock so concurrent `/api/v1` writes can't tear a
   read-modify-write. It's the second store behind the GTD REST API (`server/gtd/api.mjs`),
   distinct from the `task` store `TaskService` owns.
+- **The Taskwarrior config is a versioned contract, and we own what we use.** The store
+  is shared with the **`gtd` Claude Code plugin** (published at `galileo-sf/skills`,
+  plugin `gtd`) — two independently published artifacts, either installable first,
+  neither requiring the other. `mcp/taskrc.contract-snippet` is our half, spelled once:
+  the seven UDAs `TaskService.modify()` / the PATCH path write, and the urgency
+  coefficients `TaskService.list()` and the dashboard rank by. The plugin's reports,
+  contexts, aliases and theme are **not** ours — only its skills read them.
+  - The block is delimited (`# === gtd-taskrc-contract ===`) and carries
+    `# contract-version=N`. `mcp/contract.mjs` **parses** the snippet for the required
+    key list, so adding a line to the snippet extends the contract and no second list
+    can go stale. Never re-spell those keys elsewhere.
+  - `TaskService.contractStatus()` reads the effective config (`task _show`) plus the
+    raw taskrc, and answers *is it satisfied, what's missing, who configured it, which
+    version*. Exposed on both transports (`store_contract`, `GET /api/v1/contract`), and
+    it is what `pnpm setup` itself uses to decide whether to write.
+  - **The tag vocabulary is the part neither side can enforce.** `in`/`next`/`waiting`/
+    `someday`/`tick`/`legacy` are shared by `shared/vocab.js` (`TAG`), the server's
+    bucket partition, and the plugin's report filters. Nothing checks agreement — a
+    rename silently mis-buckets instead of erroring, so it is a breaking change. Compat
+    rules are written into the snippet's header; keep them there, not scattered.
+  - **Known gap (deliberate, out of scope here):** `gtd:init` appends its snippet
+    unconditionally, so *app-then-plugin* ends with both blocks declaring the same keys.
+    Values are identical and Taskwarrior takes the last, so it is harmless — but the
+    marker only makes *plugin-then-app* clean. Fixing the other order needs a change in
+    the plugin repo.
+
 - **Transport parity — every MCP tool has a matching REST endpoint.** The two transports
   (`@tasks/mcp` tools and `@tasks/server`'s `/api/v1/*` routes) expose the *same* capability
   set. When adding or changing a capability, put the logic in the shared `TaskService`

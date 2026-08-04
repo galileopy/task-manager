@@ -3,7 +3,7 @@
 // Gap: modify_task exposed none of the UDAs the service already accepted
 // (context, energy, estimate, waitingon, gtdnote, gtdparent), so an agent had to
 // shell out to the CLI for them. `brainpower` was worse — absent from the
-// service's allowlist AND from mcp/taskrc.uda-snippet, so no transport could set
+// service's allowlist AND from mcp/taskrc.contract-snippet, so no transport could set
 // it and a fresh machine would not even declare the attribute.
 //
 // The store these tests run against is built from that same snippet

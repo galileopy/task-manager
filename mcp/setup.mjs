@@ -1,40 +1,50 @@
 #!/usr/bin/env node
-// Portable, idempotent setup for tasks-mcp / tasks-server, modelled on
-// `gtd:init`: check Taskwarrior is installed, resolve the same TASK_BIN/TASKRC
-// the service uses, ensure a TASKRC exists, then append the UDA block this
-// service requires (marker-guarded, with a backup) so `TaskService.modify()`
-// works on a machine that doesn't have the full GTD config.
+// Portable, idempotent setup for tasks-mcp / tasks-server: check Taskwarrior is
+// installed, resolve the same store the service will read (config.mjs), ensure a
+// TASKRC exists, then make sure that store carries the .taskrc CONTRACT —
+// the UDAs `TaskService.modify()` / the `/api/v1` PATCH set, plus the urgency
+// coefficients `TaskService.list()` and the dashboard rank by.
 //
-//   npm run setup                 # uses TASKRC/TASK_BIN env or the same
-//                                 # defaults as TaskService
-//   TASKRC=$HOME/.taskrc npm run setup
+//   pnpm setup                    # uses the configured store (TASKS_ROOT → …)
+//   TASKS_ROOT=$HOME/.tasks pnpm setup
 //
-// Re-runnable: if the block (or the UDAs from gtd:init) are already present it
-// reports and exits without touching the file.
+// The same store is shared with the `gtd` Claude Code plugin, and either artifact
+// may be installed first. So setup asks the service what the store already has
+// (`contractStatus()`) rather than assuming: a store the plugin already
+// configured is reported and left alone — appending our block on top of it would
+// leave two blocks declaring the same keys.
+//
+// Re-runnable: with the contract already satisfied it writes nothing.
 
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFile, writeFile, copyFile, mkdir, access } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { resolveStore } from './config.mjs';
+import { TaskService } from './services/TaskService.mjs';
+import {
+  CONTRACT_BLOCK,
+  CONTRACT_VERSION,
+  MARKER_START,
+  SOURCE,
+  versionMatches,
+} from './contract.mjs';
 
 const execFileAsync = promisify(execFile);
-const HERE = dirname(fileURLToPath(import.meta.url));
 
-// The same resolution the running service uses (config.mjs), so setup
-// configures exactly the rc that will be read — including creating it under the
-// configured root when it does not exist yet.
+// The same resolution the running service uses (config.mjs), so setup configures
+// exactly the rc that will be read — including creating it under the configured
+// root when it does not exist yet.
 const { taskBin: TASK_BIN, taskrc: TASKRC } = resolveStore(process.env);
-const SNIPPET = join(HERE, 'taskrc.uda-snippet');
 
-const MARKER_START = '# === tasks-mcp UDAs — added by setup.mjs ===';
-const MARKER_END = '# === end tasks-mcp UDAs ===';
-// Probe UDA: if Taskwarrior already reports this one as configured (e.g. a
-// future gtd:init snippet declares it), there's nothing to do.
-const PROBE = 'uda.gtdparent.type';
-// The UDAs the snippet declares; verified after append and named in the summary.
-const REQUIRED_UDAS = ['context', 'waitingon', 'gtdnote', 'gtdparent', 'estimate', 'energy', 'brainpower'];
+// How each source reads in the report. The store is shared, so "who configured
+// this" is a real question with more than one right answer.
+const SOURCE_LABEL = {
+  [SOURCE.APP]: 'this app (contract block in the taskrc)',
+  [SOURCE.PLUGIN]: 'the gtd plugin (its own block, via /gtd:init)',
+  [SOURCE.EXTERNAL]: 'something else — the keys are set, by config we do not recognise',
+  [SOURCE.NONE]: 'nothing yet',
+};
 
 const log = (m) => console.log(m);
 const fail = (m) => { console.error(`\n✗ ${m}`); process.exit(1); };
@@ -42,10 +52,15 @@ const fail = (m) => { console.error(`\n✗ ${m}`); process.exit(1); };
 async function main() {
   await requireTaskwarrior();
   const created = await ensureTaskrc();
-  if (await alreadyConfigured()) return summary();
-  const backup = await appendUdaBlock(created);
-  await verifyUdas(backup);
-  summary();
+
+  const tasks = new TaskService({ taskBin: TASK_BIN, taskrc: TASKRC });
+  const before = await tasks.contractStatus();
+
+  if (before.satisfied) return reportSatisfied(before);
+
+  const backup = await installContract(before, created);
+  await verifyContract(tasks, backup);
+  reportInstalled();
 }
 
 // 1. Taskwarrior present?
@@ -59,7 +74,7 @@ async function requireTaskwarrior() {
 }
 
 // 2. Ensure a TASKRC exists. If not, create a minimal one with a sibling data
-//    dir — same shape gtd:init writes for a fresh install. Returns whether we
+//    dir — the same shape gtd:init writes for a fresh install. Returns whether we
 //    created it (a fresh file has no backup to make later).
 async function ensureTaskrc() {
   if (await exists(TASKRC)) {
@@ -73,32 +88,50 @@ async function ensureTaskrc() {
   return true;
 }
 
-// 3. Already configured — either gtd:init declared the probe UDA, or our own
-//    marker block is already in the file.
-async function alreadyConfigured() {
-  const before = await taskShow();
-  if (new RegExp(`^${PROBE.replace(/\./g, '\\.')}=`, 'm').test(before)) {
-    log('✓ Required UDAs already configured (gtdparent present) — nothing to do.');
-    return true;
-  }
-  const raw = await readFile(TASKRC, 'utf8');
-  if (raw.includes(MARKER_START)) {
-    log('✓ tasks-mcp UDA block already present — nothing to do.');
-    return true;
-  }
-  return false;
+// 3a. Nothing to do — but say which source got here first, and whether its
+//     version can be checked at all. The plugin's block carries no version, so
+//     "unknown" is the honest answer rather than a mismatch.
+function reportSatisfied(status) {
+  log(`✓ Contract v${CONTRACT_VERSION} already satisfied — configured by ${SOURCE_LABEL[status.source]}`);
+  reportVersion(status);
+  log('\nThe MCP modify/PATCH path and urgency ranking will work on this store.');
+  logPluginHint();
 }
 
-// 4. Back up (skipped when we just created the file — nothing to lose), then
-//    append the marker-wrapped snippet. Returns the backup path, or null.
-async function appendUdaBlock(created) {
+function reportVersion(status) {
+  const matches = versionMatches(status);
+  if (matches === null) {
+    log('  Version: unversioned block, so a future contract bump will not be detectable here.');
+  } else if (!matches) {
+    log(`  ⚠ Version mismatch: store has v${status.installedVersion}, this build expects v${CONTRACT_VERSION}.`);
+    log(`    Remove the block between the ${MARKER_START} markers and re-run to update it.`);
+  }
+}
+
+// The other half of the store's config, which is not ours to install.
+function logPluginHint() {
+  log('For the GTD reports, contexts and aliases, install the gtd plugin and run `/gtd:init`.');
+}
+
+// 3b. Append the block. Reported, not silent: appending to a store something else
+//     already half-configured means the file now declares some keys twice (our
+//     values, identical, and last-wins in Taskwarrior) — the user should know why.
+async function installContract(status, created) {
+  reportPartialStore(status);
   const backup = created ? null : await backupTaskrc();
   const raw = await readFile(TASKRC, 'utf8');
-  const snippet = await readFile(SNIPPET, 'utf8');
-  const block = `\n${MARKER_START}\n${snippet.trimEnd()}\n${MARKER_END}\n`;
-  await writeFile(TASKRC, raw.replace(/\s*$/, '\n') + block, 'utf8');
-  log('✓ Appended tasks-mcp UDA block to TASKRC');
+  await writeFile(TASKRC, `${raw.replace(/\s*$/, '\n')}\n${CONTRACT_BLOCK.trimEnd()}\n`, 'utf8');
+  log(`✓ Appended contract v${CONTRACT_VERSION} block to TASKRC`);
   return backup;
+}
+
+// Say so when we are completing someone else's half-configured store: the file
+// then declares some keys twice — our values, identical, and Taskwarrior takes
+// the last — and a user reading the taskrc later deserves to know why.
+function reportPartialStore(status) {
+  if (status.source === SOURCE.NONE) return;
+  log(`… Store partly configured by ${SOURCE_LABEL[status.source]}, missing: ${status.missing.join(', ')}`);
+  log('  Appending our contract block to complete it (identical values; Taskwarrior takes the last).');
 }
 
 async function backupTaskrc() {
@@ -109,30 +142,23 @@ async function backupTaskrc() {
   return backup;
 }
 
-// 5. Verify Taskwarrior now accepts the UDAs.
-async function verifyUdas(backup) {
-  const after = await taskShow();
-  for (const uda of REQUIRED_UDAS) {
-    if (!new RegExp(`^uda\\.${uda}\\.type=`, 'm').test(after)) {
-      fail(`UDA "${uda}" did not register. Inspect ${TASKRC}${backup ? ` (backup at ${backup})` : ''}.`);
-    }
+// 4. Verify Taskwarrior now reports every contract key as set.
+async function verifyContract(tasks, backup) {
+  const after = await tasks.contractStatus();
+  if (!after.satisfied) {
+    fail(`Contract keys did not register: ${after.missing.join(', ')}.\n  Inspect ${TASKRC}${backup ? ` (backup at ${backup})` : ''}.`);
   }
-  log(`✓ Verified: ${REQUIRED_UDAS.join(', ')}`);
+  log(`✓ Verified ${after.keys.length} contract keys (UDAs + urgency coefficients)`);
 }
 
-function summary() {
+function reportInstalled() {
   log('\nSetup complete. The MCP modify/PATCH path will not error on a vanilla');
-  log('Taskwarrior. For the full GTD reports/urgency config, run `/gtd:init`.');
+  log('Taskwarrior, and a ranked list puts +next above +someday.');
+  logPluginHint();
 }
 
 async function exists(p) {
   try { await access(p); return true; } catch { return false; }
-}
-
-async function taskShow() {
-  // `_show` dumps the effective configuration; we grep it for the probe UDA.
-  const { stdout } = await execFileAsync(TASK_BIN, [`rc:${TASKRC}`, 'rc.confirmation=off', '_show'], { encoding: 'utf8' });
-  return stdout;
 }
 
 main().catch((err) => fail(err.message));

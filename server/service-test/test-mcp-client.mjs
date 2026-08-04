@@ -78,6 +78,9 @@ export class TestMcpClient {
   listProjects() {
     return this.#call('list_projects', {});
   }
+  storeContract() {
+    return this.#call('store_contract', {});
+  }
   gtdCapture(description) {
     return this.#call('gtd_capture', { description });
   }

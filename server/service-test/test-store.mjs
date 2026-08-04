@@ -4,21 +4,18 @@
 // real owned dependency here (the Postgres analogue) — run for real, not mocked.
 
 import { execFile } from 'node:child_process';
-import { mkdtemp, writeFile, readFile, rm, mkdir } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { CONTRACT_BLOCK } from '@tasks/mcp/contract';
 
 const execFileAsync = promisify(execFile);
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-// service-test -> server -> workspace -> mcp/taskrc.uda-snippet
-const UDA_SNIPPET = resolve(HERE, '..', '..', 'mcp', 'taskrc.uda-snippet');
-
-// Create the temp store and write its .taskrc. The UDA block is appended from
-// the same snippet `npm run setup` installs, so modify()/PATCH attributes
-// (gtdparent, context, …) resolve exactly as in production.
+// Create the temp store and write its .taskrc. The contract block is the very
+// block `pnpm setup` installs (imported, not re-spelled), so the UDAs
+// modify()/PATCH set and the urgency coefficients a ranked list depends on
+// resolve exactly as in production.
 export async function createTestStore({ taskBin = 'task' } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'tasks-service-test-'));
   const dataDir = join(dir, 'task');
@@ -26,10 +23,9 @@ export async function createTestStore({ taskBin = 'task' } = {}) {
   const sidecarPath = join(dir, 'gtd-sidecar.json');
 
   await mkdir(dataDir, { recursive: true });
-  const udas = await readFile(UDA_SNIPPET, 'utf8');
   // rc.confirmation/rc.json.array are set per-invocation by TaskService; here we
-  // only need the data location + the UDA declarations.
-  await writeFile(taskrc, `data.location=${dataDir}\n\n${udas}\n`);
+  // only need the data location + the contract block.
+  await writeFile(taskrc, `data.location=${dataDir}\n\n${CONTRACT_BLOCK}\n`);
 
   return {
     taskrc,
