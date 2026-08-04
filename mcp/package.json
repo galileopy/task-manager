@@ -6,7 +6,8 @@
   "bin": { "tasks-mcp": "./bin.mjs" },
   "exports": {
     ".": "./server.mjs",
-    "./service": "./services/TaskService.mjs"
+    "./service": "./services/TaskService.mjs",
+    "./config": "./config.mjs"
   },
   "scripts": { "start": "node bin.mjs", "setup": "node setup.mjs" },
   "dependencies": {

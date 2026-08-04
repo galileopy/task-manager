@@ -1,14 +1,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { resolveStore } from '../config.mjs';
 
 const execFileAsync = promisify(execFile);
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-// workspace/mcp/services -> workspace/mcp -> workspace -> tasks (data root).
-// Fallback only: TASKRC is set via env at both runtime entrypoints.
-const REPO_ROOT = resolve(HERE, '../../..');
 
 // Attributes `modify` will set/clear. Native TW attrs plus the GTD UDAs
 // (note `gtdparent`, not `parent` — `parent` is a reserved core attribute).
@@ -164,9 +158,13 @@ const RC_JSON_ARRAY_ON = 'rc.json.array=on';
  * process.env or shells out on its own.
  */
 export class TaskService {
+  // An injected taskrc wins (the test harness and the e2e server pass a
+  // disposable store); otherwise the configured store answers — never the
+  // checkout's position on disk. See config.mjs.
   constructor({ taskBin, taskrc } = {}) {
-    this.taskBin = taskBin || process.env.TASK_BIN || 'task';
-    this.taskrc = taskrc || process.env.TASKRC || join(REPO_ROOT, '.taskrc');
+    const configured = taskBin && taskrc ? { taskBin, taskrc } : resolveStore(process.env);
+    this.taskBin = taskBin || configured.taskBin;
+    this.taskrc = taskrc || configured.taskrc;
   }
 
   // execFile (no shell) — args are passed as an array, so no injection risk.

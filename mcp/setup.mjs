@@ -15,17 +15,17 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFile, writeFile, copyFile, mkdir, access } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { resolveStore } from './config.mjs';
 
 const execFileAsync = promisify(execFile);
 const HERE = dirname(fileURLToPath(import.meta.url));
-const REPO_ROOT = resolve(HERE, '../..'); // workspace/mcp -> workspace -> tasks
 
-// Same resolution as services/TaskService.mjs, so setup configures exactly the
-// rc the running service will read.
-const TASK_BIN = process.env.TASK_BIN || 'task';
-const TASKRC = process.env.TASKRC || join(REPO_ROOT, '.taskrc');
+// The same resolution the running service uses (config.mjs), so setup
+// configures exactly the rc that will be read — including creating it under the
+// configured root when it does not exist yet.
+const { taskBin: TASK_BIN, taskrc: TASKRC } = resolveStore(process.env);
 const SNIPPET = join(HERE, 'taskrc.uda-snippet');
 
 const MARKER_START = '# === tasks-mcp UDAs — added by setup.mjs ===';
