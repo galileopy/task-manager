@@ -27,6 +27,8 @@ const PORT = Number(process.env.PORT || 4173);
 
 // Card variant marking an in-progress (started) task.
 const VARIANT_IN_PROGRESS = 'in-progress';
+// Card variant marking a completed task (the Done page's rows).
+const VARIANT_DONE = 'done';
 
 // Dashboard state ids (frontend contract): the single-select filter buckets.
 const STATE_NEXT = 'next';
@@ -72,13 +74,21 @@ function dueLabel(t, todayISO) {
 }
 
 function startedLabel(t, todayISO) {
-  const d = parseTwDate(t.start);
+  return agoLabel('started', parseTwDate(t.start), todayISO);
+}
+
+function doneLabel(t, todayISO) {
+  return agoLabel('done', parseTwDate(t.end), todayISO);
+}
+
+// "<verb> today / yesterday / Nd ago / <date>" for a timestamp in the past.
+function agoLabel(verb, d, todayISO) {
   if (!d) return null;
   const diff = daysFromToday(d, todayISO);
-  if (diff === 0) return 'started today';
-  if (diff === -1) return 'started yesterday';
-  if (diff < 0 && diff >= -7) return `started ${-diff}d ago`;
-  return `started ${d.toISOString().slice(0, 10)}`;
+  if (diff === 0) return `${verb} today`;
+  if (diff === -1) return `${verb} yesterday`;
+  if (diff < 0 && diff >= -7) return `${verb} ${-diff}d ago`;
+  return `${verb} ${d.toISOString().slice(0, 10)}`;
 }
 
 function prettyUrl(u) {
@@ -142,7 +152,9 @@ function shortUuid(uuid) {
   return uuid.slice(-4);
 }
 
-function buildPills(t, extras) {
+// `includeStatePills` is false for a completed row: a "next"/"waiting"/"someday"
+// badge on closed work describes a bucket the task has already left.
+function buildPills(t, extras, includeStatePills = true) {
   const pills = [...extras];
   if (t.project) pills.push({ cls: 'project', text: t.project });
   const tags = (t.tags || []).filter(Boolean);
@@ -151,6 +163,7 @@ function buildPills(t, extras) {
     if (reserved.has(tag)) continue;
     pills.push({ cls: '', text: tag });
   }
+  if (!includeStatePills) return pills;
   for (const tag of tags) {
     if (tag === TAG.WAITING) pills.push({ cls: 'warning', text: 'waiting' });
     else if (tag === TAG.SOMEDAY) pills.push({ cls: '', text: 'someday' });
@@ -160,17 +173,21 @@ function buildPills(t, extras) {
 }
 
 function decorateTask(t, todayISO, variant = '') {
-  const due = dueLabel(t, todayISO);
+  // A completed task's due date is history: an overdue/today label on a row
+  // that is already closed reads as work outstanding, so the done variant drops
+  // the due labelling entirely and the meta line carries the close date instead.
+  const isDone = variant === VARIANT_DONE;
+  const due = isDone ? null : dueLabel(t, todayISO);
   const started = startedLabel(t, todayISO);
   const isActive = variant === VARIANT_IN_PROGRESS;
 
-  const pills = buildPills(t, statusPills(t, due, isActive));
+  const pills = buildPills(t, statusPills(t, due, isActive), !isDone);
   const annotations = (t.annotations || []).map((a) => mdInline(a.description));
 
   return {
     cardClass: cardClasses(variant, due).join(' '),
     desc: stripPrefix(t.description),
-    metaBits: metaBits(t, due, started, isActive),
+    metaBits: isDone ? doneMetaBits(t, todayISO) : metaBits(t, due, started, isActive),
     uuid: t.uuid,
     shortUuid: shortUuid(t.uuid),
     isActive,
@@ -189,6 +206,9 @@ function decorateTask(t, todayISO, variant = '') {
     waitingOn: t.waitingon || null,
     urgency: t.urgency ?? 0,
     dueISO: parseTwDate(t.due)?.toISOString() ?? null,
+    // When the task was closed — the Done page's default sort key. Null on
+    // every pending row, so the row shape stays the same on both surfaces.
+    doneISO: parseTwDate(t.end)?.toISOString() ?? null,
     // Lowercased haystack for the dashboard's free-text search box: the raw
     // description plus annotation text. Project and tags are searched through
     // their own dropdown filters, so they stay out of this string.
@@ -211,6 +231,11 @@ function metaBits(t, due, started, isActive) {
   if (t.priority === 'H') bits.push({ html: false, text: 'priority H' });
   if (due) bits.push({ html: true, text: `<span class="due ${due.cls}">${escape(due.text)}</span>` });
   return bits.map((b) => (b.html ? b.text : escape(b.text)));
+}
+
+function doneMetaBits(t, todayISO) {
+  const done = doneLabel(t, todayISO);
+  return done ? [escape(done)] : [];
 }
 
 function statusPills(t, due, isActive) {
@@ -310,6 +335,42 @@ async function buildViewModel(tasks) {
   };
 }
 
+// The completed set only grows, so the Done page reads a window of it rather
+// than the whole archive: `?days=` (0 = all time) picks the window, and the row
+// count is capped — `total`/`truncated` in the payload say when the cap bit, so
+// a shortened list is never mistaken for the whole window.
+const DONE_DEFAULT_DAYS = 30;
+const DONE_MAX_ROWS = 500;
+
+function doneWindowDays(raw) {
+  const n = Number(raw);
+  if (raw === undefined || raw === '' || !Number.isFinite(n) || n < 0) return DONE_DEFAULT_DAYS;
+  return Math.floor(n);
+}
+
+async function buildDoneModel(tasks, days) {
+  const today = new Date();
+  const todayISO = today.toISOString().slice(0, 10);
+  const filter = [`status:${TW_STATUS.COMPLETED}`];
+  if (days > 0) {
+    const from = new Date(today.getTime() - days * 24 * 3600 * 1000);
+    filter.push(`end.after:${from.toISOString().slice(0, 10)}`);
+  }
+
+  const completed = await tasks.export(filter);
+  // Most recently closed first — the order the page opens on, and the order the
+  // cap keeps when it bites.
+  completed.sort((a, b) => String(b.end || '').localeCompare(String(a.end || '')));
+  const rows = completed.slice(0, DONE_MAX_ROWS);
+
+  return {
+    days,
+    total: completed.length,
+    truncated: completed.length > rows.length,
+    tasks: rows.map((t) => decorateTask(t, todayISO, VARIANT_DONE)),
+  };
+}
+
 const errMessage = (err) => String(err?.message || err);
 
 // Service-level rejections that describe a caller mistake, not a fault here.
@@ -359,6 +420,18 @@ export function createApp({ tasks, sidecar }) {
   app.get('/api/v1/dashboard', async (_req, res) => {
     try {
       res.json(await buildViewModel(view));
+    } catch (err) {
+      console.error(err);
+      res.status(HTTP_SERVER_ERROR).json({ error: errMessage(err) });
+    }
+  });
+
+  // Completed tasks, decorated in the same row shape as the dashboard so the
+  // Done page reuses that table and its project/tag/search filters. Read-only:
+  // there are no writes on a closed task from this surface.
+  app.get('/api/v1/done', async (req, res) => {
+    try {
+      res.json(await buildDoneModel(view, doneWindowDays(req.query.days)));
     } catch (err) {
       console.error(err);
       res.status(HTTP_SERVER_ERROR).json({ error: errMessage(err) });
