@@ -21,7 +21,7 @@ launchd lifecycle.
 |-----|---------|------|
 | `server/` | `@tasks/server` | Express app. Hosts the static SPA (`GET /` → `app/dashboard.html`), the `GET /api/v1/dashboard` and `GET /api/v1/done` view models, the task **write** routes (`POST /tasks…`), the GTD REST API (`server/gtd/api.mjs`, `/api/v1/*` PATCH etc.), and mounts the MCP at `/mcp` via `registerMcp`. **Has its own `CLAUDE.md`**. |
 | `app/` | `@tasks/app` | The static frontend, **written in Elm**. Sources live in `app/src/` (one module per page + shared `Api`/`Ui`/`Dates`/`TaskList`/`Catalog` — the last being the dashboard+Done catalog table: row shape, filters, sorters, row cells); each page compiles to a committed `app/<page>-elm.js` mounted by its `app/<page>.html` (`Elm.<Module>.init({node, flags})`). Multi-page (dashboard, done, inbox, waiting, someday, today, project(s), ready, tickler, weekly-review, settings, capture); `base.js` keeps only the page shell (nav, theme, command palette). CSS is built by the Tailwind CLI from `tailwind.src.css` (which `@source`-scans the `.elm` sources) into the committed `app.css` (`pnpm --filter @tasks/app css` / `css:build`) — edit `tailwind.src.css`, never `app.css`. Served by `@tasks/server`. Compile: `ELM=$(find ../node_modules/.pnpm/elm* -name elm -type f -path '*bin*' | head -1); "$ELM" make src/<Module>.elm --optimize --output=<page>-elm.js` from `app/` (npx does not work). |
-| `mcp/` | `@tasks/mcp` | The Taskwarrior MCP core. `services/TaskService.mjs` is the single wrapper around the `task` CLI (async `execFile`; the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags + JSON parsing live here). `tools/` are the MCP tools; `server.mjs`/`registerMcp` mount them; `bin.mjs` is the standalone stdio MCP (`claude mcp` server `tasks`); `setup.mjs` installs the required UDAs. |
+| `mcp/` | `@tasks/mcp` | The Taskwarrior MCP core. `config.mjs` (`@tasks/mcp/config`) resolves **where the data lives** — `TASKS_ROOT` → `$XDG_DATA_HOME/tasks` → `~/.tasks`, yielding taskrc/data dir/sidecar/logs; `resolveStore` is a pure function of the env it is handed, and `assertStoreReady` refuses a root that holds no store. `services/TaskService.mjs` is the single wrapper around the `task` CLI (async `execFile`; the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags + JSON parsing live here). `tools/` are the MCP tools; `server.mjs`/`registerMcp` mount them; `bin.mjs` is the standalone stdio MCP (`claude mcp` server `tasks`); `setup.mjs` installs the required UDAs. |
 | `shared/` | `@tasks/shared` | Cross-package constants — `vocab.js` exports `TAG`, `TW_STATUS`/`STATUS` (the GTD tag + status vocabulary). Imported by both server and app (`@tasks/shared/vocab`). |
 | `orchestrator/` | — | **Design-stage only** (`DESIGN.md`, no code yet): a queue-driven system for dispatching coding work to autonomous Claude workers in tmux panes via the `tasks` MCP. Read `DESIGN.md` before assuming anything here is implemented. |
 
@@ -46,6 +46,13 @@ launchd lifecycle.
   description, `annotate`/`denotate`'s note) puts real attribute args first, then
   `--`, then the text. `modify`'s `key:value` args must stay *before* it — they need
   parsing. `text-parsing.service-spec.mjs` pins this.
+- **Paths to *data* are configured; paths to *code* are relative.** Assets that ship
+  with the checkout (`app/`, `shared/`) resolve from the module's own location. Anything
+  locating the store — taskrc, data dir, sidecar, logs — goes through
+  `@tasks/mcp/config`'s `resolveStore(process.env)`. No module derives the data root
+  from its position on disk; that coupling is what made moving or cloning the repo
+  silently repoint the store. Optional `WORKBENCH_DIR` mounts the Task Workbench's
+  assets under `/assets` when set, and simply does not exist when unset.
 - **State Taskwarrior can't model lives in a JSON sidecar.** `server/gtd/sidecar.mjs` (the
   `Sidecar` class) persists managed contexts, settings thresholds, per-project metadata
   (outcome/status/review cadence), and an append-only event log — atomically (temp-write +

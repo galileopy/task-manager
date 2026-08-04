@@ -56,7 +56,22 @@ npm run dev      # node --watch server.mjs  (auto-reload on server.mjs changes)
 npm start        # node server.mjs
 ```
 
-Run by hand it defaults to `PORT=4173`; the launchd service overrides to `1024`. Env vars: `PORT`, `TASK_BIN` (default `task`), `TASKRC` (default `.taskrc` at the tasks-repo root).
+Run by hand it defaults to `PORT=4173`; the launchd service overrides to `1024`.
+
+Env vars — `PORT`, `TASK_BIN` (default `task`), and the store, resolved by
+`@tasks/mcp/config`: **`TASKS_ROOT`** → `$XDG_DATA_HOME/tasks` → `~/.tasks` gives the
+taskrc (`<root>/.taskrc`), data dir (`<root>/.task`), sidecar
+(`<root>/.task/gtd-sidecar.json`) and logs (`<root>/logs`). `TASKRC` and `SIDECAR_PATH`
+override their derived paths. Optional `WORKBENCH_DIR` mounts a Task Workbench's
+`assets/` under `/assets`.
+
+The entrypoint calls `assertStoreReady` before it listens and **exits 1 with a fixable
+message** if the root holds no store, or if an overridden `TASKRC` and the root disagree
+about where the store is. That second check exists because the Sidecar treats a missing
+file as a fresh store (right on a genuine first run) — so without it, a drifted root
+boots looking healthy with your tasks and an empty sidecar: default thresholds, no
+event history. It prints the resolved store on startup; read that line first when
+something looks empty.
 
 MCP smoke test (the endpoint speaks JSON-RPC over HTTP, not plain GET):
 
@@ -76,7 +91,7 @@ The app runs continuously as a per-user LaunchAgent on **`http://localhost:1024`
 - **plist:** `~/Library/LaunchAgents/com.galileo.current-tasks.plist`
 - **label:** `com.galileo.current-tasks`
 - **what it runs:** `node --watch --watch-path=server.mjs --watch-path=views server.mjs`, `WorkingDirectory` = this dir.
-- **env:** `PORT=1024`, `TASK_BIN=/opt/homebrew/bin/task`, `TASKRC=<tasks-repo>/.taskrc`, plus a fixed `PATH`.
+- **env:** `PORT=1024`, `TASK_BIN=/opt/homebrew/bin/task`, `TASKS_ROOT=<tasks-repo>`, `TASKRC=<tasks-repo>/.taskrc`, `WORKBENCH_DIR=<tasks-repo>/html`, plus a fixed `PATH`. `TASKS_ROOT` is what keeps the sidecar in the tasks repo rather than under `$HOME`.
 - **lifecycle:** `RunAtLoad` + `KeepAlive` are both true — it starts at login and launchd relaunches it **if the process exits**.
 - **logs:** `launchd.out.log` and `launchd.err.log` in this directory.
 

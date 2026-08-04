@@ -10,19 +10,22 @@ import {
   ERR_TASK_STARTED,
   bucketMoveSpec,
 } from '@tasks/mcp/service';
+import { resolveStore, assertStoreReady, describeStore } from '@tasks/mcp/config';
 import { TAG, TW_STATUS } from '@tasks/shared/vocab';
 import { isDeferredFutureTw, parseTwDate } from './gtd/serialize.mjs';
 import { registerGtdApi } from './gtd/api.mjs';
 import { Sidecar } from './gtd/sidecar.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-// workspace/server -> workspace -> tasks (personal data root, stays put)
-const REPO_ROOT = resolve(HERE, '..', '..');
-const HTML_DIR = resolve(REPO_ROOT, 'html');
-// The app now lives inside the workspace, alongside this package.
+// Assets shipped WITH the code stay relative to it — these move with the
+// checkout by definition. Anything that locates *data* goes through
+// resolveStore instead (@tasks/mcp/config), never through the layout.
 const GTD_PUBLIC = resolve(HERE, '..', 'app');
 const SHARED_DIR = resolve(HERE, '..', 'shared');
-const SIDECAR_PATH = process.env.SIDECAR_PATH || resolve(REPO_ROOT, '.task', 'gtd-sidecar.json');
+// Optional: the Task Workbench's assets, mounted under /assets when its
+// directory is configured. Unset on a standalone install, where there is no
+// workbench — so the mount simply does not exist rather than 404ing.
+const WORKBENCH_DIR = process.env.WORKBENCH_DIR || null;
 const PORT = Number(process.env.PORT || 4173);
 
 // Card variant marking an in-progress (started) task.
@@ -54,10 +57,17 @@ const HTTP_SERVER_ERROR = 500;
 // A tickler date is a bare calendar day (YYYY-MM-DD) from the UI date picker.
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+// Whole calendar days between `d` and today, positive for the future. Both
+// sides are truncated to their date before subtracting: rounding the raw
+// millisecond delta made the answer depend on the time of day — a task closed
+// at 15:00 read as one day away and printed a date instead of "today", and a
+// task due tonight read as "+1d" instead of "due today".
 function daysFromToday(d, todayISO) {
   if (!d) return null;
-  const t0 = new Date(todayISO + 'T00:00:00Z').getTime();
-  return Math.round((d.getTime() - t0) / (24 * 3600 * 1000));
+  const startOfDay = (iso) => Date.parse(`${iso}T00:00:00Z`);
+  return Math.round(
+    (startOfDay(d.toISOString().slice(0, 10)) - startOfDay(todayISO)) / (24 * 3600 * 1000),
+  );
 }
 
 function dueLabel(t, todayISO) {
@@ -359,8 +369,13 @@ async function buildDoneModel(tasks, days) {
 
   const completed = await tasks.export(filter);
   // Most recently closed first — the order the page opens on, and the order the
-  // cap keeps when it bites.
-  completed.sort((a, b) => String(b.end || '').localeCompare(String(a.end || '')));
+  // cap keeps when it bites. Taskwarrior stores `end` to the second, so two
+  // tasks closed in the same second tie; uuid breaks it, otherwise the cap
+  // would slice an order Taskwarrior does not guarantee.
+  completed.sort(
+    (a, b) =>
+      String(b.end || '').localeCompare(String(a.end || '')) || a.uuid.localeCompare(b.uuid),
+  );
   const rows = completed.slice(0, DONE_MAX_ROWS);
 
   return {
@@ -403,10 +418,11 @@ export function createApp({ tasks, sidecar }) {
   // mutate tasks.
   const view = tasks.readOnly();
 
-  // The dashboard's own assets win; anything not found there falls through
-  // (express.static calls next() on a miss) to coder_c's bundled assets.
-  app.use('/assets', express.static(join(HTML_DIR, 'assets')));
+  // The app's own assets win; when a workbench is configured, anything not
+  // found here falls through (express.static calls next() on a miss) to its
+  // bundled assets.
   app.use('/assets', express.static(join(GTD_PUBLIC, 'assets')));
+  if (WORKBENCH_DIR) app.use('/assets', express.static(join(WORKBENCH_DIR, 'assets')));
   app.use('/shared', express.static(SHARED_DIR));
 
   // MCP endpoint at POST /mcp. express.json() is scoped to that route inside
@@ -572,13 +588,30 @@ export function createApp({ tasks, sidecar }) {
 const isEntrypoint =
   process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 
+// A misconfigured root is an operator error with a known fix, so it exits on the
+// message rather than on a stack trace into config.mjs.
+function locateStoreOrExit() {
+  try {
+    return assertStoreReady(resolveStore(process.env));
+  } catch (err) {
+    console.error(`\n✗ ${errMessage(err)}\n`);
+    process.exit(1);
+  }
+}
+
 if (isEntrypoint) {
-  const tasks = new TaskService();
+  // Locate the data before opening a port. A root with no store is fatal here:
+  // the Sidecar treats a missing file as a fresh store (correct on a genuine
+  // first run), so booting on a wrong root would come up looking healthy with
+  // default settings and no event history.
+  const store = locateStoreOrExit();
+  const tasks = new TaskService({ taskBin: store.taskBin, taskrc: store.taskrc });
   // JSON sidecar for GTD state Taskwarrior can't model (managed contexts,
   // settings thresholds, project metadata, event log). Backs the /api/v1 layer.
-  const sidecar = new Sidecar(SIDECAR_PATH);
+  const sidecar = new Sidecar(store.sidecarPath);
   const app = createApp({ tasks, sidecar });
   app.listen(PORT, () => {
     console.log(`current-tasks server on http://localhost:${PORT}`);
+    console.log(`store: ${describeStore(store)}`);
   });
 }

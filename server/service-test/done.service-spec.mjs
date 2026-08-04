@@ -66,14 +66,18 @@ describe('done read model', () => {
     assert.equal(row.tags.includes('next'), true);
   });
 
+  // Backdated rather than closed back-to-back: Taskwarrior stores `end` to the
+  // second, so two completions in the same second tie and the assertion would
+  // ride on the tiebreak instead of on the ordering being tested.
   it('orders most recently closed first', async () => {
-    const first = await ctx.mcp.addTask({ description: 'closed first', tags: ['next'] });
-    await ctx.mcp.completeTask(first.uuid);
-    const second = await ctx.mcp.addTask({ description: 'closed second', tags: ['next'] });
-    await ctx.mcp.completeTask(second.uuid);
+    const older = await ctx.mcp.addTask({ description: 'closed earlier', tags: ['next'] });
+    await ctx.mcp.completeTask(older.uuid);
+    await ctx.seed([older.uuid, 'modify', 'end:now-2days']);
+    const newer = await ctx.mcp.addTask({ description: 'closed later', tags: ['next'] });
+    await ctx.mcp.completeTask(newer.uuid);
 
     const rows = (await ctx.api.doneList()).body.tasks;
-    assert.deepEqual(rows.map((t) => t.desc), ['closed second', 'closed first']);
+    assert.deepEqual(rows.map((t) => t.desc), ['closed later', 'closed earlier']);
   });
 
   it('keeps a task closed before the window out, and days=0 brings it back', async () => {
