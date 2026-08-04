@@ -50,6 +50,13 @@ export class TestApiService {
     return this.#json('GET', '/api/v1/dashboard');
   }
 
+  // GET /api/v1/done — the completed-task window (query: { days }). Named
+  // apart from done(uuid), which is the POST that closes a task.
+  doneList(query = {}) {
+    const qs = new URLSearchParams(query).toString();
+    return this.#json('GET', `/api/v1/done${qs ? `?${qs}` : ''}`);
+  }
+
   inbox() {
     return this.#json('GET', '/api/v1/tasks/inbox');
   }
