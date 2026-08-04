@@ -15,10 +15,13 @@ per-row facts are pre-rendered into those two string lists instead), so it
 does not fit `TaskList`'s `Config` (built around `Api.Task` + the
 context/energy/time/waiting/defer meta convention) — this page keeps its own
 small row type and view instead. `Ui.actionButton` (the busy-disable pattern)
-and `Ui.warn`/`Ui.bannerView` are still reused directly.
+and `Ui.warn`/`Ui.bannerView` are still reused directly. The row shape itself,
+the filter/sort/search machinery and the row cells live in `Catalog`, shared
+with the Done page (`Done.elm`); what stays here is the state-chip buckets, the
+row actions, and the inline note/tickler/waiting forms.
 
 To reproduce the "splice trusted HTML" behavior, `metaBits`/`annotations` are
-rendered through the `<inner-html>` custom element (see `rawHtml` and
+rendered through the `<inner-html>` custom element (see `Catalog.rawHtml` and
 dashboard.html). A direct `property "innerHTML"` does NOT work — Elm 0.19's XSS
 guard rewrites that key to `data-innerHTML` — so the fragment is passed as a
 plain `content` attribute and the element assigns its own `innerHTML`. Same
@@ -50,11 +53,11 @@ host page wires to `history.replaceState` (see dashboard-elm.html).
 
 import Api
 import Browser
+import Catalog exposing (CopyStage(..))
 import Dict exposing (Dict)
-import Html exposing (Html, button, div, form, h2, input, label, option, section, select, span, table, td, text, tr)
-import Html.Attributes as A exposing (class, disabled, hidden, id, selected, type_, value)
+import Html exposing (Html, button, div, form, h2, input, section, span, table, td, text)
+import Html.Attributes as A exposing (class, disabled, hidden, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
-import Html.Keyed
 import Http
 import Json.Decode as D
 import Json.Decode.Pipeline exposing (required)
@@ -69,31 +72,10 @@ import Url
 -- MODEL
 
 
-type alias Pill =
-    { cls : String, text : String }
-
-
+{-| One catalog row, as `GET /api/v1/dashboard` returns it. Shape, filters, sort
+and row-cell rendering all live in `Catalog`, shared with the Done page. -}
 type alias DashTask =
-    { cardClass : String
-    , desc : String
-    , metaBits : List String
-    , uuid : String
-    , shortUuid : String
-    , isActive : Bool
-    , pills : List Pill
-    , notes : Maybe String
-    , annotations : List String
-    , project : Maybe String
-    , tags : List String
-
-    -- Who the task is blocked on. Only meaningful while `tags` carries
-    -- "waiting" (the server clears it when that tag comes off), so read the tag
-    -- to decide whether a row is waiting — never this field's presence.
-    , waitingOn : Maybe String
-    , urgency : Float
-    , dueISO : Maybe String
-    , searchText : String
-    }
+    Catalog.Task
 
 
 type alias InProgress =
@@ -122,14 +104,6 @@ value. Only one of each kind can be open at a time (see module doc). -}
 type RowUi
     = NoRowUi
     | RowOpen String String
-
-
-{-| The copy-id feedback stage for the single row whose button is active.
-`Copying` shows a spinner (fired on click); `Copied` shows the green "copied"
-label and is only reached when the clipboard write actually resolves. -}
-type CopyStage
-    = Copying
-    | Copied
 
 
 type alias State =
@@ -246,19 +220,24 @@ defaultSort =
     "due"
 
 
-noProject : String
-noProject =
-    "__none__"
+{-| The sort menu's (value, label) pairs — `sorts` is kept as the querystring
+whitelist, so the two can't name different keys. -}
+sortOptions : List ( String, String )
+sortOptions =
+    List.map (\s -> ( s, sortLabel s )) sorts
 
 
-noProjectLabel : String
-noProjectLabel =
-    "(no project)"
+sorterFor : String -> (DashTask -> DashTask -> Order)
+sorterFor sort =
+    case sort of
+        "project" ->
+            Catalog.sortByProject
 
+        "urgency" ->
+            Catalog.sortByUrgency
 
-tabTags : List String
-tabTags =
-    [ "in", "next", "waiting", "someday" ]
+        _ ->
+            Catalog.sortByDue
 
 
 
@@ -691,38 +670,11 @@ httpErrorLabel err =
 -- DECODERS
 
 
-pillDecoder : D.Decoder Pill
-pillDecoder =
-    D.map2 Pill
-        (D.field "cls" D.string)
-        (D.field "text" D.string)
-
-
-taskDecoder : D.Decoder DashTask
-taskDecoder =
-    D.succeed DashTask
-        |> required "cardClass" D.string
-        |> required "desc" D.string
-        |> required "metaBits" (D.list D.string)
-        |> required "uuid" D.string
-        |> required "shortUuid" D.string
-        |> required "isActive" D.bool
-        |> required "pills" (D.list pillDecoder)
-        |> required "notes" (D.nullable D.string)
-        |> required "annotations" (D.list D.string)
-        |> required "project" (D.nullable D.string)
-        |> required "tags" (D.list D.string)
-        |> required "waitingOn" (D.nullable D.string)
-        |> required "urgency" D.float
-        |> required "dueISO" (D.nullable D.string)
-        |> required "searchText" D.string
-
-
 inProgressDecoder : D.Decoder InProgress
 inProgressDecoder =
     D.map2 InProgress
         (D.field "count" D.int)
-        (D.field "tasks" (D.list taskDecoder))
+        (D.field "tasks" (D.list Catalog.taskDecoder))
 
 
 payloadDecoder : D.Decoder Payload
@@ -730,7 +682,7 @@ payloadDecoder =
     D.succeed Payload
         |> required "dateStr" D.string
         |> required "inProgress" inProgressDecoder
-        |> required "states" (D.dict (D.list taskDecoder))
+        |> required "states" (D.dict (D.list Catalog.taskDecoder))
         |> required "counts" (D.dict D.int)
 
 
@@ -821,90 +773,15 @@ buildQuery v =
 
 
 
--- FILTER / SORT (mirrors dashboard.js's projectOptions/tagOptions/effective*/SORTERS)
+-- FILTER / SORT (bucket selection here; the rest is Catalog's)
 
 
-type alias ProjectOpts =
-    { names : List String, hasNone : Bool }
-
-
-projectOptions : Dict String (List DashTask) -> ProjectOpts
-projectOptions byState =
-    let
-        allTasks =
-            List.concatMap (\s -> Dict.get s byState |> Maybe.withDefault []) states
-
-        names =
-            allTasks
-                |> List.filterMap .project
-                |> List.foldl
-                    (\p acc ->
-                        if List.member p acc then
-                            acc
-
-                        else
-                            p :: acc
-                    )
-                    []
-                |> List.sort
-
-        hasNone =
-            List.any (\t -> t.project == Nothing) allTasks
-    in
-    { names = names, hasNone = hasNone }
-
-
-tagOptions : Dict String (List DashTask) -> List String
-tagOptions byState =
-    states
-        |> List.concatMap (\s -> Dict.get s byState |> Maybe.withDefault [])
-        |> List.concatMap .tags
-        |> List.filter (\t -> not (List.member t tabTags))
-        |> List.foldl
-            (\t acc ->
-                if List.member t acc then
-                    acc
-
-                else
-                    t :: acc
-            )
-            []
-        |> List.sort
-
-
-effectiveProject : Maybe String -> ProjectOpts -> Maybe String
-effectiveProject viewProject opts =
-    case viewProject of
-        Just p ->
-            if p == noProject then
-                if opts.hasNone then
-                    Just noProject
-
-                else
-                    Nothing
-
-            else if List.member p opts.names then
-                Just p
-
-            else
-                Nothing
-
-        Nothing ->
-            Nothing
-
-
-effectiveTag : Maybe String -> List String -> Maybe String
-effectiveTag viewTag tags =
-    case viewTag of
-        Just t ->
-            if List.member t tags then
-                Just t
-
-            else
-                Nothing
-
-        Nothing ->
-            Nothing
+{-| Every bucket's rows, unioned — the source for the project/tag dropdowns, so
+they offer what exists anywhere in the catalog rather than only in the selected
+bucket. -}
+allRows : Dict String (List DashTask) -> List DashTask
+allRows byState =
+    List.concatMap (\s -> Dict.get s byState |> Maybe.withDefault []) states
 
 
 {-| The row source for a chip: the "all" chip unions every bucket (buckets are
@@ -918,209 +795,27 @@ rowsForState s byState =
         Dict.get s byState |> Maybe.withDefault []
 
 
-selectRows : State -> ProjectOpts -> List String -> List DashTask
+selectRows : State -> Catalog.ProjectOpts -> List String -> List DashTask
 selectRows state opts tags =
     rowsForState state.view.state state.states
-        |> applyFilters state.view opts tags
+        |> Catalog.applyFilters state.view opts tags
         |> List.sortWith (sorterFor state.view.sort)
-
-
-{-| Apply the active project + tag filters (not the state chip, not the sort) to
-a bucket's task list. Shared by the visible-list builder and the chip counts so
-both narrow together. -}
-applyFilters : View -> ProjectOpts -> List String -> List DashTask -> List DashTask
-applyFilters v opts tags list =
-    let
-        byProject =
-            case effectiveProject v.project opts of
-                Just p ->
-                    if p == noProject then
-                        List.filter (\t -> t.project == Nothing) list
-
-                    else
-                        List.filter (\t -> t.project == Just p) list
-
-                Nothing ->
-                    list
-
-        byTag =
-            case effectiveTag v.tag tags of
-                Just t ->
-                    List.filter (\task -> List.member t task.tags) byProject
-
-                Nothing ->
-                    byProject
-    in
-    filterByQuery v.query byTag
-
-
-{-| Free-text search over `searchText` (server-built: description + annotation
-text, already lowercased). Whitespace-separated terms are ANDed; a term matches
-by case-insensitive substring, or — for a typo — by a length-scaled edit
-distance against any single word of the haystack. An empty query is a no-op. -}
-filterByQuery : String -> List DashTask -> List DashTask
-filterByQuery raw list =
-    if String.trim raw == "" then
-        list
-
-    else
-        List.filter (\t -> queryMatches raw t.searchText) list
-
-
-queryMatches : String -> String -> Bool
-queryMatches raw haystack =
-    raw
-        |> String.toLower
-        |> String.words
-        |> List.all (\term -> termMatches term haystack)
-
-
-termMatches : String -> String -> Bool
-termMatches term haystack =
-    if String.contains term haystack then
-        True
-
-    else
-        let
-            budget =
-                fuzzyBudget (String.length term)
-        in
-        (budget > 0)
-            && (haystack
-                    |> String.words
-                    |> List.any (\word -> levenshtein term word <= budget)
-               )
-
-
-{-| Typo tolerance scaled to term length: exact-only for short terms (so a
-3-letter term can't fuzz into unrelated words), one edit for medium, two for
-long. -}
-fuzzyBudget : Int -> Int
-fuzzyBudget n =
-    if n <= 3 then
-        0
-
-    else if n <= 6 then
-        1
-
-    else
-        2
-
-
-{-| Levenshtein edit distance, two-row dynamic program (no package needed). Each
-row i is built from row i-1 by threading the left cell and the diagonal across
-the b-characters; `prevRow` always has length `String.length b + 1`. -}
-levenshtein : String -> String -> Int
-levenshtein a b =
-    let
-        bChars =
-            String.toList b
-
-        rowStep : Char -> List Int -> List Int
-        rowStep ca prevRow =
-            case prevRow of
-                [] ->
-                    []
-
-                topLeft :: prevRest ->
-                    let
-                        iVal =
-                            topLeft + 1
-
-                        step : ( Char, Int ) -> ( Int, Int, List Int ) -> ( Int, Int, List Int )
-                        step ( bc, above ) ( left, diag, acc ) =
-                            let
-                                cost =
-                                    if bc == ca then
-                                        0
-
-                                    else
-                                        1
-
-                                cell =
-                                    min (min (left + 1) (above + 1)) (diag + cost)
-                            in
-                            ( cell, above, cell :: acc )
-
-                        ( _, _, revCells ) =
-                            List.foldl step
-                                ( iVal, topLeft, [] )
-                                (List.map2 Tuple.pair bChars prevRest)
-                    in
-                    iVal :: List.reverse revCells
-
-        finalRow =
-            List.foldl rowStep (List.range 0 (List.length bChars)) (String.toList a)
-    in
-    List.foldl (\x _ -> x) 0 finalRow
 
 
 {-| Per-bucket counts for the state chips, narrowed by the active project + tag
 filters — so a chip badge reflects what that chip would show under the current
 filters, not the unfiltered store total. -}
-filteredCounts : State -> ProjectOpts -> List String -> Dict String Int
+filteredCounts : State -> Catalog.ProjectOpts -> List String -> Dict String Int
 filteredCounts state opts tags =
     List.foldl
         (\s acc ->
             rowsForState s state.states
-                |> applyFilters state.view opts tags
+                |> Catalog.applyFilters state.view opts tags
                 |> List.length
                 |> (\n -> Dict.insert s n acc)
         )
         Dict.empty
         chipStates
-
-
-sorterFor : String -> (DashTask -> DashTask -> Order)
-sorterFor sort =
-    case sort of
-        "project" ->
-            sortByProject
-
-        "urgency" ->
-            sortByUrgency
-
-        _ ->
-            sortByDue
-
-
-sortByUrgency : DashTask -> DashTask -> Order
-sortByUrgency a b =
-    compare b.urgency a.urgency
-
-
-sortByDue : DashTask -> DashTask -> Order
-sortByDue a b =
-    if a.dueISO == b.dueISO then
-        sortByUrgency a b
-
-    else
-        case ( a.dueISO, b.dueISO ) of
-            ( Nothing, _ ) ->
-                GT
-
-            ( _, Nothing ) ->
-                LT
-
-            ( Just da, Just db ) ->
-                compare da db
-
-
-sortByProject : DashTask -> DashTask -> Order
-sortByProject a b =
-    if a.project == b.project then
-        sortByUrgency a b
-
-    else
-        case ( a.project, b.project ) of
-            ( Nothing, _ ) ->
-                GT
-
-            ( _, Nothing ) ->
-                LT
-
-            ( Just pa, Just pb ) ->
-                compare pa pb
 
 
 
@@ -1139,16 +834,16 @@ view model =
         Loaded state ->
             let
                 opts =
-                    projectOptions state.states
+                    Catalog.projectOptions (allRows state.states)
 
                 tags =
-                    tagOptions state.states
+                    Catalog.tagOptions (allRows state.states)
 
                 -- Active tasks are only ever shown here (never in a bucket), so
                 -- search narrows this pinned section directly — project/tag keep
                 -- their existing behaviour of not scoping in-progress.
                 activeRows =
-                    filterByQuery state.view.query state.inProgress.tasks
+                    Catalog.filterByQuery state.view.query state.inProgress.tasks
             in
             div [ class "stack" ]
                 [ Html.p [ class "text-fg-2" ] [ text state.dateStr ]
@@ -1172,11 +867,11 @@ inProgressSection rs tasks =
     section []
         [ h2 [] [ text "In progress ", span [ class "count" ] [ text (String.fromInt (List.length tasks)) ] ]
         , table [ class "task-table" ]
-            [ keyedRows (taskRow rs { showNext = False, hideSomeday = False }) tasks ]
+            [ Catalog.keyedRows (taskRow rs { showNext = False, hideSomeday = False }) tasks ]
         ]
 
 
-listSection : State -> ProjectOpts -> List String -> Html Msg
+listSection : State -> Catalog.ProjectOpts -> List String -> Html Msg
 listSection state opts tags =
     let
         rows =
@@ -1189,26 +884,7 @@ listSection state opts tags =
             state.view.state == "someday"
 
         filterLabel =
-            [ effectiveProject state.view.project opts
-                |> Maybe.map
-                    (\p ->
-                        "in "
-                            ++ (if p == noProject then
-                                    noProjectLabel
-
-                                else
-                                    p
-                               )
-                    )
-            , effectiveTag state.view.tag tags |> Maybe.map (\t -> "tagged " ++ t)
-            , if String.trim state.view.query /= "" then
-                Just ("matching \"" ++ String.trim state.view.query ++ "\"")
-
-              else
-                Nothing
-            ]
-                |> List.filterMap identity
-                |> String.join ", "
+            Catalog.filterLabel state.view opts tags
 
         stateNoun =
             if state.view.state == allState then
@@ -1235,17 +911,17 @@ listSection state opts tags =
 
             else
                 table [ class "task-table" ]
-                    [ keyedRows (taskRow state { showNext = showNext, hideSomeday = hideSomeday }) rows ]
+                    [ Catalog.keyedRows (taskRow state { showNext = showNext, hideSomeday = hideSomeday }) rows ]
     in
     section []
         [ h2 [] [ text "Catalog" ]
         , div [ class "flex flex-wrap items-end justify-between gap-4 mb-5 border-b border-rule" ]
             [ filterBar state.view (filteredCounts state opts tags)
             , div [ class "flex flex-wrap items-center gap-4 pb-2" ]
-                [ searchControl state.view
-                , projectControl state.view opts
-                , tagControl state.view tags
-                , sortControl state.view
+                [ Catalog.searchControl SetQuery state.view.query
+                , Catalog.projectControl SetProject state.view.project opts
+                , Catalog.tagControl SetTag state.view.tag tags
+                , Catalog.sortControl SetSort sortOptions state.view.sort
                 ]
             ]
         , body
@@ -1267,82 +943,6 @@ stateChip v counts s =
         ]
         [ text (stateLabel s ++ " ")
         , span [ class "count" ] [ text (String.fromInt (Dict.get s counts |> Maybe.withDefault 0)) ]
-        ]
-
-
-projectControl : View -> ProjectOpts -> Html Msg
-projectControl v opts =
-    let
-        allOption =
-            option [ value "", selected (v.project == Nothing) ] [ text "All projects" ]
-
-        nameOptions =
-            List.map (\name -> option [ value name, selected (v.project == Just name) ] [ text name ]) opts.names
-
-        noneOption =
-            if opts.hasNone then
-                [ option [ value noProject, selected (v.project == Just noProject) ] [ text noProjectLabel ] ]
-
-            else
-                []
-    in
-    label [ class "inline-flex items-center gap-2 text-caption text-em" ]
-        [ text "project"
-        , select [ class "input w-auto text-ui py-2 pl-3 pr-10", onInput SetProject ]
-            (allOption :: nameOptions ++ noneOption)
-        ]
-
-
-tagControl : View -> List String -> Html Msg
-tagControl v tags =
-    let
-        allOption =
-            option [ value "", selected (v.tag == Nothing) ] [ text "All tags" ]
-
-        tagOpts =
-            List.map (\t -> option [ value t, selected (v.tag == Just t) ] [ text t ]) tags
-    in
-    label [ class "inline-flex items-center gap-2 text-caption text-em" ]
-        [ text "tag"
-        , select [ class "input w-auto text-ui py-2 pl-3 pr-10", onInput SetTag ] (allOption :: tagOpts)
-        ]
-
-
-searchControl : View -> Html Msg
-searchControl v =
-    label [ class "inline-flex items-center gap-2 text-caption text-em" ]
-        [ text "search"
-        , div [ class "relative" ]
-            [ input
-                [ class "input w-56 text-ui py-2 pl-3 pr-8"
-                , type_ "text"
-                , A.placeholder "desc or notes…"
-                , A.autocomplete False
-                , value v.query
-                , onInput SetQuery
-                ]
-                []
-            , if v.query /= "" then
-                button
-                    [ class "absolute inset-y-0 right-2 flex items-center text-fg-2 hover:text-fg"
-                    , type_ "button"
-                    , A.attribute "aria-label" "clear search"
-                    , onClick (SetQuery "")
-                    ]
-                    [ text "×" ]
-
-              else
-                text ""
-            ]
-        ]
-
-
-sortControl : View -> Html Msg
-sortControl v =
-    label [ class "inline-flex items-center gap-2 text-caption text-em" ]
-        [ text "sort"
-        , select [ class "input w-auto text-ui py-2 pl-3 pr-10", onInput SetSort ]
-            (List.map (\s -> option [ value s, selected (s == v.sort) ] [ text (sortLabel s) ]) sorts)
         ]
 
 
@@ -1396,14 +996,14 @@ taskRow rs opts t =
     in
     Html.tr [ class t.cardClass ]
         [ td [ class "c-copyid" ]
-            [ copyIdButton copyStage t ]
+            [ Catalog.copyIdButton CopyUuid copyStage t ]
         , td [ class "c-desc" ]
             [ div [ class "desc-line" ] [ span [ class "desc font-semibold" ] [ text t.desc ] ]
-            , notesView t.notes
-            , pillsRow t.pills
-            , annotationsView t.annotations
+            , Catalog.notesView t.notes
+            , Catalog.pillsRow t.pills
+            , Catalog.annotationsView t.annotations
             ]
-        , td [ class "c-meta" ] [ rawHtml (String.join " · " t.metaBits) ]
+        , td [ class "c-meta" ] [ Catalog.rawHtml (String.join " · " t.metaBits) ]
         , td [ class "c-default" ]
             [ if t.isActive then
                 button [ class "btn", type_ "button", disabled busy, onClick (RunAction t.uuid "done") ] [ text "done" ]
@@ -1432,33 +1032,6 @@ taskRow rs opts t =
             , waitingForm busy rs.waitingUi t
             ]
         ]
-
-
-{-| The copy-id button. Resting state shows the short uuid; a click enters the
-`Copying` spinner stage, and a resolved clipboard write flips it to the green
-"copied" label before the timed reset returns it to rest. -}
-copyIdButton : Maybe CopyStage -> DashTask -> Html Msg
-copyIdButton copyStage t =
-    let
-        ( extraClass, body ) =
-            case copyStage of
-                Just Copying ->
-                    ( " is-copying", [ span [ class "copy-spinner", A.attribute "aria-hidden" "true" ] [] ] )
-
-                Just Copied ->
-                    ( " is-copied", [ Ui.icon "check", span [ class "copy-id-label" ] [ text "copied" ] ] )
-
-                Nothing ->
-                    ( "", [ Ui.icon "copy", span [ class "copy-id-label" ] [ text t.shortUuid ] ] )
-    in
-    button
-        [ class ("btn ghost copy-id" ++ extraClass)
-        , type_ "button"
-        , A.attribute "title" "copy id"
-        , A.attribute "aria-label" "copy id"
-        , onClick (CopyUuid t.uuid)
-        ]
-        body
 
 
 {-| The actions available inside a row's popover menu. Order mirrors the old
@@ -1519,15 +1092,6 @@ menuItems busy opts t =
         ]
 
 
-{-| A keyed `<tbody>`: each row is tagged with its task uuid so Elm's virtual
-DOM patches only the rows that actually changed after a reload, instead of
-rebuilding the whole table subtree. Without this a single row action re-creates
-every row's DOM (the visible "flicker" / relayout on every interaction). -}
-keyedRows : (DashTask -> Html Msg) -> List DashTask -> Html Msg
-keyedRows render tasks =
-    Html.Keyed.node "tbody" [] (List.map (\t -> ( t.uuid, render t )) tasks)
-
-
 menuBtn : Bool -> String -> String -> String -> Msg -> Html Msg
 menuBtn busy iconName extraClass label msg =
     button
@@ -1545,96 +1109,6 @@ menuBtn busy iconName extraClass label msg =
         , onClick msg
         ]
         [ Ui.icon iconName, span [ class "menu-item-label" ] [ text label ] ]
-
-
-{-| Pills get their own row under the title (not inline with it). -}
-pillsRow : List Pill -> Html Msg
-pillsRow pills =
-    if List.isEmpty pills then
-        text ""
-
-    else
-        div [ class "mt-1" ] (pillsView pills)
-
-
-pillsView : List Pill -> List (Html Msg)
-pillsView pills =
-    if List.isEmpty pills then
-        []
-
-    else
-        [ span [ class "tags" ]
-            (List.map
-                (\p ->
-                    span
-                        [ class
-                            ("pill"
-                                ++ (if p.cls == "" then
-                                        ""
-
-                                    else
-                                        " " ++ p.cls
-                                   )
-                            )
-                        ]
-                        [ text p.text ]
-                )
-                pills
-            )
-        ]
-
-
-notesView : Maybe String -> Html Msg
-notesView notes =
-    case notes of
-        Just n ->
-            if String.isEmpty (String.trim n) then
-                text ""
-
-            else
-                div [ class "body-note" ] [ rawHtml n ]
-
-        Nothing ->
-            text ""
-
-
-annotationsView : List String -> Html Msg
-annotationsView annotations =
-    if List.isEmpty annotations then
-        text ""
-
-    else
-        Html.node "details"
-            [ class "annots-card" ]
-            [ Html.node "summary"
-                [ class "annots-summary" ]
-                [ text (annotationsLabel (List.length annotations)) ]
-            , div [ class "annots" ]
-                (List.map (\a -> div [ class "body-note" ] [ rawHtml a ]) annotations)
-            ]
-
-
-annotationsLabel : Int -> String
-annotationsLabel n =
-    String.fromInt n
-        ++ (if n == 1 then
-                " annotation"
-
-            else
-                " annotations"
-           )
-
-
-{-| Splice a pre-escaped HTML fragment (server-built, e.g. a due `<span>` or an
-annotation `<a>` link) into the DOM. Elm 0.19 rewrites a `property "innerHTML"`
-to a `data-innerHTML` attribute as an XSS guard, so that approach renders
-nothing — instead we hand the fragment to the `<inner-html>` custom element
-(defined in dashboard.html), which assigns its own `innerHTML` from the plain
-`content` attribute. Same trust boundary the JS version had: the fragment comes
-from our own server, never from the (escaped-upstream) task description. -}
-rawHtml : String -> Html Msg
-rawHtml html =
-    Html.node "inner-html" [ A.attribute "content" html ] []
 
 
 {-| The tickler date form. Opened from the row menu's "Tickler…" item; hidden

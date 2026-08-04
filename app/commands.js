@@ -9,6 +9,7 @@ export const commands = [
   { label: 'Waiting on', href: '/waiting.html', keywords: ['waiting', 'blocked'] },
   { label: 'Someday / Maybe', href: '/someday.html', keywords: ['someday', 'maybe'] },
   { label: 'Tickler', href: '/tickler.html', keywords: ['deferred', 'tickler'] },
+  { label: 'Done', href: '/done.html', keywords: ['done', 'completed', 'archive', 'finished'] },
   { label: 'Weekly review', href: '/weekly-review.html', keywords: ['review', 'weekly', 'wizard'] },
   { label: 'Settings', href: '/settings.html', keywords: ['settings', 'contexts', 'thresholds'] },
 ];
