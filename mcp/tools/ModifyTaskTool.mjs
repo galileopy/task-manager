@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { stripId } from './present.mjs';
 
 // The closed value sets Taskwarrior declares for these UDAs (uda.energy.values /
-// uda.brainpower.values in mcp/taskrc.uda-snippet) — keep the two in sync. Held
+// uda.brainpower.values in mcp/taskrc.contract-snippet) — keep the two in sync. Held
 // locally rather than in @tasks/shared for the same reason TaskService keeps its
 // tag vocabulary local: this package must stay dependency-light enough to run as
 // the standalone stdio MCP. Both the schema and the description below derive from
