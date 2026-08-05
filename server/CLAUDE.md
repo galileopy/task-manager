@@ -94,10 +94,21 @@ The app runs continuously as a per-user LaunchAgent on **`http://localhost:1024`
 
 - **plist:** `~/Library/LaunchAgents/com.galileo.current-tasks.plist`
 - **label:** `com.galileo.current-tasks`
-- **what it runs:** `node --watch --watch-path=server.mjs --watch-path=views server.mjs`, `WorkingDirectory` = this dir.
-- **env:** `PORT=1024`, `TASK_BIN=/opt/homebrew/bin/task`, `TASKS_ROOT=<tasks-repo>`, `TASKRC=<tasks-repo>/.taskrc`, `WORKBENCH_DIR=<tasks-repo>/html`, plus a fixed `PATH`. `TASKS_ROOT` is what keeps the sidecar in the tasks repo rather than under `$HOME`.
+- **what it runs:** `node --watch --watch-path=server.mjs server.mjs`, `WorkingDirectory` = this dir.
+- **env:** `PORT=1024`, `TASK_BIN=/opt/homebrew/bin/task`, `TASKS_ROOT=<tasks-repo>`, `TASKRC=<tasks-repo>/.taskrc`, `WORKBENCH_DIR=<...>`, plus a fixed `PATH`. `TASKS_ROOT` is what keeps the sidecar in the tasks repo rather than under `$HOME`.
 - **lifecycle:** `RunAtLoad` + `KeepAlive` are both true — it starts at login and launchd relaunches it **if the process exits**.
 - **logs:** `launchd.out.log` and `launchd.err.log` in this directory.
+
+**The plist is generated, not hand-written.** `service/` holds a portable installer: `buildServiceSpec(env)` (`service/spec.mjs`) derives the entry, working dir and env from `@tasks/mcp/config` + the repo's own location, and per-platform adapters (`service/adapters/{launchd,systemd,windows}.mjs`) render the native unit. Drive it via `pnpm service <cmd>` (or `node server/service/service.mjs <cmd>`):
+
+```bash
+TASKS_ROOT=<tasks-repo> pnpm service print      # render the unit to stdout (writes nothing)
+TASKS_ROOT=<tasks-repo> pnpm service install     # write + load/enable it
+TASKS_ROOT=<tasks-repo> pnpm service status      # what the platform knows about it
+TASKS_ROOT=<tasks-repo> pnpm service uninstall
+```
+
+This is what makes the repo relocatable: after moving the checkout, `pnpm service install` regenerates a unit with the new paths instead of a hand-edited plist. Pass `TASKS_ROOT` explicitly — a plain shell exports none, so it would otherwise fall back to `~/.tasks`. macOS renders launchd, Linux a `systemctl --user` unit; Windows is `print`-only (render a command to wrap with a supervisor). Override the label with `SERVICE_LABEL`.
 
 ### Fixing it during development
 
