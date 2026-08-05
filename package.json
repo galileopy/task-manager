@@ -11,6 +11,7 @@
     "start": "pnpm --filter @tasks/server start",
     "mcp": "pnpm --filter @tasks/mcp start",
     "setup": "pnpm --filter @tasks/mcp setup",
+    "setup:default": "pnpm --filter @tasks/mcp setup:default",
     "test": "pnpm --filter @tasks/server test",
     "test:e2e": "playwright test --config e2e/playwright.config.mjs"
   },
