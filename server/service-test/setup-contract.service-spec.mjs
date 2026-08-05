@@ -16,8 +16,8 @@ import { mkdtemp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TaskService } from '@tasks/mcp/service';
-import { MARKER_START, SOURCE } from '@tasks/mcp/contract';
+import { TaskService } from '@task-manager/mcp/service';
+import { MARKER_START, SOURCE } from '@task-manager/mcp/contract';
 import { loadConfig } from './service-test.config.mjs';
 
 const execFileAsync = promisify(execFile);

@@ -1,7 +1,7 @@
 # E2E suite
 
-End-to-end tests for the local-first GTD task manager (`@tasks/server` + the
-static `@tasks/app` SPA, Elm-backed pages). Playwright drives a **real** instance
+End-to-end tests for the local-first GTD task manager (`@task-manager/server` + the
+static `@task-manager/app` SPA, Elm-backed pages). Playwright drives a **real** instance
 of the app (`createApp` — the same Express app the launchd service runs) against
 a **disposable** Taskwarrior store on a high test port, and asserts every write
 twice: the UI outcome AND the store outcome (via the server's own HTTP API).

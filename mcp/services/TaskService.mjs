@@ -29,9 +29,9 @@ const MODIFY_ATTRS = new Set([
 const STATUS = { PENDING: 'pending', ALL: 'all' };
 
 // GTD vocabulary the workflow verbs (capture/clarify/tickle) operate on. Kept
-// local rather than importing @tasks/shared so this service stays a
+// local rather than importing @task-manager/shared so this service stays a
 // dependency-light CLI wrapper usable as the standalone stdio MCP. Mirrors
-// @tasks/shared/vocab TAG — keep the two in sync.
+// @task-manager/shared/vocab TAG — keep the two in sync.
 const GTD_TAG = { IN: 'in', NEXT: 'next', WAITING: 'waiting', SOMEDAY: 'someday', TICK: 'tick' };
 // The mutually-exclusive bucket tags a clarify swaps between (tick is dateless
 // here — a dated tickler defer goes through tickle()).

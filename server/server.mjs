@@ -1,7 +1,7 @@
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { registerMcp } from '@tasks/mcp';
+import { registerMcp } from '@task-manager/mcp';
 import {
   TaskService,
   ERR_ANNOTATION_UNRESOLVED,
@@ -9,9 +9,9 @@ import {
   ERR_WAITING_NEEDS_BLOCKER,
   ERR_TASK_STARTED,
   bucketMoveSpec,
-} from '@tasks/mcp/service';
-import { resolveStore, assertStoreReady, describeStore } from '@tasks/mcp/config';
-import { TAG, TW_STATUS } from '@tasks/shared/vocab';
+} from '@task-manager/mcp/service';
+import { resolveStore, assertStoreReady, describeStore } from '@task-manager/mcp/config';
+import { TAG, TW_STATUS } from '@task-manager/shared/vocab';
 import { isDeferredFutureTw, parseTwDate } from './gtd/serialize.mjs';
 import { registerGtdApi } from './gtd/api.mjs';
 import { Sidecar } from './gtd/sidecar.mjs';
@@ -19,7 +19,7 @@ import { Sidecar } from './gtd/sidecar.mjs';
 const HERE = dirname(fileURLToPath(import.meta.url));
 // Assets shipped WITH the code stay relative to it — these move with the
 // checkout by definition. Anything that locates *data* goes through
-// resolveStore instead (@tasks/mcp/config), never through the layout.
+// resolveStore instead (@task-manager/mcp/config), never through the layout.
 const GTD_PUBLIC = resolve(HERE, '..', 'app');
 const SHARED_DIR = resolve(HERE, '..', 'shared');
 // Optional: the Task Workbench's assets, mounted under /assets when its

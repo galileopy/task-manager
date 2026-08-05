@@ -8,7 +8,7 @@ import { mkdtemp, writeFile, rm, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { CONTRACT_BLOCK } from '@tasks/mcp/contract';
+import { CONTRACT_BLOCK } from '@task-manager/mcp/contract';
 
 const execFileAsync = promisify(execFile);
 

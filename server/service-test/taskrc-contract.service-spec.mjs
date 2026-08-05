@@ -21,7 +21,7 @@
 
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { CONTRACT_VERSION, SOURCE } from '@tasks/mcp/contract';
+import { CONTRACT_VERSION, SOURCE } from '@task-manager/mcp/contract';
 import { createTestContext } from './test-context.mjs';
 
 describe('taskrc contract status', () => {

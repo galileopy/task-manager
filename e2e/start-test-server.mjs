@@ -10,9 +10,9 @@
 // exact UDA snippet `npm run setup` installs and modify()/PATCH attributes
 // resolve as in production.
 
-// Bare @tasks/* specifiers only resolve from inside a workspace package; e2e/
+// Bare @task-manager/* specifiers only resolve from inside a workspace package; e2e/
 // is not one, so we import TaskService by its committed path. createApp and the
-// rest are relative already; createApp's own @tasks/* imports resolve fine
+// rest are relative already; createApp's own @task-manager/* imports resolve fine
 // because server.mjs lives in the `server` package.
 import { TaskService } from '../mcp/services/TaskService.mjs';
 import { createApp } from '../server/server.mjs';

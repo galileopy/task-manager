@@ -19,24 +19,24 @@ launchd lifecycle.
 
 | Dir | Package | Role |
 |-----|---------|------|
-| `server/` | `@tasks/server` | Express app. Hosts the static SPA (`GET /` → `app/dashboard.html`), the `GET /api/v1/dashboard` and `GET /api/v1/done` view models, the task **write** routes (`POST /tasks…`), the GTD REST API (`server/gtd/api.mjs`, `/api/v1/*` PATCH etc.), and mounts the MCP at `/mcp` via `registerMcp`. **Has its own `CLAUDE.md`**. |
-| `app/` | `@tasks/app` | The static frontend, **written in Elm**. Sources live in `app/src/` (one module per page + shared `Api`/`Ui`/`Dates`/`TaskList`/`Catalog` — the last being the dashboard+Done catalog table: row shape, filters, sorters, row cells); each page compiles to a committed `app/<page>-elm.js` mounted by its `app/<page>.html` (`Elm.<Module>.init({node, flags})`). Multi-page (dashboard, done, inbox, waiting, someday, today, project(s), ready, tickler, weekly-review, settings, capture); `base.js` keeps only the page shell (nav, theme, command palette). CSS is built by the Tailwind CLI from `tailwind.src.css` (which `@source`-scans the `.elm` sources) into the committed `app.css` (`pnpm --filter @tasks/app css` / `css:build`) — edit `tailwind.src.css`, never `app.css`. Served by `@tasks/server`. Compile: `ELM=$(find ../node_modules/.pnpm/elm* -name elm -type f -path '*bin*' | head -1); "$ELM" make src/<Module>.elm --optimize --output=<page>-elm.js` from `app/` (npx does not work). |
-| `mcp/` | `@tasks/mcp` | The Taskwarrior MCP core. `config.mjs` (`@tasks/mcp/config`) resolves **where the data lives** — `TASKS_ROOT` → `$XDG_DATA_HOME/tasks` → `~/.tasks`, yielding taskrc/data dir/sidecar/logs; `resolveStore` is a pure function of the env it is handed, and `assertStoreReady` refuses a root that holds no store. `services/TaskService.mjs` is the single wrapper around the `task` CLI (async `execFile`; the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags + JSON parsing live here). `tools/` are the MCP tools; `server.mjs`/`registerMcp` mount them; `bin.mjs` is the standalone stdio MCP (`claude mcp` server `tasks`); `contract.mjs` (`@tasks/mcp/contract`) defines the versioned `.taskrc` contract and reads a store's status against it, from the single spelling in `taskrc.contract-snippet`; `setup.mjs` installs that contract (idempotent, defers to a store the gtd plugin already configured) and, with `--default`, makes the store the machine default (`~/.taskrc`) so a bare `task` resolves to it. |
-| `shared/` | `@tasks/shared` | Cross-package constants — `vocab.js` exports `TAG`, `TW_STATUS`/`STATUS` (the GTD tag + status vocabulary). Imported by both server and app (`@tasks/shared/vocab`). |
+| `server/` | `@task-manager/server` | Express app. Hosts the static SPA (`GET /` → `app/dashboard.html`), the `GET /api/v1/dashboard` and `GET /api/v1/done` view models, the task **write** routes (`POST /tasks…`), the GTD REST API (`server/gtd/api.mjs`, `/api/v1/*` PATCH etc.), and mounts the MCP at `/mcp` via `registerMcp`. **Has its own `CLAUDE.md`**. |
+| `app/` | `@task-manager/app` | The static frontend, **written in Elm**. Sources live in `app/src/` (one module per page + shared `Api`/`Ui`/`Dates`/`TaskList`/`Catalog` — the last being the dashboard+Done catalog table: row shape, filters, sorters, row cells); each page compiles to a committed `app/<page>-elm.js` mounted by its `app/<page>.html` (`Elm.<Module>.init({node, flags})`). Multi-page (dashboard, done, inbox, waiting, someday, today, project(s), ready, tickler, weekly-review, settings, capture); `base.js` keeps only the page shell (nav, theme, command palette). CSS is built by the Tailwind CLI from `tailwind.src.css` (which `@source`-scans the `.elm` sources) into the committed `app.css` (`pnpm --filter @task-manager/app css` / `css:build`) — edit `tailwind.src.css`, never `app.css`. Served by `@task-manager/server`. Compile: `ELM=$(find ../node_modules/.pnpm/elm* -name elm -type f -path '*bin*' | head -1); "$ELM" make src/<Module>.elm --optimize --output=<page>-elm.js` from `app/` (npx does not work). |
+| `mcp/` | `@task-manager/mcp` | The Taskwarrior MCP core. `config.mjs` (`@task-manager/mcp/config`) resolves **where the data lives** — `TASKS_ROOT` → `$XDG_DATA_HOME/tasks` → `~/.tasks`, yielding taskrc/data dir/sidecar/logs; `resolveStore` is a pure function of the env it is handed, and `assertStoreReady` refuses a root that holds no store. `services/TaskService.mjs` is the single wrapper around the `task` CLI (async `execFile`; the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags + JSON parsing live here). `tools/` are the MCP tools; `server.mjs`/`registerMcp` mount them; `bin.mjs` is the standalone stdio MCP (`claude mcp` server `tasks`); `contract.mjs` (`@task-manager/mcp/contract`) defines the versioned `.taskrc` contract and reads a store's status against it, from the single spelling in `taskrc.contract-snippet`; `setup.mjs` installs that contract (idempotent, defers to a store the gtd plugin already configured) and, with `--default`, makes the store the machine default (`~/.taskrc`) so a bare `task` resolves to it. |
+| `shared/` | `@task-manager/shared` | Cross-package constants — `vocab.js` exports `TAG`, `TW_STATUS`/`STATUS` (the GTD tag + status vocabulary). Imported by both server and app (`@task-manager/shared/vocab`). |
 | `orchestrator/` | — | **Design-stage only** (`DESIGN.md`, no code yet): a queue-driven system for dispatching coding work to autonomous Claude workers in tmux panes via the `tasks` MCP. Read `DESIGN.md` before assuming anything here is implemented. |
 
 ## How the pieces connect
 
-- **One Taskwarrior store, one service wrapper.** Every surface goes through `@tasks/mcp`'s
+- **One Taskwarrior store, one service wrapper.** Every surface goes through `@task-manager/mcp`'s
   `TaskService` — the web app's read/write routes, the MCP tools, and the stdio MCP all
-  invoke the `task` binary the same way. `@tasks/server` constructs exactly one instance and
+  invoke the `task` binary the same way. `@task-manager/server` constructs exactly one instance and
   shares it: a read-only view (`tasks.readOnly()`) for the dashboard read path, the full
   instance for write routes and `registerMcp`.
 - **The SPA is static; the server computes the model.** `GET /` serves `app/dashboard.html`;
   the browser hydrates it from `GET /api/v1/dashboard` and re-renders after each write. The
   dashboard is a single filterable list (state chip + project filter + sort, persisted in the
   querystring). Details in `server/CLAUDE.md`.
-- **Vocabulary is shared, not duplicated.** GTD tags/statuses come from `@tasks/shared/vocab`;
+- **Vocabulary is shared, not duplicated.** GTD tags/statuses come from `@task-manager/shared/vocab`;
   don't re-declare them per package.
 - **User text reaches the CLI after `--`.** Taskwarrior lexes an argument shaped
   `project:x` as an attribute *even when it is the whole argument and plainly meant
@@ -49,7 +49,7 @@ launchd lifecycle.
 - **Paths to *data* are configured; paths to *code* are relative.** Assets that ship
   with the checkout (`app/`, `shared/`) resolve from the module's own location. Anything
   locating the store — taskrc, data dir, sidecar, logs — goes through
-  `@tasks/mcp/config`'s `resolveStore(process.env)`. No module derives the data root
+  `@task-manager/mcp/config`'s `resolveStore(process.env)`. No module derives the data root
   from its position on disk; that coupling is what made moving or cloning the repo
   silently repoint the store. Optional `WORKBENCH_DIR` mounts the Task Workbench's
   assets under `/assets` when set, and simply does not exist when unset.
@@ -86,7 +86,7 @@ launchd lifecycle.
     the plugin repo.
 
 - **Transport parity — every MCP tool has a matching REST endpoint.** The two transports
-  (`@tasks/mcp` tools and `@tasks/server`'s `/api/v1/*` routes) expose the *same* capability
+  (`@task-manager/mcp` tools and `@task-manager/server`'s `/api/v1/*` routes) expose the *same* capability
   set. When adding or changing a capability, put the logic in the shared `TaskService`
   (`mcp/services/TaskService.mjs`) **first**, then expose it on **both** transports — an MCP
   tool in `mcp/tools/` and a REST route in `server/`. Never implement behaviour in one
@@ -96,11 +96,11 @@ launchd lifecycle.
 ## Commands (run from this workspace root)
 
 ```bash
-pnpm dev      # @tasks/server in watch mode (node --watch server.mjs)
-pnpm start    # @tasks/server once
-pnpm mcp      # @tasks/mcp stdio server
-pnpm setup    # @tasks/mcp — install the required Taskwarrior UDAs (idempotent)
-pnpm test     # @tasks/server service tests (node --test, NODE_ENV=test enforced)
+pnpm dev      # @task-manager/server in watch mode (node --watch server.mjs)
+pnpm start    # @task-manager/server once
+pnpm mcp      # @task-manager/mcp stdio server
+pnpm setup    # @task-manager/mcp — install the required Taskwarrior UDAs (idempotent)
+pnpm test     # @task-manager/server service tests (node --test, NODE_ENV=test enforced)
 pnpm test:e2e # Playwright E2E suite (real app on a disposable store, :4199) — see e2e/README.md
 ```
 
@@ -108,7 +108,7 @@ pnpm test:e2e # Playwright E2E suite (real app on a disposable store, :4199) —
 
 Two suites, both isolated from the production store — a spec can never touch real tasks.
 
-- **Service tests** (`pnpm test`, or `pnpm --filter @tasks/server test`) — `node --test` over
+- **Service tests** (`pnpm test`, or `pnpm --filter @task-manager/server test`) — `node --test` over
   `server/service-test/**/*.service-spec.mjs`. The harness (`test-store.mjs` builds a scratch
   `.taskrc` with the exact UDA snippet `pnpm setup` installs; `test-api-service.mjs`,
   `test-mcp-client.mjs`) exercises **both transports** — the REST routes and the MCP tools —
@@ -132,8 +132,8 @@ Two suites, both isolated from the production store — a spec can never touch r
 The app's CSS is a committed Tailwind build artifact (run from this workspace root):
 
 ```bash
-pnpm --filter @tasks/app css        # rebuild app.css from tailwind.src.css on change (--watch)
-pnpm --filter @tasks/app css:build  # one-shot minified build of app.css
+pnpm --filter @task-manager/app css        # rebuild app.css from tailwind.src.css on change (--watch)
+pnpm --filter @task-manager/app css:build  # one-shot minified build of app.css
 ```
 
 Edit `app/tailwind.src.css` (the source), never `app/app.css` (the built, committed output).

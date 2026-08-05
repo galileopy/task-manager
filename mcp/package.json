@@ -1,5 +1,5 @@
 {
-  "name": "@tasks/mcp",
+  "name": "@task-manager/mcp",
   "private": true,
   "type": "module",
   "version": "0.1.0",
