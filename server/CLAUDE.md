@@ -9,7 +9,7 @@ A single Node/Express app (`server.mjs`) that serves two surfaces from the same 
 1. **`GET /`** — a static Elm app (`../app/dashboard.html` mounting the compiled `../app/dashboard-elm.js`, source `../app/src/Dashboard.elm`) hydrated by **`GET /api/v1/dashboard`** (JSON view model). The server no longer renders HTML for the homepage.
 2. **`POST /mcp`** — an MCP server exposing the task manager as tools (Streamable HTTP). The tools live in `../mcp/tools/` and are registered in `../mcp/server.mjs` (`buildTools`); each has a matching REST route (transport parity — see Architecture).
 
-ESM throughout (`.mjs`, `"type": "module"`). Part of the `tasks-workspace` **pnpm workspace** under `../` (`@tasks/mcp`, `@tasks/shared`, `@tasks/app`, plus the design-stage `orchestrator/`) — see `../CLAUDE.md`. No TypeScript, no linter configured.
+ESM throughout (`.mjs`, `"type": "module"`). Part of the `tasks-workspace` **pnpm workspace** under `../` (`@task-manager/mcp`, `@task-manager/shared`, `@task-manager/app`, plus the design-stage `orchestrator/`) — see `../CLAUDE.md`. No TypeScript, no linter configured.
 
 **Tests** live in `service-test/` (`*.service-spec.mjs`, `node --test`, `npm test` — `NODE_ENV=test` is enforced by `service-test.config.mjs`). The harness boots a real `createApp` against a **disposable** store (`test-store.mjs`) and drives **both** the REST routes (`test-api-service.mjs`) and the MCP tools (`test-mcp-client.mjs`), so it verifies the transport-parity invariant, not just one side. The workspace-level Playwright E2E suite (`../e2e/`) covers the browser write path.
 
@@ -17,7 +17,7 @@ ESM throughout (`.mjs`, `"type": "module"`). Part of the `tasks-workspace` **pnp
 
 ## Architecture
 
-**One service layer backs every surface.** The MCP core (`TaskService`, the tools, and the `registerMcp` wiring) lives in the sibling workspace package `@tasks/mcp` (`../mcp/`) — also installed as a stdio MCP (`claude mcp` server `tasks`). This app imports `registerMcp` from `@tasks/mcp` and `TaskService` from `@tasks/mcp/service`. `../mcp/services/TaskService.mjs` is the single wrapper around the Taskwarrior CLI (async `execFile`, read + write — `export/list/add/done/start/stop/annotate/projects`). `server.mjs` constructs exactly one `TaskService` (`const tasks = new TaskService()`) and shares it three ways: the MCP tools get the full instance (`registerMcp(app, { tasks })`), the dashboard **read** path gets a frozen **read-only view** (`const view = tasks.readOnly()` — exposes only `export/list/projects`), and the **write** routes (below) use the full instance directly. So the read path structurally cannot mutate tasks, while everything funnels through one source of truth for how the `task` binary is invoked (the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags and JSON parsing all live in `TaskService`).
+**One service layer backs every surface.** The MCP core (`TaskService`, the tools, and the `registerMcp` wiring) lives in the sibling workspace package `@task-manager/mcp` (`../mcp/`) — also installed as a stdio MCP (`claude mcp` server `tasks`). This app imports `registerMcp` from `@task-manager/mcp` and `TaskService` from `@task-manager/mcp/service`. `../mcp/services/TaskService.mjs` is the single wrapper around the Taskwarrior CLI (async `execFile`, read + write — `export/list/add/done/start/stop/annotate/projects`). `server.mjs` constructs exactly one `TaskService` (`const tasks = new TaskService()`) and shares it three ways: the MCP tools get the full instance (`registerMcp(app, { tasks })`), the dashboard **read** path gets a frozen **read-only view** (`const view = tasks.readOnly()` — exposes only `export/list/projects`), and the **write** routes (below) use the full instance directly. So the read path structurally cannot mutate tasks, while everything funnels through one source of truth for how the `task` binary is invoked (the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags and JSON parsing all live in `TaskService`).
 
 **Dashboard data pipeline** (`server.mjs`, async): `GET /api/v1/dashboard` → `buildViewModel(view)` → `partition(view)` runs the two pending-task exports in parallel (`Promise.all`) and splits them into `active / next / inbox / waiting / someday` by the `start.any:` filter and the tags `in`, `waiting`, `someday`, `next` — **a pending task with no tags at all falls into `inbox`** so an untagged capture is never dropped → `decorateTask()` computes due/started labels, pills, urgency, and the sort fields `project`/`urgency`/`dueISO`. The view model is **flat, not project-grouped**:
 
@@ -45,7 +45,7 @@ pnpm setup                           # from the workspace root; idempotent
 TASKS_ROOT=$HOME/.tasks pnpm setup   # honours the same store resolution as the service
 ```
 
-`../mcp/setup.mjs` checks `task`, resolves the same store as `TaskService` (`@tasks/mcp/config`), creates a minimal `.taskrc` if missing, then asks the service what the store already has (`contractStatus()`) before writing anything. See the contract section in `../CLAUDE.md` for what it owns and why it defers to the gtd plugin. For the GTD reports, contexts and aliases, run `/gtd:init` — those are the plugin's, not ours.
+`../mcp/setup.mjs` checks `task`, resolves the same store as `TaskService` (`@task-manager/mcp/config`), creates a minimal `.taskrc` if missing, then asks the service what the store already has (`contractStatus()`) before writing anything. See the contract section in `../CLAUDE.md` for what it owns and why it defers to the gtd plugin. For the GTD reports, contexts and aliases, run `/gtd:init` — those are the plugin's, not ours.
 
 **Making the store the machine default (`pnpm setup --default`):** a bare `task` (an agent unaware of the `claude-tasks` alias or where the config lives) reads only `~/.taskrc` — Taskwarrior has no cwd-based discovery. `--default` injects a marker-guarded `include <TASKS_ROOT>/.taskrc` into `~/.taskrc` **in place** (backs it up, appends so the store's `data.location` wins, idempotent), so `task` and `claude-tasks` resolve to the same store. It's a global change, opt-in and run once; plain `pnpm setup` never touches `~/.taskrc`. Guarded: it refuses to repoint a `~/.taskrc` that already points at a *non-empty foreign* store unless `--force` (a backup is always made first). Resolve `TASKS_ROOT` explicitly on the CLI — a plain shell has none exported, so it would otherwise fall back to `~/.tasks`.
 
@@ -63,7 +63,7 @@ npm start        # node server.mjs
 Run by hand it defaults to `PORT=4173`; the launchd service overrides to `1024`.
 
 Env vars — `PORT`, `TASK_BIN` (default `task`), and the store, resolved by
-`@tasks/mcp/config`: **`TASKS_ROOT`** → `$XDG_DATA_HOME/tasks` → `~/.tasks` gives the
+`@task-manager/mcp/config`: **`TASKS_ROOT`** → `$XDG_DATA_HOME/tasks` → `~/.tasks` gives the
 taskrc (`<root>/.taskrc`), data dir (`<root>/.task`), sidecar
 (`<root>/.task/gtd-sidecar.json`) and logs (`<root>/logs`). `TASKRC` and `SIDECAR_PATH`
 override their derived paths. Optional `WORKBENCH_DIR` mounts a Task Workbench's
@@ -99,7 +99,7 @@ The app runs continuously as a per-user LaunchAgent on **`http://localhost:1024`
 - **lifecycle:** `RunAtLoad` + `KeepAlive` are both true — it starts at login and launchd relaunches it **if the process exits**.
 - **logs:** `launchd.out.log` and `launchd.err.log` in this directory.
 
-**The plist is generated, not hand-written.** `service/` holds a portable installer: `buildServiceSpec(env)` (`service/spec.mjs`) derives the entry, working dir and env from `@tasks/mcp/config` + the repo's own location, and per-platform adapters (`service/adapters/{launchd,systemd,windows}.mjs`) render the native unit. Drive it via `pnpm service <cmd>` (or `node server/service/service.mjs <cmd>`):
+**The plist is generated, not hand-written.** `service/` holds a portable installer: `buildServiceSpec(env)` (`service/spec.mjs`) derives the entry, working dir and env from `@task-manager/mcp/config` + the repo's own location, and per-platform adapters (`service/adapters/{launchd,systemd,windows}.mjs`) render the native unit. Drive it via `pnpm service <cmd>` (or `node server/service/service.mjs <cmd>`):
 
 ```bash
 TASKS_ROOT=<tasks-repo> pnpm service print      # render the unit to stdout (writes nothing)

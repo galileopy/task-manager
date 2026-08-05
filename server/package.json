@@ -1,5 +1,5 @@
 {
-  "name": "@tasks/server",
+  "name": "@task-manager/server",
   "private": true,
   "type": "module",
   "version": "0.1.0",
@@ -10,8 +10,8 @@
     "test": "NODE_ENV=test node --test 'service-test/**/*.service-spec.mjs'"
   },
   "dependencies": {
-    "@tasks/mcp": "workspace:*",
-    "@tasks/shared": "workspace:*",
+    "@task-manager/mcp": "workspace:*",
+    "@task-manager/shared": "workspace:*",
     "@modelcontextprotocol/sdk": "^1.29.0",
     "express": "^4.21.0",
     "express-handlebars": "^8.0.1",

@@ -1,6 +1,6 @@
 // Shared GTD vocabulary — the contract between the app (browser) and the
-// backends (Node). Imported by Node via the `@tasks/shared` workspace package
-// (`@tasks/shared/vocab`) and by the browser via the server-served URL
+// backends (Node). Imported by Node via the `@task-manager/shared` workspace package
+// (`@task-manager/shared/vocab`) and by the browser via the server-served URL
 // `/shared/vocab.js`. These strings ARE the wire + Taskwarrior contract:
 // changing one changes API responses and the tags written to Taskwarrior.
 

@@ -3,7 +3,7 @@
 // load-bearing — the frontend reads them directly (see gtd-app/public/base.js
 // `taskMetaFragments` and the view files), so renaming one breaks the UI.
 
-import { TAG, TW_STATUS } from '@tasks/shared/vocab';
+import { TAG, TW_STATUS } from '@task-manager/shared/vocab';
 
 const DAY_MS = 24 * 3600 * 1000;
 

@@ -26,7 +26,7 @@
 #   +someday   parked, no date
 #   +tick      tickler — a deferral marker on top of a state, paired with wait:
 #   +legacy    pre-GTD task not yet triaged
-# These strings are shared by the app (`@tasks/shared/vocab` TAG, and the
+# These strings are shared by the app (`@task-manager/shared/vocab` TAG, and the
 # server's bucket partition) and by the plugin's report filters. Nothing checks
 # that the two agree: rename one and tasks silently land in the wrong bucket
 # rather than erroring. So a change here is a BREAKING change to the contract.
