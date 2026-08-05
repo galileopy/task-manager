@@ -6,6 +6,7 @@
   "scripts": {
     "start": "node server.mjs",
     "dev": "node --watch server.mjs",
+    "service": "node service/service.mjs",
     "test": "NODE_ENV=test node --test 'service-test/**/*.service-spec.mjs'"
   },
   "dependencies": {
