@@ -7,13 +7,13 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev": "pnpm --filter @tasks/server dev",
-    "start": "pnpm --filter @tasks/server start",
-    "mcp": "pnpm --filter @tasks/mcp start",
-    "setup": "pnpm --filter @tasks/mcp setup",
-    "setup:default": "pnpm --filter @tasks/mcp setup:default",
-    "service": "pnpm --filter @tasks/server service",
-    "test": "pnpm --filter @tasks/server test",
+    "dev": "pnpm --filter @task-manager/server dev",
+    "start": "pnpm --filter @task-manager/server start",
+    "mcp": "pnpm --filter @task-manager/mcp start",
+    "setup": "pnpm --filter @task-manager/mcp setup",
+    "setup:default": "pnpm --filter @task-manager/mcp setup:default",
+    "service": "pnpm --filter @task-manager/server service",
+    "test": "pnpm --filter @task-manager/server test",
     "test:e2e": "playwright test --config e2e/playwright.config.mjs"
   },
   "devDependencies": {

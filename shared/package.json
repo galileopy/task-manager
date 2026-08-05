@@ -1,5 +1,5 @@
 {
-  "name": "@tasks/shared",
+  "name": "@task-manager/shared",
   "private": true,
   "type": "module",
   "version": "0.1.0",

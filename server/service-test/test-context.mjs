@@ -9,7 +9,7 @@
 // Returns { api, mcp, config, reset, close }. `reset()` truncates the store
 // between tests; `close()` tears everything down.
 
-import { TaskService } from '@tasks/mcp/service';
+import { TaskService } from '@task-manager/mcp/service';
 import { createApp } from '../server.mjs';
 import { Sidecar } from '../gtd/sidecar.mjs';
 import { loadConfig } from './service-test.config.mjs';

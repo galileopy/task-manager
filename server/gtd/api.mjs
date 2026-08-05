@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
-import { STATUS, TAG, TW_STATUS } from '@tasks/shared/vocab';
-import { bucketMoveSpec, ERR_TASK_NOT_FOUND, ERR_WAITING_NEEDS_BLOCKER, ERR_TASK_STARTED } from '@tasks/mcp/service';
+import { STATUS, TAG, TW_STATUS } from '@task-manager/shared/vocab';
+import { bucketMoveSpec, ERR_TASK_NOT_FOUND, ERR_WAITING_NEEDS_BLOCKER, ERR_TASK_STARTED } from '@task-manager/mcp/service';
 import {
   toTaskRecord,
   withAgeDays,
