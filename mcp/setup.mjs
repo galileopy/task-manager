@@ -19,7 +19,8 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFile, writeFile, copyFile, mkdir, access } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
 import { resolveStore } from './config.mjs';
 import { TaskService } from './services/TaskService.mjs';
 import {
@@ -36,6 +37,16 @@ const execFileAsync = promisify(execFile);
 // exactly the rc that will be read — including creating it under the configured
 // root when it does not exist yet.
 const { taskBin: TASK_BIN, taskrc: TASKRC } = resolveStore(process.env);
+
+// --default: also make this store the MACHINE default (~/.taskrc), so a bare
+// `task` — a caller unaware of the alias or where the config lives — resolves to
+// it. Off unless asked: it is a global change, run knowingly once. --force lets
+// it repoint a default that currently points at a non-empty foreign store.
+const LINK_DEFAULT = process.argv.includes('--default') || process.argv.includes('--link-default');
+const FORCE = process.argv.includes('--force');
+
+const DEFAULT_MARKER_START = '# === tasks-app default entrypoint — added by setup.mjs ===';
+const DEFAULT_MARKER_END = '# === end tasks-app default entrypoint ===';
 
 // How each source reads in the report. The store is shared, so "who configured
 // this" is a real question with more than one right answer.
@@ -56,11 +67,14 @@ async function main() {
   const tasks = new TaskService({ taskBin: TASK_BIN, taskrc: TASKRC });
   const before = await tasks.contractStatus();
 
-  if (before.satisfied) return reportSatisfied(before);
+  if (before.satisfied) reportSatisfied(before);
+  else {
+    const backup = await installContract(before, created);
+    await verifyContract(tasks, backup);
+    reportInstalled();
+  }
 
-  const backup = await installContract(before, created);
-  await verifyContract(tasks, backup);
-  reportInstalled();
+  if (LINK_DEFAULT) await ensureDefaultEntrypoint();
 }
 
 // 1. Taskwarrior present?
@@ -134,11 +148,13 @@ function reportPartialStore(status) {
   log('  Appending our contract block to complete it (identical values; Taskwarrior takes the last).');
 }
 
-async function backupTaskrc() {
+const backupTaskrc = () => backupFile(TASKRC);
+
+async function backupFile(path) {
   const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '');
-  const backup = `${TASKRC}.backup.${stamp}`;
-  await copyFile(TASKRC, backup);
-  log(`✓ Backed up TASKRC → ${backup}`);
+  const backup = `${path}.backup.${stamp}`;
+  await copyFile(path, backup);
+  log(`✓ Backed up ${path} → ${backup}`);
   return backup;
 }
 
@@ -155,6 +171,80 @@ function reportInstalled() {
   log('\nSetup complete. The MCP modify/PATCH path will not error on a vanilla');
   log('Taskwarrior, and a ranked list puts +next above +someday.');
   logPluginHint();
+}
+
+// --- Machine default entrypoint (--default) ---------------------------------
+// Taskwarrior has no cwd-based config discovery: a bare `task` reads ~/.taskrc
+// and nothing else. So the only way an unaware caller falls back to this store
+// is if it IS the machine default. We inject a marker-guarded `include` of the
+// store's rc rather than a copy, so the store rc stays the single source of
+// truth, and append it so its `data.location` wins over anything above.
+async function ensureDefaultEntrypoint() {
+  const home = join(homedir(), '.taskrc');
+  if (resolve(home) === resolve(TASKRC)) {
+    return log('… The store rc IS the machine default (~/.taskrc) — nothing to link.');
+  }
+  if (!(await exists(home))) {
+    await writeFile(home, defaultBlock(), 'utf8');
+    return verifyDefault(home, 'Created');
+  }
+  const raw = await readFile(home, 'utf8');
+  if (raw.includes(DEFAULT_MARKER_START)) {
+    return log('✓ Default entrypoint already installed in ~/.taskrc — nothing to do.');
+  }
+  await guardForeignDefault(home);
+  const backup = await backupFile(home);
+  await writeFile(home, `${raw.replace(/\s*$/, '\n')}\n${defaultBlock()}`, 'utf8');
+  log(`✓ Linked ~/.taskrc → ${TASKRC} (backup ${backup})`);
+  await verifyDefault(home, 'Linked');
+}
+
+function defaultBlock() {
+  return `${DEFAULT_MARKER_START}\ninclude ${TASKRC}\n${DEFAULT_MARKER_END}\n`;
+}
+
+// Refuse to repoint a default that already points at a DIFFERENT store holding
+// real tasks — that is someone's live Taskwarrior, not ours to hijack. Same
+// store (already pointing here) or an empty one is fine to take over.
+async function guardForeignDefault(home) {
+  const current = await dataLocation(home);
+  if (current && resolve(current) === resolve(await dataLocation(TASKRC))) return;
+  const count = await taskCount(home);
+  if (count > 0 && !FORCE) {
+    fail(
+      `~/.taskrc already points at a store with ${count} task(s) (${current}) that is not the app store.\n` +
+        `  Refusing to repoint it. Re-run with --force to override — a timestamped backup is always made first.`,
+    );
+  }
+}
+
+async function verifyDefault(home, verb) {
+  const resolved = await dataLocation(home);
+  const expected = await dataLocation(TASKRC);
+  if (!resolved || resolve(resolved) !== resolve(expected)) {
+    fail(`${home} does not resolve to the store data dir (${expected}); got ${resolved}.`);
+  }
+  log(`✓ ${verb} ~/.taskrc — a bare \`task\` now uses ${resolved}`);
+}
+
+// Read one config value / the task count THROUGH a given rc, so we see exactly
+// what a bare `task` reading that rc would.
+async function dataLocation(rc) {
+  const { stdout } = await execFileAsync(TASK_BIN, [`rc:${rc}`, 'rc.confirmation=off', '_show'], { encoding: 'utf8' });
+  return /^data\.location=(.*)$/m.exec(stdout)?.[1]?.trim() || null;
+}
+
+async function taskCount(rc) {
+  try {
+    const { stdout } = await execFileAsync(
+      TASK_BIN,
+      [`rc:${rc}`, 'rc.verbose=nothing', 'rc.confirmation=off', 'count'],
+      { encoding: 'utf8' },
+    );
+    return Number(stdout.trim()) || 0;
+  } catch {
+    return 0;
+  }
 }
 
 async function exists(p) {

@@ -47,6 +47,8 @@ TASKS_ROOT=$HOME/.tasks pnpm setup   # honours the same store resolution as the 
 
 `../mcp/setup.mjs` checks `task`, resolves the same store as `TaskService` (`@tasks/mcp/config`), creates a minimal `.taskrc` if missing, then asks the service what the store already has (`contractStatus()`) before writing anything. See the contract section in `../CLAUDE.md` for what it owns and why it defers to the gtd plugin. For the GTD reports, contexts and aliases, run `/gtd:init` — those are the plugin's, not ours.
 
+**Making the store the machine default (`pnpm setup --default`):** a bare `task` (an agent unaware of the `claude-tasks` alias or where the config lives) reads only `~/.taskrc` — Taskwarrior has no cwd-based discovery. `--default` injects a marker-guarded `include <TASKS_ROOT>/.taskrc` into `~/.taskrc` **in place** (backs it up, appends so the store's `data.location` wins, idempotent), so `task` and `claude-tasks` resolve to the same store. It's a global change, opt-in and run once; plain `pnpm setup` never touches `~/.taskrc`. Guarded: it refuses to repoint a `~/.taskrc` that already points at a *non-empty foreign* store unless `--force` (a backup is always made first). Resolve `TASKS_ROOT` explicitly on the CLI — a plain shell has none exported, so it would otherwise fall back to `~/.tasks`.
+
 **Reading the contract at runtime:** `GET /api/v1/contract` and the `store_contract` MCP tool both return `{ satisfied, missing, source, installedVersion, expectedVersion, keys }`. Reach for either when a write fails on an unknown attribute, or a capped/urgency-sorted list comes back ignoring the GTD buckets — both mean the store is missing part of the contract.
 
 ## Commands
