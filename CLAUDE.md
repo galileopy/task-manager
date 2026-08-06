@@ -89,6 +89,14 @@ launchd lifecycle.
     marker only makes *plugin-then-app* clean. Fixing the other order needs a change in
     the plugin repo.
 
+- **We own the operations, so we don't brand them.** Every MCP tool is `verb_noun`
+  (`add_task`, `capture_task`, `clarify_task`, `list_tickler`, `set_tickler`) and every
+  REST route lives under the noun's tree (`POST /api/v1/tasks/capture`,
+  `POST /api/v1/tasks/:id/tickler`). No `gtd_` prefix and no `/gtd/*` path: GTD is the
+  workflow these operations serve, not a vendor we namespace under — and the **gtd
+  plugin** is a separate artifact that reads the taskrc and the CLI, never our tool
+  names, so it is unaffected by what we call them. Renaming one of these is a breaking
+  change to a chat session's cached tool schema, not to the plugin.
 - **Transport parity — every MCP tool has a matching REST endpoint.** The two transports
   (`@task-manager/mcp` tools and `@task-manager/server`'s `/api/v1/*` routes) expose the *same* capability
   set. When adding or changing a capability, put the logic in the shared `TaskService`

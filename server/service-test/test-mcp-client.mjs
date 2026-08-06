@@ -88,15 +88,15 @@ export class TestMcpClient {
   storeContract() {
     return this.#call('store_contract', {});
   }
-  gtdCapture(description) {
-    return this.#call('gtd_capture', { description });
+  capture(description) {
+    return this.#call('capture_task', { description });
   }
-  gtdClarify(args) {
-    return this.#call('gtd_clarify', args);
+  clarify(args) {
+    return this.#call('clarify_task', args);
   }
   // Same call, for the cases where the tool is expected to reject.
-  gtdClarifyExpectingError(args) {
-    return this.#callExpectingError('gtd_clarify', args);
+  clarifyExpectingError(args) {
+    return this.#callExpectingError('clarify_task', args);
   }
   // Defer an EXISTING task into the tickler.
   setTickler(uuid, date) {

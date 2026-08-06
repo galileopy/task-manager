@@ -1,7 +1,9 @@
 // The tickler pair — two clear operations, both on both transports:
 //   add_tickler : create a NEW task straight into the tickler (one call).
-//   set_tickler : defer an EXISTING task into the tickler (the former
-//                 gtd_tickle, renamed to drop the branding).
+//   set_tickler : defer an EXISTING task into the tickler.
+//
+// Both are unbranded verbs, and each has exactly one REST twin:
+// POST /tasks/tickler (add) and POST /tasks/:id/tickler (set).
 //
 // A tickler is a task parked with +tick and a future wait, so it leaves the
 // pending set until the return date and shows only in the tickler list — never
@@ -74,7 +76,7 @@ describe('tickler: add a new one / set one on an existing task', () => {
   // --- set_tickler: defer an existing task (the renamed verb) -----------------
 
   it('set_tickler defers an existing task, clearing GTD-state tags (MCP)', async () => {
-    const cap = await ctx.mcp.gtdCapture('file taxes'); // arrives +in
+    const cap = await ctx.mcp.capture('file taxes'); // arrives +in
     const done = await ctx.mcp.setTickler(cap.uuid, FUTURE);
     assertIsTickler(done);
 

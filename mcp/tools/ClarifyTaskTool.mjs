@@ -3,10 +3,10 @@ import { stripId } from './present.mjs';
 
 /** @implements {import('../types/IServerTool.mjs').IServerTool} */
 export class ClarifyTaskTool {
-  name = 'gtd_clarify';
+  name = 'clarify_task';
 
   description = `
-GTD clarify — sort an inbox ("+in") task into a bucket. Clears every GTD-state
+Clarify — sort an inbox ("+in") task into a bucket. Clears every GTD-state
 tag and sets the target bucket; optionally assigns a project and, for "waiting",
 records who it's blocked on. For a dated tickler defer use set_tickler instead.
 

@@ -110,7 +110,7 @@ export const seed = {
   // Tickler parked on a date (YYYY-MM-DD); drops off every list until the date.
   async tickler(request, title, date) {
     const t = await createInbox(request, title);
-    return postJson(request, `/api/v1/tasks/${t.id}/tick`, { date });
+    return postJson(request, `/api/v1/tasks/${t.id}/tickler`, { date });
   },
   // A next action scoped to a project.
   async projectTask(request, title, projectId) {

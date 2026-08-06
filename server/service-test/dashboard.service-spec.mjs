@@ -100,8 +100,8 @@ describe('dashboard partition', () => {
   // view model breaks the whole page, not just the one control — hence a spec on
   // the field being present (and null, not absent) even when unset.
   it('exposes waitingOn so a row can prefill its blocker', async () => {
-    const blocked = await ctx.mcp.gtdCapture('dash blocked task');
-    await ctx.mcp.gtdClarify({ uuid: blocked.uuid, bucket: 'waiting', waitingOn: 'Legal' });
+    const blocked = await ctx.mcp.capture('dash blocked task');
+    await ctx.mcp.clarify({ uuid: blocked.uuid, bucket: 'waiting', waitingOn: 'Legal' });
     const { uuid: plainUuid } = await ctx.mcp.addTask({ description: 'dash plain task', tags: ['next'] });
 
     const dash = (await ctx.api.dashboard()).body;

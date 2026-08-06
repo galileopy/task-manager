@@ -90,7 +90,7 @@ describe('taskrc contract status', () => {
   it('separates the parked buckets — waiting sits above someday and the inbox', async () => {
     await ctx.mcp.addTask({ description: 'blocked thing', tags: ['waiting'] });
     await ctx.mcp.addTask({ description: 'park this', tags: ['someday'] });
-    await ctx.mcp.gtdCapture('unclarified thing');
+    await ctx.mcp.capture('unclarified thing');
 
     const urgency = await urgencyByDescription();
 
@@ -99,7 +99,7 @@ describe('taskrc contract status', () => {
   });
 
   it('takes the next action, not the parked one, when a limit has to choose', async () => {
-    await ctx.mcp.gtdCapture('unclarified thing');
+    await ctx.mcp.capture('unclarified thing');
     await ctx.mcp.addTask({ description: 'clarified thing', tags: ['next'] });
 
     const [top] = await ctx.mcp.listTasks({ limit: 1 });

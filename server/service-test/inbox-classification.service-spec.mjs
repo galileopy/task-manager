@@ -53,10 +53,10 @@ describe('inbox classification is one reading across every surface', () => {
   it('dashboard, REST and MCP report the identical inbox set', async () => {
     const topic = await ctx.mcp.addTask({ description: 'topic only', tags: ['errand'] });
     const bare = await ctx.mcp.addTask({ description: 'bare capture' });
-    const captured = await ctx.mcp.gtdCapture('proper inbox drop');
+    const captured = await ctx.mcp.capture('proper inbox drop');
     // Not inbox — must be absent from all three.
     await ctx.mcp.addTask({ description: 'a next action', tags: ['next'] });
-    await ctx.mcp.gtdClarify({ uuid: (await ctx.mcp.gtdCapture('someday item')).uuid, bucket: 'someday' });
+    await ctx.mcp.clarify({ uuid: (await ctx.mcp.capture('someday item')).uuid, bucket: 'someday' });
 
     const dash = new Set(await inboxUuidsOnDashboard());
     const rest = new Set(await inboxIdsOverRest());

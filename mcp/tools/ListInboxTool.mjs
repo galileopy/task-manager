@@ -13,7 +13,7 @@ that includes a decision-free capture (+in), a bare task, and one carrying only
 topic tags. A still-asleep tickler (a future return date) is excluded. This is
 the same reading as the dashboard's inbox bucket and the REST /tasks/inbox route.
 
-Use this to find what needs clarifying, then gtd_clarify each item into a bucket.
+Use this to find what needs clarifying, then clarify_task each item into a bucket.
 
 Returns:
   - JSON array of task objects (uuid, description, project, tags, status, urgency).
