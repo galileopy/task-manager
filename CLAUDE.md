@@ -16,6 +16,22 @@ The app runs continuously as a launchd service on **`http://localhost:1024`** (d
 `/`, MCP at `/mcp`). See `server/CLAUDE.md` for the service, its render/data pipeline, and
 launchd lifecycle.
 
+**We are a layer around Taskwarrior — not a replacement for it, and not a distributor of
+it.** Decided 2026-08-06, and it settles two questions that keep coming back:
+
+- **We don't reimplement the store.** Taskwarrior 3.x keeps its data in SQLite via
+  TaskChampion, but TaskChampion is only storage, sync and undo — the CLI above it owns
+  the taskrc, the filter grammar, urgency, recurrence generation, virtual tags and
+  contexts. Going at the FFI (or the SQLite) buys storage and leaves every one of those
+  semantics to rewrite, so every read and write goes through the `task` binary.
+- **We don't ship the binary.** Taskwarrior is a **required dependency** the user
+  installs; bundling it was rejected on ownership, not feasibility (the binary is a
+  single self-contained MIT-licensed Mach-O and would bundle fine) — shipping it makes us
+  responsible for its upgrades and for pinning versions against the store's version
+  table, which is a distributor's job. So "not installed" is an ordinary setup state we
+  explain: `pnpm run setup` and the server's boot guard both refuse with the same install
+  line rather than failing later on a `spawn task ENOENT`.
+
 ## Packages
 
 | Dir | Package | Role |
