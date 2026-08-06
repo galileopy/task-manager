@@ -44,8 +44,15 @@ export const SOURCE = Object.freeze({
 
 // A key that only the gtd plugin's snippet writes, used to tell its block apart
 // from a hand-rolled rc. Its reports are the plugin's whole reason for existing,
-// so this is the most stable signal available.
+// so this is the most stable signal available. Only reachable for a pre-0.13.0
+// plugin install, which wrote no marker; from 0.13.0 the fence below answers first.
 const PLUGIN_SIGNAL_KEY = 'report.in.filter';
+
+// The fence `gtd:init` wraps its own append in (init SKILL.md, Step 5). We never
+// write it, so a contract block inside it was written by the plugin. Prefixes
+// only: the opening line ends in prose the plugin owns and may reword.
+const PLUGIN_FENCE_START = '# === GTD Configuration';
+const PLUGIN_FENCE_END = '# === end GTD Configuration';
 
 const snippet = readFileSync(SNIPPET_PATH, 'utf8');
 
@@ -108,9 +115,30 @@ export function versionMatches(status) {
 }
 
 function detectSource({ show, baseline, taskrc }) {
-  if (taskrc.includes(MARKER_START)) return SOURCE.APP;
+  // The marker alone no longer names the writer. From gtd 0.13.0 the plugin's
+  // snippet carries it too — deliberately, since that shared marker is what
+  // keeps either install order down to one block. What still separates them is
+  // WHERE the block sits: gtd:init fences everything it appends, so a
+  // plugin-written block is inside that fence and ours never is.
+  if (taskrc.includes(MARKER_START)) {
+    return contractBlockIsPluginFenced(taskrc) ? SOURCE.PLUGIN : SOURCE.APP;
+  }
   if (!declaresContractConfig(show, baseline)) return SOURCE.NONE;
+  // No marker at all: a pre-0.13.0 plugin install, or someone's own rc.
   return isSet(show, PLUGIN_SIGNAL_KEY) ? SOURCE.PLUGIN : SOURCE.EXTERNAL;
+}
+
+// Is the contract block inside the fence gtd:init wraps its append in? Matched
+// on the fence's stable prefix, because its opening line carries trailing prose
+// ("— added by gtd:init") that is the plugin's to reword.
+function contractBlockIsPluginFenced(taskrc) {
+  const fenceStart = taskrc.indexOf(PLUGIN_FENCE_START);
+  if (fenceStart === -1) return false;
+  const marker = taskrc.indexOf(MARKER_START);
+  const fenceEnd = taskrc.indexOf(PLUGIN_FENCE_END, fenceStart);
+  // An unterminated fence runs to end-of-file; treat it as open-ended rather
+  // than as "not fenced", so a truncated rc doesn't silently read as ours.
+  return marker > fenceStart && (fenceEnd === -1 || marker < fenceEnd);
 }
 
 // Does the store set any contract key that Taskwarrior does NOT already ship? A
