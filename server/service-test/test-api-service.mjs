@@ -38,6 +38,11 @@ export class TestApiService {
   next(uuid) {
     return this.#json('POST', `/tasks/${uuid}/next`);
   }
+  // The SPA write tree's tickle — what the dashboard row's date form posts.
+  // Distinct from setTickler(), which is the /api/v1 twin; both defer a task.
+  tick(uuid, date) {
+    return this.#json('POST', `/tasks/${uuid}/tick`, { date });
+  }
   annotate(uuid, note) {
     return this.#json('POST', `/tasks/${uuid}/annotate`, { note });
   }
