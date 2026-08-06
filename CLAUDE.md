@@ -144,6 +144,33 @@ Edit `app/tailwind.src.css` (the source), never `app/app.css` (the built, commit
 
 Normally you don't run these — the server is a launchd service (`server/CLAUDE.md`).
 
+## Finding work on this repo
+
+This repo's own backlog lives in the Taskwarrior store it manages, under the projects
+`tasks-app` (the app: server, MCP, Elm frontend, packaging) and `tasks-app.haskell`
+(the Monomer/Haskell desktop-client exploration). Read it through the `tasks` MCP —
+the same store the app serves, so a task written from chat, the CLI, or the dashboard
+is one item:
+
+```
+list_tasks { project: "tasks-app" }           # + "tasks-app.haskell" for the desktop spike
+list_tasks { project: "tasks-app", tag: "next" }   # only what's actionable now
+```
+
+Read the **annotations**, not just the description — a task here carries its diagnosis
+(`file:line`, why the symptom follows, what was already re-verified and when) and its
+scope updates after partial merges. That's the input to step 1 of the implementation
+loop below; don't re-derive it.
+
+Pick by GTD tag: `+next` is actionable, `+someday` is not started work, `+in` is
+unclarified capture. Rank within `+next` by urgency (`list_tasks` returns it sorted).
+When you start one, `start_task`; when it's merged, `complete_task`; when the scope
+shifts mid-work, `annotate_task` rather than rewriting the description.
+
+New friction found while working here becomes a task under `project:tasks-app` in the
+same session — that rule already applies to gaps in the MCP's own tool coverage (see
+`mcp/server.mjs`), and it applies just as well to anything else you had to work around.
+
 ## The implementation loop
 
 Every change here follows the same five steps, in order. **Step 4 is not optional** —
