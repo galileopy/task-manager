@@ -288,9 +288,13 @@ async function partition(tasks, nowMs) {
     // topic-tagged-but-stateless task (classifyState's fallthrough) reaches the
     // inbox here too, instead of falling into no bucket (bug 1e131cf6).
     const state = classifyState(t);
-    // A still-asleep tickler (future return date held in `due`, so the row is
-    // status:pending and reads as inbox) shows only in the tickler tab. A future
-    // `wait` already flips the row to status:waiting, so it never reaches here.
+    // Hold back a still-asleep tickler. A future `wait` already flips the row to
+    // status:waiting (so it never reaches this pending loop, and the tickler tab
+    // — a status:waiting export — is where it shows). The one case that does
+    // reach here is a tickler dated by `due` alone with no `wait`: it stays
+    // status:pending, so we skip it from the dashboard buckets — but the tickler
+    // tab won't show it either (it isn't status:waiting), so it currently shows
+    // nowhere. That gap is tracked in f37e3def; fix this comment with it.
     if (state === STATE.INBOX && isDeferredFutureTw(t, nowMs)) continue;
     buckets[state].push(t);
   }
