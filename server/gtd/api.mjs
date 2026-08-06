@@ -201,8 +201,9 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   // TASKS — literal sub-routes BEFORE :id
   // =========================================================================
   r.get('/tasks/inbox', asyncRoute(async (_req, res) => {
-    const now = Date.now();
-    const items = (await pendingRecords()).filter((t) => t.status === STATUS.INBOX && !isDeferredFuture(t, now));
+    // Delegates to the shared classifier (TaskService.inbox) — the same reading
+    // as the list_inbox tool and the dashboard inbox bucket.
+    const items = (await tasks.inbox()).map(toTaskRecord);
     res.json({ count: items.length, items });
   }));
 

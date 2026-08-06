@@ -7,6 +7,7 @@
   "exports": {
     ".": "./server.mjs",
     "./service": "./services/TaskService.mjs",
+    "./gtd-state": "./services/gtd-state.mjs",
     "./config": "./config.mjs",
     "./contract": "./contract.mjs"
   },
