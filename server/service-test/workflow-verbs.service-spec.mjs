@@ -50,6 +50,58 @@ describe('workflow verbs (capture / clarify / tickle)', () => {
     assert.ok(done.wait, 'wait date set');
   });
 
+  // Tickle has a THIRD surface: the SPA write route the dashboard row's date
+  // form posts to (POST /tasks/:uuid/tick, no /api/v1 prefix). It used to spell
+  // the defer out itself — the same wait/due/+tick/clear-state-tags spec as
+  // TaskService.tickle, copied — so the two could drift apart unnoticed. It had
+  // no service-test coverage at all, only e2e through the UI, which is exactly
+  // how the copy stayed invisible. These pin it to the same outcome.
+  it('tickle parks the task the same way from the SPA write route', async () => {
+    const t = await ctx.mcp.capture('renew the SPA license');
+    const res = await ctx.api.tick(t.uuid, '2099-01-01');
+    assert.equal(res.status, 200);
+
+    const [tw] = await ctx.mcp.listTasks({ search: 'renew the SPA license', status: 'all' });
+    assert.ok([...tw.tags].includes('tick'), 'carries +tick');
+    assert.ok(!['in', 'next', 'waiting', 'someday'].some((g) => tw.tags.includes(g)),
+      'GTD-state tags cleared');
+    assert.ok(tw.wait, 'wait date set');
+  });
+
+  it('the SPA write route rejects a date that is not YYYY-MM-DD', async () => {
+    const t = await ctx.mcp.capture('bad date via the SPA route');
+    const res = await ctx.api.tick(t.uuid, 'next tuesday');
+    assert.equal(res.status, 400);
+
+    const [tw] = await ctx.mcp.listTasks({ search: 'bad date via the SPA route' });
+    assert.equal([...tw.tags].includes('tick'), false, 'not deferred by a rejected date');
+  });
+
+  it('all three tickle surfaces produce the same deferred shape', async () => {
+    const viaMcp = await ctx.mcp.capture('tickle via mcp');
+    const viaRest = await ctx.mcp.capture('tickle via rest');
+    const viaSpa = await ctx.mcp.capture('tickle via spa');
+
+    await ctx.mcp.setTickler(viaMcp.uuid, '2099-01-01');
+    await ctx.api.setTickler(viaRest.uuid, '2099-01-01');
+    await ctx.api.tick(viaSpa.uuid, '2099-01-01');
+
+    const shape = (tw) => ({
+      tick: [...tw.tags].includes('tick'),
+      stateTags: ['in', 'next', 'waiting', 'someday'].filter((g) => tw.tags.includes(g)),
+      wait: tw.wait,
+      due: tw.due,
+    });
+    const rows = await Promise.all(
+      [viaMcp, viaRest, viaSpa].map(async (t) => {
+        const [tw] = await ctx.mcp.listTasks({ search: t.description, status: 'all' });
+        return shape(tw);
+      }),
+    );
+    assert.deepEqual(rows[1], rows[0], 'REST matches MCP');
+    assert.deepEqual(rows[2], rows[0], 'the SPA route matches MCP');
+  });
+
   // Parity with the dashboard partition: GET /api/v1/tasks/inbox must hide a
   // tickler whose return date lives in `due` rather than `wait`, since a
   // due-only tickler is still status:pending and reads as inbox.

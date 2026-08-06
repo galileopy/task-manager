@@ -553,12 +553,12 @@ export function createApp({ tasks, sidecar }) {
         .json({ ok: false, error: 'a date (YYYY-MM-DD) is required for a tickler' });
     }
     try {
-      const task = await tasks.modify(req.params.uuid, {
-        wait: date,
-        due: date,
-        addTags: [TAG.TICK],
-        removeTags: [TAG.NEXT, TAG.IN, TAG.WAITING, TAG.SOMEDAY],
-      });
+      // The defer spec (wait+due, +tick, clear the state tags) belongs to
+      // TaskService.tickle, which the /api/v1 twin also calls. This route used
+      // to spell it out again via modify(); two copies of one operation is how
+      // they drift. The date check above stays so the SPA gets its own error
+      // envelope rather than the service's raw throw.
+      const task = await tasks.tickle(req.params.uuid, { date });
       res.json({ ok: true, task });
     } catch (err) {
       sendWriteError(res, err);
