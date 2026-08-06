@@ -122,6 +122,21 @@ describe('pnpm setup installs the contract', () => {
     assert.match(stdout, /contract/i);
   });
 
+  // A brand-new store is not blank to `task _show` — Taskwarrior ships a few of
+  // our contract keys as defaults. It must still read as `none`, not `external`,
+  // and a first-ever setup must not warn about a foreign store it is completing.
+  it('reads a brand-new store as source none, and setup does not warn of a foreign store', async () => {
+    const dataDir = join(root, '.task');
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(taskrcPath(), `data.location=${dataDir}\n`, 'utf8');
+
+    const before = await statusOf();
+    assert.equal(before.source, SOURCE.NONE, 'a fresh store is none, not external');
+
+    const { stdout } = await runSetup();
+    assert.doesNotMatch(stdout, /partly configured/i, 'no foreign-store warning on a fresh install');
+  });
+
   it('is idempotent — a second run changes nothing', async () => {
     await runSetup();
     const first = await readFile(taskrcPath(), 'utf8');
