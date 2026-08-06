@@ -83,11 +83,15 @@ launchd lifecycle.
     bucket partition, and the plugin's report filters. Nothing checks agreement — a
     rename silently mis-buckets instead of erroring, so it is a breaking change. Compat
     rules are written into the snippet's header; keep them there, not scattered.
-  - **Known gap (deliberate, out of scope here):** `gtd:init` appends its snippet
-    unconditionally, so *app-then-plugin* ends with both blocks declaring the same keys.
-    Values are identical and Taskwarrior takes the last, so it is harmless — but the
-    marker only makes *plugin-then-app* clean. Fixing the other order needs a change in
-    the plugin repo.
+  - **Both install orders are clean, and the marker is what makes them so.** The
+    plugin's own snippet wraps the same keys in the same
+    `# === gtd-taskrc-contract ===` / `# contract-version=` markers, and `gtd:init`
+    greps for them before appending: seeing the app's block, it splices the
+    contract-wrapped portion out and installs only what is *its* — reports, contexts,
+    settings, theme, aliases. So *plugin-then-app* and *app-then-plugin* both end with
+    exactly one contract block. (This was a real gap until gtd 0.13.0 / `a60281d` in
+    the plugin repo, `galileopy/skills`.) The dependency runs both ways: if the app's
+    `contract-version` moves past 1, the plugin's snippet needs the same bump.
 
 - **We own the operations, so we don't brand them.** Every MCP tool is `verb_noun`
   (`add_task`, `capture_task`, `clarify_task`, `list_tickler`, `set_tickler`) and every
