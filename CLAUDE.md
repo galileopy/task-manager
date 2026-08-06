@@ -5,9 +5,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Overview
 
 `tasks-workspace` — a **pnpm workspace** (private, ESM throughout, Node ≥ 22) implementing a
-local-first GTD task manager on top of **Taskwarrior**. One Taskwarrior data store (via
-`TASKRC` = `<tasks-repo>/.taskrc`) backs a local web app, an MCP server, and a set of
-GTD skills. No TypeScript, no bundler. Two test suites (both run against a **disposable**
+local-first GTD task manager on top of **Taskwarrior**. One Taskwarrior data store — on the
+default install Taskwarrior's own (`~/.taskrc` + `~/.task`) — backs a local web app, an MCP
+server, and a set of GTD skills; our own state (the sidecar) lives separately in an app data
+dir (`~/.local/state/task-manager`), never inside Taskwarrior's data dir. No TypeScript, no bundler. Two test suites (both run against a **disposable**
 store, never the real one): `node --test` **service tests** and a **Playwright** E2E suite —
 see Commands and Testing below.
 
@@ -21,7 +22,7 @@ launchd lifecycle.
 |-----|---------|------|
 | `server/` | `@task-manager/server` | Express app. Hosts the static SPA (`GET /` → `app/dashboard.html`), the `GET /api/v1/dashboard` and `GET /api/v1/done` view models, the task **write** routes (`POST /tasks…`), the GTD REST API (`server/gtd/api.mjs`, `/api/v1/*` PATCH etc.), and mounts the MCP at `/mcp` via `registerMcp`. **Has its own `CLAUDE.md`**. |
 | `app/` | `@task-manager/app` | The static frontend, **written in Elm**. Sources live in `app/src/` (one module per page + shared `Api`/`Ui`/`Dates`/`TaskList`/`Catalog` — the last being the dashboard+Done catalog table: row shape, filters, sorters, row cells); each page compiles to a committed `app/<page>-elm.js` mounted by its `app/<page>.html` (`Elm.<Module>.init({node, flags})`). Multi-page (dashboard, done, inbox, waiting, someday, today, project(s), ready, tickler, weekly-review, settings, capture); `base.js` keeps only the page shell (nav, theme, command palette). CSS is built by the Tailwind CLI from `tailwind.src.css` (which `@source`-scans the `.elm` sources) into the committed `app.css` (`pnpm --filter @task-manager/app css` / `css:build`) — edit `tailwind.src.css`, never `app.css`. Served by `@task-manager/server`. Compile: `ELM=$(find ../node_modules/.pnpm/elm* -name elm -type f -path '*bin*' | head -1); "$ELM" make src/<Module>.elm --optimize --output=<page>-elm.js` from `app/` (npx does not work). |
-| `mcp/` | `@task-manager/mcp` | The Taskwarrior MCP core. `config.mjs` (`@task-manager/mcp/config`) resolves **where the data lives** — `TASKS_ROOT` → `$XDG_DATA_HOME/tasks` → `~/.tasks`, yielding taskrc/data dir/sidecar/logs; `resolveStore` is a pure function of the env it is handed, and `assertStoreReady` refuses a root that holds no store. `services/TaskService.mjs` is the single wrapper around the `task` CLI (async `execFile`; the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags + JSON parsing live here). `tools/` are the MCP tools; `server.mjs`/`registerMcp` mount them; `bin.mjs` is the standalone stdio MCP (`claude mcp` server `tasks`); `contract.mjs` (`@task-manager/mcp/contract`) defines the versioned `.taskrc` contract and reads a store's status against it, from the single spelling in `taskrc.contract-snippet`; `setup.mjs` installs that contract (idempotent, defers to a store the gtd plugin already configured) and, with `--default`, makes the store the machine default (`~/.taskrc`) so a bare `task` resolves to it. |
+| `mcp/` | `@task-manager/mcp` | The Taskwarrior MCP core. `config.mjs` (`@task-manager/mcp/config`) resolves **two data homes** — the Taskwarrior store (`TASKS_ROOT` → `$XDG_DATA_HOME/tasks` → `$HOME`, the last giving Taskwarrior's own defaults `~/.taskrc` + `~/.task`) and our own app data dir (`TASKS_APP_DATA` → `$XDG_STATE_HOME/task-manager` → `~/.local/state/task-manager`, holding the sidecar + logs — our state, never inside `~/.task`); `resolveStore` is a pure function of the env it is handed, and `assertStoreReady` refuses a root that holds no store. `services/TaskService.mjs` is the single wrapper around the `task` CLI (async `execFile`; the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags + JSON parsing live here). `tools/` are the MCP tools; `server.mjs`/`registerMcp` mount them; `bin.mjs` is the standalone stdio MCP (`claude mcp` server `tasks`); `contract.mjs` (`@task-manager/mcp/contract`) defines the versioned `.taskrc` contract and reads a store's status against it, from the single spelling in `taskrc.contract-snippet`; `setup.mjs` installs that contract (idempotent, defers to a store the gtd plugin already configured) and, with `--default`, makes the store the machine default (`~/.taskrc`) so a bare `task` resolves to it. |
 | `shared/` | `@task-manager/shared` | Cross-package constants — `vocab.js` exports `TAG`, `TW_STATUS`/`STATUS` (the GTD tag + status vocabulary). Imported by both server and app (`@task-manager/shared/vocab`). |
 | `orchestrator/` | — | **Design-stage only** (`DESIGN.md`, no code yet): a queue-driven system for dispatching coding work to autonomous Claude workers in tmux panes via the `tasks` MCP. Read `DESIGN.md` before assuming anything here is implemented. |
 
@@ -48,17 +49,20 @@ launchd lifecycle.
   parsing. `text-parsing.service-spec.mjs` pins this.
 - **Paths to *data* are configured; paths to *code* are relative.** Assets that ship
   with the checkout (`app/`, `shared/`) resolve from the module's own location. Anything
-  locating the store — taskrc, data dir, sidecar, logs — goes through
-  `@task-manager/mcp/config`'s `resolveStore(process.env)`. No module derives the data root
-  from its position on disk; that coupling is what made moving or cloning the repo
-  silently repoint the store. Optional `WORKBENCH_DIR` mounts the Task Workbench's
-  assets under `/assets` when set, and simply does not exist when unset.
-- **State Taskwarrior can't model lives in a JSON sidecar.** `server/gtd/sidecar.mjs` (the
-  `Sidecar` class) persists managed contexts, settings thresholds, per-project metadata
-  (outcome/status/review cadence), and an append-only event log — atomically (temp-write +
-  rename) under an in-process async lock so concurrent `/api/v1` writes can't tear a
-  read-modify-write. It's the second store behind the GTD REST API (`server/gtd/api.mjs`),
-  distinct from the `task` store `TaskService` owns.
+  locating either data home — the Taskwarrior taskrc/data dir, or our app data dir's
+  sidecar/logs — goes through `@task-manager/mcp/config`'s `resolveStore(process.env)`. No
+  module derives a data root from its position on disk; that coupling is what made moving
+  or cloning the repo silently repoint the store. Optional `WORKBENCH_DIR` mounts the Task
+  Workbench's assets under `/assets` when set, and simply does not exist when unset.
+- **State Taskwarrior can't model lives in a JSON sidecar — in *our* data dir, not the
+  store's.** `server/gtd/sidecar.mjs` (the `Sidecar` class) persists managed contexts,
+  settings thresholds, per-project metadata (outcome/status/review cadence), and an
+  append-only event log — atomically (temp-write + rename) under an in-process async lock
+  so concurrent `/api/v1` writes can't tear a read-modify-write. It lives in the app data
+  dir (`<appdata>/gtd-sidecar.json`), because it is *ours*, not Taskwarrior's; it used to
+  sit inside the `.task` data dir, and the loader migrates a pre-split install from that
+  `legacySidecarPath` once, on first load. It's the second store behind the GTD REST API
+  (`server/gtd/api.mjs`), distinct from the `task` store `TaskService` owns.
 - **The Taskwarrior config is a versioned contract, and we own what we use.** The store
   is shared with the **`gtd` Claude Code plugin** (published at `galileo-sf/skills`,
   plugin `gtd`) — two independently published artifacts, either installable first,
