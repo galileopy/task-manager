@@ -10,8 +10,8 @@
 //   2. Our own APP DATA: create the app data dir and seed an empty sidecar, so
 //      our state lives in our dir and never inside Taskwarrior's `.task`.
 //
-//   pnpm setup                        # the default store (~/.taskrc + ~/.task) + ~/.local/state/task-manager
-//   TASKS_ROOT=/path/to/store pnpm setup   # a non-default store
+//   pnpm run setup                        # the default store (~/.taskrc + ~/.task) + ~/.local/state/task-manager
+//   TASKS_ROOT=/path/to/store pnpm run setup   # a non-default store
 //
 // The same store is shared with the `gtd` Claude Code plugin, and either artifact
 // may be installed first. So setup asks the service what the store already has
@@ -26,7 +26,7 @@ import { promisify } from 'node:util';
 import { readFile, writeFile, copyFile, mkdir, access } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { resolveStore } from './config.mjs';
+import { resolveStore, TASKWARRIOR_INSTALL_HINT } from './config.mjs';
 import { TaskService } from './services/TaskService.mjs';
 import {
   CONTRACT_BLOCK,
@@ -109,13 +109,13 @@ async function ensureAppData() {
   log(`✓ Seeded an empty sidecar at ${SIDECAR_PATH}`);
 }
 
-// 1. Taskwarrior present?
+// 1. Taskwarrior present? The probe and the install guidance are shared with the
+//    server's boot guard, so setup and startup can't advise differently.
 async function requireTaskwarrior() {
   try {
-    const { stdout } = await execFileAsync(TASK_BIN, ['--version'], { encoding: 'utf8' });
-    log(`✓ Taskwarrior ${stdout.trim()} (${TASK_BIN})`);
-  } catch {
-    fail(`Taskwarrior not found at "${TASK_BIN}".\n  Install it:  brew install task  |  apt install taskwarrior  |  dnf install task\n  Or set TASK_BIN to its path and re-run.`);
+    log(`✓ Taskwarrior ${await new TaskService({ taskBin: TASK_BIN }).version()} (${TASK_BIN})`);
+  } catch (err) {
+    fail(`${err.message}\n  ${TASKWARRIOR_INSTALL_HINT.replace('\n', '\n  ')}`);
   }
 }
 

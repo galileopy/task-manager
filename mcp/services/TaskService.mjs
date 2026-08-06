@@ -69,6 +69,11 @@ function annotationUnresolved(detail) {
 // mutation on an unknown uuid makes the CLI exit non-zero with this on stderr.
 export const ERR_TASK_NOT_FOUND = 'TASK_NOT_FOUND';
 
+// The `task` binary itself is absent. Not a caller mistake and not our bug — the
+// one dependency we require is not installed, so it needs install guidance
+// rather than a stack trace. Raised by version(), which boot probes with.
+export const ERR_TASKWARRIOR_MISSING = 'TASKWARRIOR_MISSING';
+
 // Taskwarrior's own wording when a filter matches nothing on a write command.
 const TW_NO_MATCH = 'No tasks specified.';
 
@@ -192,6 +197,28 @@ export class TaskService {
   async export(filter = []) {
     const out = await this.#run([RC_JSON_ARRAY_ON, ...filter, 'export']);
     return JSON.parse(out || '[]');
+  }
+
+  /**
+   * The Taskwarrior version behind this service — and, by running it at all, the
+   * proof that the binary we require is actually there.
+   *
+   * Deliberately does NOT go through #run: that adds `rc:` flags which make the
+   * probe depend on a readable taskrc, and the question here is only "does the
+   * binary exist and execute". A missing binary surfaces as spawn ENOENT, which
+   * names nothing useful, so it is re-thrown with code TASKWARRIOR_MISSING for
+   * callers to turn into install guidance.
+   */
+  async version() {
+    try {
+      const { stdout } = await execFileAsync(this.taskBin, ['--version'], { encoding: 'utf8' });
+      return stdout.trim();
+    } catch (err) {
+      const missing = new Error(`Taskwarrior not found at "${this.taskBin}".`, { cause: err });
+      missing.code = ERR_TASKWARRIOR_MISSING;
+      missing.taskBin = this.taskBin;
+      throw missing;
+    }
   }
 
   /**

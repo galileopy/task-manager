@@ -10,7 +10,12 @@ import {
   ERR_TASK_STARTED,
   bucketMoveSpec,
 } from '@task-manager/mcp/service';
-import { resolveStore, assertStoreReady, describeStore } from '@task-manager/mcp/config';
+import {
+  resolveStore,
+  assertStoreReady,
+  assertTaskwarriorInstalled,
+  describeStore,
+} from '@task-manager/mcp/config';
 import { TAG, TW_STATUS } from '@task-manager/shared/vocab';
 import { classifyState, isDeferredFutureTw, STATE } from '@task-manager/mcp/gtd-state';
 import { parseTwDate } from './gtd/serialize.mjs';
@@ -453,7 +458,7 @@ export function createApp({ tasks, sidecar }) {
 
   // The .taskrc contract this store carries — version, source, missing keys.
   // Parity with the `store_contract` MCP tool. Read-only: it reports on the
-  // store's configuration, and `pnpm setup` is what changes it.
+  // store's configuration, and `pnpm run setup` is what changes it.
   app.get('/api/v1/contract', async (_req, res) => {
     try {
       res.json(await view.contractStatus());
@@ -608,6 +613,18 @@ function locateStoreOrExit() {
   }
 }
 
+// Same contract as locateStoreOrExit, for the dependency rather than the data:
+// we require Taskwarrior, so a machine without it gets one clear line at boot
+// instead of a spawn ENOENT on every request against a server that looks up.
+async function requireTaskwarriorOrExit(tasks) {
+  try {
+    return await assertTaskwarriorInstalled(tasks);
+  } catch (err) {
+    console.error(`\n✗ ${errMessage(err)}\n`);
+    process.exit(1);
+  }
+}
+
 if (isEntrypoint) {
   // Locate the data before opening a port. A root with no store is fatal here:
   // the Sidecar treats a missing file as a fresh store (correct on a genuine
@@ -615,6 +632,9 @@ if (isEntrypoint) {
   // default settings and no event history.
   const store = locateStoreOrExit();
   const tasks = new TaskService({ taskBin: store.taskBin, taskrc: store.taskrc });
+  // And the binary that reads it. Checked here rather than inside createApp:
+  // the test harnesses build apps directly and must not gain a startup probe.
+  const twVersion = await requireTaskwarriorOrExit(tasks);
   // JSON sidecar for GTD state Taskwarrior can't model (managed contexts,
   // settings thresholds, project metadata, event log). Backs the /api/v1 layer.
   // legacySidecarPath migrates a pre-split install off the Taskwarrior data dir
@@ -623,6 +643,7 @@ if (isEntrypoint) {
   const app = createApp({ tasks, sidecar });
   app.listen(PORT, () => {
     console.log(`current-tasks server on http://localhost:${PORT}`);
+    console.log(`taskwarrior: ${twVersion} (${store.taskBin})`);
     console.log(`store: ${describeStore(store)}`);
   });
 }
