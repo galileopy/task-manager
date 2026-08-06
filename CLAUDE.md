@@ -77,7 +77,7 @@ launchd lifecycle.
   - `TaskService.contractStatus()` reads the effective config (`task _show`) plus the
     raw taskrc, and answers *is it satisfied, what's missing, who configured it, which
     version*. Exposed on both transports (`store_contract`, `GET /api/v1/contract`), and
-    it is what `pnpm setup` itself uses to decide whether to write.
+    it is what `pnpm run setup` itself uses to decide whether to write.
   - **The tag vocabulary is the part neither side can enforce.** `in`/`next`/`waiting`/
     `someday`/`tick`/`legacy` are shared by `shared/vocab.js` (`TAG`), the server's
     bucket partition, and the plugin's report filters. Nothing checks agreement — a
@@ -115,10 +115,21 @@ launchd lifecycle.
 pnpm dev      # @task-manager/server in watch mode (node --watch server.mjs)
 pnpm start    # @task-manager/server once
 pnpm mcp      # @task-manager/mcp stdio server
-pnpm setup    # @task-manager/mcp — install the required Taskwarrior UDAs (idempotent)
+pnpm run setup     # @task-manager/mcp — install the required Taskwarrior UDAs (idempotent)
+pnpm run setup:default  # …and make this store the machine default (~/.taskrc)
 pnpm test     # @task-manager/server service tests (node --test, NODE_ENV=test enforced)
 pnpm test:e2e # Playwright E2E suite (real app on a disposable store, :4199) — see e2e/README.md
 ```
+
+**`run` is required on setup, and only on setup.** `setup` is a *built-in pnpm
+command* (it configures pnpm's own home dir), and the builtin wins over a script of
+the same name — so a bare `pnpm setup` silently ran pnpm's installer and never
+touched this repo, printing "No changes to the environment were made". The root
+script must also delegate with `run` (`pnpm --filter @task-manager/mcp run setup`);
+without it the filtered call hits the builtin too and dies on `Unknown option:
+'recursive'`. Both were broken, so the documented setup path did nothing by either
+route. `dev`/`start`/`mcp`/`test` are unaffected — `test` and `start` are builtin
+*aliases* for `run`, and the rest aren't pnpm commands at all.
 
 ### Testing
 
@@ -134,7 +145,7 @@ Two suites, both isolated from the production store — a spec can never touch r
   that suite in its TAP stream without counting it, so the wrapper runs the `spec` and
   `tap` reporters together, keeps `spec` on stdout unchanged, and fails the run naming
   any suite TAP marked `not ok` that Node let exit 0. The harness (`test-store.mjs` builds a scratch
-  `.taskrc` with the exact UDA snippet `pnpm setup` installs; `test-api-service.mjs`,
+  `.taskrc` with the exact UDA snippet `pnpm run setup` installs; `test-api-service.mjs`,
   `test-mcp-client.mjs`) exercises **both transports** — the REST routes and the MCP tools —
   against that disposable store, which is how transport parity is actually enforced.
   `service-test.config.mjs` **hard-fails unless `NODE_ENV=test`**, so a spec cannot run

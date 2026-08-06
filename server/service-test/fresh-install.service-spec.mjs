@@ -1,6 +1,6 @@
 // A fresh install, rehearsed end to end, with NO gtd plugin present. This is the
 // quickstart path from the README: point the two data homes at temp dirs, run
-// `pnpm setup`, then boot the real app on the store setup just created and drive
+// `pnpm run setup`, then boot the real app on the store setup just created and drive
 // it. It proves the whole portability chain in one go — config resolution, the
 // contract install, app-data provisioning, and that the app serves against a
 // store WE configured (source: app), with no plugin ever installed.
@@ -46,7 +46,7 @@ describe('a fresh install with no gtd plugin present', () => {
       HOME: process.env.HOME,
     };
 
-    // 1. Run setup exactly as a user would (`pnpm setup`), as a child process.
+    // 1. Run setup exactly as a user would (`pnpm run setup`), as a child process.
     await execFileAsync(process.execPath, [SETUP], { encoding: 'utf8', env });
 
     // 2. Boot the real app on the store setup just created — the same wiring the

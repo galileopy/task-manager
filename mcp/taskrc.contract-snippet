@@ -2,13 +2,13 @@
 # contract-version=1
 #
 # The Taskwarrior configuration the tasks app (web + MCP) owns and depends on.
-# Installed by `pnpm setup`, which appends this file verbatim.
+# Installed by `pnpm run setup`, which appends this file verbatim.
 #
 # WHY THIS IS A CONTRACT
 # Two independently published artifacts share one Taskwarrior store: this app,
 # and the `gtd` Claude Code plugin (its skills and reports). They are companions
 # — either may be installed first, and neither requires the other. So this block
-# is versioned and marker-delimited: `pnpm setup` reads a store to find out
+# is versioned and marker-delimited: `pnpm run setup` reads a store to find out
 # whether the contract is already satisfied and by whom, and never stacks a
 # second copy on top of one that is there. Read the status any time via the
 # `store_contract` MCP tool or `GET /api/v1/contract`.
@@ -33,7 +33,7 @@
 #
 # COMPAT — when either side changes this
 #   Adding a key (a new UDA, a new coefficient): bump contract-version. A store
-#     written by an older version keeps working; `pnpm setup` reports the
+#     written by an older version keeps working; `pnpm run setup` reports the
 #     mismatch and completing the block is enough.
 #   Renaming or removing a tag, or renaming a UDA: breaking. Bump the version
 #     and migrate the stored tasks — declaring the new name does not move them.
