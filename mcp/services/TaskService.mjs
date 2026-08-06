@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { resolveStore } from '../config.mjs';
 import { contractStatus } from '../contract.mjs';
+import { classifyState, isDeferredFutureTw, STATE } from './gtd-state.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -153,6 +154,9 @@ const RC_CONFIRMATION_OFF = 'rc.confirmation=off';
 const RC_RECURRENCE_THIS_INSTANCE_ONLY = 'rc.recurrence.confirmation=no';
 // `export` without this emits newline-delimited objects, not a JSON array.
 const RC_JSON_ARRAY_ON = 'rc.json.array=on';
+// Ignore the active Taskwarrior context, so a read is deterministic regardless
+// of what `task context` the store has set.
+const RC_CONTEXT_NONE = 'rc.context=none';
 
 /**
  * Thin wrapper around the Taskwarrior CLI. Constructed once in the
@@ -260,6 +264,21 @@ export class TaskService {
 
     if (fields && fields.length) tasks = tasks.map((t) => projectFields(t, fields));
     return tasks;
+  }
+
+  /**
+   * The GTD inbox: pending tasks awaiting clarification. A task is inbox when it
+   * carries no GTD-state tag — bare OR carrying only topic tags (classifyState's
+   * fallthrough) — and is not a still-asleep tickler. This is the single reading
+   * behind the list_inbox tool, the REST /tasks/inbox route, and the dashboard
+   * inbox bucket. `rc.context=none` keeps it deterministic under an active TW
+   * context, matching the REST read path.
+   */
+  async inbox({ nowMs = Date.now() } = {}) {
+    const pending = await this.export([RC_CONTEXT_NONE, `status:${STATUS.PENDING}`]);
+    return pending.filter(
+      (tw) => classifyState(tw) === STATE.INBOX && !isDeferredFutureTw(tw, nowMs),
+    );
   }
 
   async add(description, { project, tags = [], priority, due } = {}) {
@@ -587,6 +606,7 @@ export class TaskService {
     return Object.freeze({
       export: (filter) => this.export(filter),
       list: (opts) => this.list(opts),
+      inbox: (opts) => this.inbox(opts),
       projects: () => this.projects(),
       contractStatus: () => this.contractStatus(),
     });
