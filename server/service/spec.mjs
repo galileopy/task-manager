@@ -53,15 +53,18 @@ export function buildServiceSpec(env = {}) {
 }
 
 // Exactly the variables the server reads (server/CLAUDE.md): PORT, the store
-// resolution (TASK_BIN/TASKS_ROOT/TASKRC), the optional workbench mount, and a
-// PATH for the sparse service environment. WORKBENCH_DIR is included only when
-// set — the feature simply does not exist without it.
+// resolution (TASK_BIN/TASKS_ROOT/TASKRC) plus our app data dir (TASKS_APP_DATA),
+// the optional workbench mount, and a PATH for the sparse service environment.
+// TASKS_APP_DATA is pinned because the launchd/systemd env has no HOME/XDG to
+// resolve it from at boot. WORKBENCH_DIR is included only when set — the feature
+// simply does not exist without it.
 function serviceEnv(env, store) {
   const vars = {
     PORT: env.PORT || DEFAULT_PORT,
     TASK_BIN: store.taskBin,
     TASKS_ROOT: store.tasksRoot,
     TASKRC: store.taskrc,
+    TASKS_APP_DATA: store.appDataDir,
   };
   if (env.WORKBENCH_DIR) vars.WORKBENCH_DIR = env.WORKBENCH_DIR;
   vars.PATH = env.SERVICE_PATH || DEFAULT_PATH;

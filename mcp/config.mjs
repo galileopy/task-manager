@@ -14,55 +14,90 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-// Root precedence, first match wins. TASKS_ROOT is the deliberate answer;
-// XDG_DATA_HOME is the Linux convention; ~/.tasks is the last resort so a bare
-// `pnpm start` on a fresh machine still lands somewhere sane and writable.
+// Two data homes, resolved independently. Taskwarrior is a dependency we WRAP:
+// we point at its store, but our own state lives in our own directory, never
+// inside its data dir.
+//
+//   1. The TASKWARRIOR STORE — the taskrc + `.task` data dir. Root precedence,
+//      first match wins: TASKS_ROOT is the deliberate answer; XDG_DATA_HOME is
+//      the Linux convention; $HOME is the last resort — the root is HOME itself,
+//      so the taskrc and data dir land on Taskwarrior's own defaults (~/.taskrc,
+//      ~/.task) and a bare `task` reads the same store, with no indirection.
+//   2. Our APP DATA — the sidecar and logs. Its own precedence: TASKS_APP_DATA
+//      is the deliberate answer; XDG_STATE_HOME is the convention for state that
+//      is machine-local and regenerable-ish; ~/.local/state is that convention's
+//      default. This is OUR data; it does not belong under ~/.task.
 const ROOT_ENV = 'TASKS_ROOT';
-const XDG_ENV = 'XDG_DATA_HOME';
+const XDG_DATA_ENV = 'XDG_DATA_HOME';
 const HOME_ENV = 'HOME';
+const APP_DATA_ENV = 'TASKS_APP_DATA';
+const XDG_STATE_ENV = 'XDG_STATE_HOME';
 
-// Layout under the root. Kept here so the installer, setup and the server can't
-// disagree about where the sidecar or the logs go.
+// Layout under each home. Kept here so the installer, setup and the server can't
+// disagree about where the store, the sidecar or the logs go.
 const TASKRC_NAME = '.taskrc';
 const DATA_DIR_NAME = '.task';
+const APP_DIR_NAME = 'task-manager'; // our dir under XDG_STATE_HOME / ~/.local/state
 const SIDECAR_NAME = 'gtd-sidecar.json';
 const LOGS_DIR_NAME = 'logs';
 
 /**
- * Resolve the data root and every path under it.
+ * Resolve both data homes and every path under them.
  *
  * @param {Record<string,string|undefined>} env - the environment to read.
  * @returns {{
  *   tasksRoot: string, rootSource: string, taskrc: string, dataDir: string,
- *   sidecarPath: string, logsDir: string, taskBin: string,
+ *   appDataDir: string, appDataSource: string,
+ *   sidecarPath: string, legacySidecarPath: string, logsDir: string, taskBin: string,
  * }}
  *
  * `TASKRC` and `SIDECAR_PATH` override their derived paths — an existing
- * install can keep its store exactly where it is while everything else moves.
+ * install can keep its store or sidecar exactly where it is while everything
+ * else moves. The sidecar and logs hang off the APP DATA dir, not the
+ * Taskwarrior data dir: they are ours, not Taskwarrior's. `legacySidecarPath` is
+ * where the sidecar used to live (inside the Taskwarrior data dir) — the loader
+ * migrates from it once.
  */
 export function resolveStore(env = {}) {
   const { tasksRoot, rootSource } = resolveRoot(env);
+  const { appDataDir, appDataSource } = resolveAppData(env);
   const dataDir = join(tasksRoot, DATA_DIR_NAME);
   return {
     tasksRoot,
     rootSource,
     taskrc: env.TASKRC || join(tasksRoot, TASKRC_NAME),
     dataDir,
-    sidecarPath: env.SIDECAR_PATH || join(dataDir, SIDECAR_NAME),
-    logsDir: join(tasksRoot, LOGS_DIR_NAME),
+    appDataDir,
+    appDataSource,
+    sidecarPath: env.SIDECAR_PATH || join(appDataDir, SIDECAR_NAME),
+    legacySidecarPath: join(dataDir, SIDECAR_NAME),
+    logsDir: join(appDataDir, LOGS_DIR_NAME),
     taskBin: env.TASK_BIN || 'task',
   };
 }
 
+// The Taskwarrior store root. See the precedence note at the top of the file.
 function resolveRoot(env) {
   if (env[ROOT_ENV]) return { tasksRoot: env[ROOT_ENV], rootSource: ROOT_ENV };
-  if (env[XDG_ENV]) return { tasksRoot: join(env[XDG_ENV], 'tasks'), rootSource: XDG_ENV };
-  if (env[HOME_ENV]) return { tasksRoot: join(env[HOME_ENV], '.tasks'), rootSource: HOME_ENV };
+  if (env[XDG_DATA_ENV]) return { tasksRoot: join(env[XDG_DATA_ENV], 'tasks'), rootSource: XDG_DATA_ENV };
+  if (env[HOME_ENV]) return { tasksRoot: env[HOME_ENV], rootSource: HOME_ENV };
   // No configuration and no HOME (a bare service-manager environment). Falling
   // back to the working directory is what coupled this to the checkout in the
   // first place, so refuse instead and let the caller be explicit.
   throw new Error(
-    `Cannot locate the tasks data root: set ${ROOT_ENV} (no ${XDG_ENV} or ${HOME_ENV} in the environment).`,
+    `Cannot locate the tasks data root: set ${ROOT_ENV} (no ${XDG_DATA_ENV} or ${HOME_ENV} in the environment).`,
+  );
+}
+
+// Our own app data dir, resolved independently of the Taskwarrior store. The
+// generated service unit pins TASKS_APP_DATA (spec.mjs), because the sparse
+// launchd/systemd env carries no HOME or XDG to fall back on.
+function resolveAppData(env) {
+  if (env[APP_DATA_ENV]) return { appDataDir: env[APP_DATA_ENV], appDataSource: APP_DATA_ENV };
+  if (env[XDG_STATE_ENV]) return { appDataDir: join(env[XDG_STATE_ENV], APP_DIR_NAME), appDataSource: XDG_STATE_ENV };
+  if (env[HOME_ENV]) return { appDataDir: join(env[HOME_ENV], '.local', 'state', APP_DIR_NAME), appDataSource: HOME_ENV };
+  throw new Error(
+    `Cannot locate the app data dir: set ${APP_DATA_ENV} (no ${XDG_STATE_ENV} or ${HOME_ENV} in the environment).`,
   );
 }
 
@@ -100,5 +135,8 @@ export function assertStoreReady(store) {
 
 /** One-line summary for startup logs and the installer's doctor output. */
 export function describeStore(store) {
-  return `root ${store.tasksRoot} (${store.rootSource}) · taskrc ${store.taskrc} · sidecar ${store.sidecarPath}`;
+  return (
+    `store ${store.tasksRoot} (${store.rootSource}) · taskrc ${store.taskrc} · ` +
+    `app data ${store.appDataDir} (${store.appDataSource}) · sidecar ${store.sidecarPath}`
+  );
 }

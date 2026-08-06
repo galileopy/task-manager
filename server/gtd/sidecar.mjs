@@ -24,25 +24,51 @@ function emptyStore() {
 
 export class Sidecar {
   #path;
+  #legacyPath;
   #cache = null;
+  #loading = null;
   #queue = Promise.resolve();
   #seq = 0;
 
-  constructor(path) {
+  // `legacyPath` is where the sidecar used to live (inside the Taskwarrior data
+  // dir, before our state moved to its own app data dir). When set and the new
+  // path is absent, the first load adopts the legacy file and rewrites it here —
+  // a one-time migration that keeps an existing install's contexts/settings/
+  // event log. Left non-destructively in place; cleanup is a separate step.
+  constructor(path, { legacyPath = null } = {}) {
     this.#path = path;
+    this.#legacyPath = legacyPath;
   }
 
-  async #load() {
-    if (this.#cache) return this.#cache;
-    try {
-      const raw = await readFile(this.#path, 'utf8');
-      const parsed = JSON.parse(raw);
-      this.#cache = { ...emptyStore(), ...parsed };
-    } catch (err) {
-      if (err.code !== 'ENOENT') throw err;
-      this.#cache = emptyStore();
+  #load() {
+    if (this.#cache) return Promise.resolve(this.#cache);
+    // Memoize the first load so concurrent read()/mutate() callers share ONE
+    // migration — otherwise two initial loads could each rewrite the legacy
+    // file, or race a mutate's persist and clobber it.
+    return (this.#loading ??= this.#initialLoad());
+  }
+
+  async #initialLoad() {
+    const fromNew = await this.#readParsed(this.#path);
+    if (fromNew) return (this.#cache = fromNew);
+
+    const fromLegacy = this.#legacyPath && (await this.#readParsed(this.#legacyPath));
+    if (fromLegacy) {
+      await this.#persist(fromLegacy); // rewrite to the new home, once
+      return this.#cache;
     }
-    return this.#cache;
+    return (this.#cache = emptyStore());
+  }
+
+  // Parse the store at `path`, or null if it isn't there. Absence is a normal
+  // answer (first run / not-yet-migrated), not an error.
+  async #readParsed(path) {
+    try {
+      return { ...emptyStore(), ...JSON.parse(await readFile(path, 'utf8')) };
+    } catch (err) {
+      if (err.code === 'ENOENT') return null;
+      throw err;
+    }
   }
 
   // Serialize all mutations through a single promise chain (the JS event loop

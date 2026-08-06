@@ -620,7 +620,9 @@ if (isEntrypoint) {
   const tasks = new TaskService({ taskBin: store.taskBin, taskrc: store.taskrc });
   // JSON sidecar for GTD state Taskwarrior can't model (managed contexts,
   // settings thresholds, project metadata, event log). Backs the /api/v1 layer.
-  const sidecar = new Sidecar(store.sidecarPath);
+  // legacySidecarPath migrates a pre-split install off the Taskwarrior data dir
+  // the first time it loads.
+  const sidecar = new Sidecar(store.sidecarPath, { legacyPath: store.legacySidecarPath });
   const app = createApp({ tasks, sidecar });
   app.listen(PORT, () => {
     console.log(`current-tasks server on http://localhost:${PORT}`);

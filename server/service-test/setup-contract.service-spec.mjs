@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { mkdtemp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -76,17 +77,27 @@ describe('pnpm setup installs the contract', () => {
   after(() => rm(root, { recursive: true, force: true }));
 
   const taskrcPath = () => join(root, '.taskrc');
+  const appDataDir = () => join(root, 'appdata');
+  const seededSidecar = () => join(appDataDir(), 'gtd-sidecar.json');
 
   // The child's environment is built explicitly, not inherited: TASKS_ROOT is the
   // resolver's first choice (config.mjs), so setup configures the disposable root
   // — and passing nothing else means an exported TASKRC in the developer's shell
-  // cannot reach the child and repoint it at the real store. HOME is passed
-  // because the `task` binary itself refuses to run without one; TASKS_ROOT takes
-  // precedence over it in the resolver, so it cannot move the store either.
+  // cannot reach the child and repoint it at the real store. TASKS_APP_DATA points
+  // our app data dir at the disposable root too, so setup never seeds a sidecar
+  // into the real ~/.local/state. HOME is passed because the `task` binary itself
+  // refuses to run without one; TASKS_ROOT/TASKS_APP_DATA take precedence over it
+  // in the resolver, so it cannot move either home.
   const runSetup = () =>
     execFileAsync(process.execPath, [SETUP], {
       encoding: 'utf8',
-      env: { TASKS_ROOT: root, TASK_BIN: taskBin, PATH: process.env.PATH, HOME: process.env.HOME },
+      env: {
+        TASKS_ROOT: root,
+        TASKS_APP_DATA: appDataDir(),
+        TASK_BIN: taskBin,
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+      },
     });
 
   const statusOf = () => new TaskService({ taskBin, taskrc: taskrcPath() }).contractStatus();
@@ -150,5 +161,30 @@ describe('pnpm setup installs the contract', () => {
 
     assert.equal(await markerCount(), 1);
     assert.equal((await statusOf()).satisfied, true);
+  });
+
+  // The app-data half: our own state is provisioned separately from the
+  // Taskwarrior store, and lands in our dir — never inside .task.
+  it('creates the app data dir and seeds an empty sidecar, outside the Taskwarrior store', async () => {
+    await runSetup();
+
+    assert.equal(existsSync(appDataDir()), true, 'app data dir created');
+    assert.equal(existsSync(seededSidecar()), true, 'sidecar seeded');
+    assert.deepEqual(JSON.parse(await readFile(seededSidecar(), 'utf8')), {});
+    // and NOT dropped inside the Taskwarrior data dir
+    assert.equal(existsSync(join(root, '.task', 'gtd-sidecar.json')), false);
+  });
+
+  // A pre-split install still has its sidecar in the Taskwarrior data dir. Setup
+  // must NOT seed an empty one over it — that file migrates on first run, and a
+  // fresh empty seed would pre-empt (and so lose) it.
+  it('leaves a legacy sidecar to migrate rather than seeding an empty one', async () => {
+    const legacy = join(root, '.task', 'gtd-sidecar.json');
+    await mkdir(dirname(legacy), { recursive: true });
+    await writeFile(legacy, JSON.stringify({ contexts: [{ id: 'x' }] }), 'utf8');
+
+    await runSetup();
+
+    assert.equal(existsSync(seededSidecar()), false, 'left for the runtime migration');
   });
 });
