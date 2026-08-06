@@ -16,6 +16,7 @@ import { ListProjectsTool } from './tools/ListProjectsTool.mjs';
 import { CaptureTaskTool } from './tools/CaptureTaskTool.mjs';
 import { ClarifyTaskTool } from './tools/ClarifyTaskTool.mjs';
 import { TickleTaskTool } from './tools/TickleTaskTool.mjs';
+import { AddTicklerTool } from './tools/AddTicklerTool.mjs';
 import { StoreContractTool } from './tools/StoreContractTool.mjs';
 
 const SERVER_NAME = 'taskwarrior-mcp';
@@ -51,6 +52,7 @@ function buildTools(tasks) {
     new CaptureTaskTool(tasks),
     new ClarifyTaskTool(tasks),
     new TickleTaskTool(tasks),
+    new AddTicklerTool(tasks),
     new StoreContractTool(tasks),
   ];
 }

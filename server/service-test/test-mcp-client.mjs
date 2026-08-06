@@ -94,12 +94,19 @@ export class TestMcpClient {
   gtdClarifyExpectingError(args) {
     return this.#callExpectingError('gtd_clarify', args);
   }
-  gtdTickle(uuid, date) {
-    return this.#call('gtd_tickle', { uuid, date });
+  // Defer an EXISTING task into the tickler.
+  setTickler(uuid, date) {
+    return this.#call('set_tickler', { uuid, date });
   }
-  // Same call, for the cases where the tool is expected to reject.
-  gtdTickleExpectingError(uuid, date) {
-    return this.#callExpectingError('gtd_tickle', { uuid, date });
+  setTicklerExpectingError(uuid, date) {
+    return this.#callExpectingError('set_tickler', { uuid, date });
+  }
+  // Create a NEW task straight into the tickler.
+  addTickler(description, date) {
+    return this.#call('add_tickler', { description, date });
+  }
+  addTicklerExpectingError(description, date) {
+    return this.#callExpectingError('add_tickler', { description, date });
   }
 
   close() {

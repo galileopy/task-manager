@@ -111,7 +111,7 @@ describe('waiting blocker is cleared when the waiting tag comes off', () => {
 
   it('MCP tickle: deferring clears waitingon', async () => {
     const t = await waitingTask('mcp tickle away');
-    const done = await ctx.mcp.gtdTickle(t.uuid, '2099-01-01');
+    const done = await ctx.mcp.setTickler(t.uuid, '2099-01-01');
     assert.ok(!done.waitingon, 'waitingon cleared');
   });
 

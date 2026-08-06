@@ -61,6 +61,16 @@ export class TestApiService {
     return this.#json('GET', '/api/v1/tasks/inbox');
   }
 
+  // GET /api/v1/tasks/tickler — the deferred (asleep) set.
+  tickler() {
+    return this.#json('GET', '/api/v1/tasks/tickler');
+  }
+
+  // POST /api/v1/tasks/tickler — create a NEW task straight into the tickler.
+  addTickler(description, date) {
+    return this.#json('POST', '/api/v1/tasks/tickler', { description, date });
+  }
+
   // GET /api/v1/contract — the .taskrc contract status (version + who
   // configured the store + what it is missing).
   contract() {
@@ -91,7 +101,9 @@ export class TestApiService {
   gtdClarify(body) {
     return this.#json('POST', '/api/v1/gtd/clarify', body);
   }
-  gtdTickle(uuid, date) {
+  // Defer an EXISTING task into the tickler. (Route still under /gtd/ until the
+  // de-branding task lands; the operation is the "set" half of the pair.)
+  setTickler(uuid, date) {
     return this.#json('POST', '/api/v1/gtd/tickle', { uuid, date });
   }
 }
