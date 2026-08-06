@@ -117,7 +117,7 @@ function resolveAppData(env) {
  */
 export function assertStoreReady(store) {
   const fix =
-    `Run \`pnpm setup\` to create a store there, or set ${ROOT_ENV} to the root that holds it.`;
+    `Run \`pnpm run setup\` to create a store there, or set ${ROOT_ENV} to the root that holds it.`;
   if (!existsSync(store.taskrc)) {
     throw new Error(
       `No Taskwarrior store at ${store.tasksRoot} (root from ${store.rootSource}): ` +
@@ -131,6 +131,36 @@ export function assertStoreReady(store) {
     );
   }
   return store;
+}
+
+/**
+ * How to get the one dependency we require. Spelled once: `pnpm run setup` and the
+ * server's boot guard both print it, so they cannot drift into giving different
+ * advice about the same missing binary.
+ *
+ * We depend on Taskwarrior rather than shipping it — this app is a layer around
+ * it, not a distributor of it — which makes "not installed" an ordinary setup
+ * state to explain, not an internal error to report.
+ */
+export const TASKWARRIOR_INSTALL_HINT =
+  'Install it:  brew install task  |  apt install taskwarrior  |  dnf install task\n' +
+  'Or set TASK_BIN to its path.';
+
+/**
+ * Assert the `task` binary exists and runs, returning its version.
+ *
+ * The companion to assertStoreReady one layer down: that one checks the store is
+ * there, this one checks the program that reads it is. Without it the server
+ * boots on a machine with no Taskwarrior, listens, and answers every request
+ * with `spawn task ENOENT` — a message that names neither the dependency nor the
+ * fix, at the moment furthest from the cause.
+ */
+export async function assertTaskwarriorInstalled(tasks) {
+  try {
+    return await tasks.version();
+  } catch (err) {
+    throw new Error(`${err.message}\n${TASKWARRIOR_INSTALL_HINT}`, { cause: err });
+  }
 }
 
 /** One-line summary for startup logs and the installer's doctor output. */
