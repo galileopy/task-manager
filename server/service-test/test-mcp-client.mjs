@@ -40,11 +40,24 @@ export class TestMcpClient {
     return result.content?.find((c) => c.type === 'text')?.text;
   }
 
+  // tools/list — the advertised surface itself (name + inputSchema per tool),
+  // for specs that assert on the contract clients see rather than on a result.
+  async listToolSchemas() {
+    const { tools } = await this.#client.listTools();
+    return tools;
+  }
+
   listTasks(args) {
     return this.#call('list_tasks', args);
   }
+  listTasksExpectingError(args) {
+    return this.#callExpectingError('list_tasks', args);
+  }
   addTask(args) {
     return this.#call('add_task', args);
+  }
+  addTaskExpectingError(args) {
+    return this.#callExpectingError('add_task', args);
   }
   modifyTask(args) {
     return this.#call('modify_task', args);
