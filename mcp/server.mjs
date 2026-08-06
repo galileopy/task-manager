@@ -65,7 +65,19 @@ export function buildServer(tasks) {
     { instructions: SERVER_INSTRUCTIONS },
   );
   for (const tool of buildTools(tasks)) {
-    server.tool(tool.name, tool.description, tool.inputSchema.shape, tool.execute.bind(tool));
+    // `registerTool` with the schema OBJECT, not `tool(..., inputSchema.shape, ...)`.
+    // From a raw shape the SDK builds its own Zod object, which strips unknown
+    // keys — so a misspelled argument was deleted before execute() ever saw it
+    // and the caller got a success for a write that never happened. No guard
+    // inside a tool can catch that; the key is already gone. Passing the object
+    // keeps `.strict()`, so an unknown key fails validation and the error names
+    // it, and the advertised JSON Schema carries additionalProperties:false so a
+    // client sees the constraint instead of discovering it by losing an argument.
+    server.registerTool(
+      tool.name,
+      { description: tool.description, inputSchema: tool.inputSchema.strict() },
+      tool.execute.bind(tool),
+    );
   }
   return server;
 }
