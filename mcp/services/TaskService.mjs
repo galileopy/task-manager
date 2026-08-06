@@ -197,11 +197,26 @@ export class TaskService {
    * and it is what setup runs this to find out.
    */
   async contractStatus() {
-    const [show, taskrc] = await Promise.all([
+    const [show, baseline, taskrc] = await Promise.all([
       this.#run(['_show']),
+      this.#showVanilla(),
       readFile(this.taskrc, 'utf8').catch(() => ''),
     ]);
-    return contractStatus({ show, taskrc });
+    return contractStatus({ show, baseline, taskrc });
+  }
+
+  // Taskwarrior's built-in defaults, read through an empty rc (`rc:/dev/null`) so
+  // nothing of this store leaks in. contractStatus() diffs against it to tell a
+  // store's own contract config apart from what Taskwarrior ships — otherwise a
+  // fresh store, which already reports the `next` boost and priority
+  // coefficients, reads as `external` instead of `none`.
+  async #showVanilla() {
+    const { stdout } = await execFileAsync(
+      this.taskBin,
+      ['rc:/dev/null', RC_CONFIRMATION_OFF, '_show'],
+      { encoding: 'utf8' },
+    );
+    return stdout;
   }
 
   /**

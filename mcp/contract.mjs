@@ -67,15 +67,21 @@ export const CONTRACT_KEYS = Object.freeze(parseKeys(snippet));
  * @param {string} show - `task _show` output: the EFFECTIVE configuration, which
  *   is what actually decides whether a modify errors or an urgency ranks. Reading
  *   the taskrc text alone would miss an `include`d file.
+ * @param {string} baseline - `task rc:/dev/null _show` output: the same effective
+ *   configuration for a VANILLA store, i.e. Taskwarrior's built-in defaults. A
+ *   fresh store already reports a few of our contract keys (the `next` special-tag
+ *   boost, the priority coefficients), so telling a store's own config apart from
+ *   what Taskwarrior ships needs this. Empty means "no baseline", and then every
+ *   set key counts as the store's own (the pre-fix behaviour).
  * @param {string} taskrc - the taskrc's raw text, for the marker and version
  *   (both are comments, so `_show` never reports them).
  */
-export function contractStatus({ show = '', taskrc = '' } = {}) {
+export function contractStatus({ show = '', baseline = '', taskrc = '' } = {}) {
   const missing = missingKeys(show);
   return {
     expectedVersion: CONTRACT_VERSION,
     installedVersion: readInstalledVersion(taskrc),
-    source: detectSource({ show, taskrc, missing }),
+    source: detectSource({ show, baseline, taskrc }),
     satisfied: missing.length === 0,
     missing,
     keys: CONTRACT_KEYS,
@@ -101,10 +107,20 @@ export function versionMatches(status) {
   return status.installedVersion === null ? null : status.installedVersion === CONTRACT_VERSION;
 }
 
-function detectSource({ show, taskrc, missing }) {
+function detectSource({ show, baseline, taskrc }) {
   if (taskrc.includes(MARKER_START)) return SOURCE.APP;
-  if (missing.length === CONTRACT_KEYS.length) return SOURCE.NONE;
+  if (!declaresContractConfig(show, baseline)) return SOURCE.NONE;
   return isSet(show, PLUGIN_SIGNAL_KEY) ? SOURCE.PLUGIN : SOURCE.EXTERNAL;
+}
+
+// Does the store set any contract key that Taskwarrior does NOT already ship? A
+// fresh store is not blank to `_show` — Taskwarrior defaults a few of our keys
+// (the `next` boost, the priority coefficients). Diffing against the vanilla
+// baseline, rather than a hand-kept list of "which keys Taskwarrior ships", is
+// what keeps a first-ever store reading as `none` even when a Taskwarrior version
+// changes its defaults. With no baseline, every set key counts (the old rule).
+function declaresContractConfig(show, baseline) {
+  return CONTRACT_KEYS.some((key) => isSet(show, key) && !isSet(baseline, key));
 }
 
 // `_show` prints one `key=value` per line. A contract key is user-defined, so it
