@@ -75,6 +75,9 @@ export class TestMcpClient {
   deleteTask(uuid) {
     return this.#call('delete_task', { uuid });
   }
+  listInbox(args) {
+    return this.#call('list_inbox', args);
+  }
   listProjects() {
     return this.#call('list_projects', {});
   }

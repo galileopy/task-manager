@@ -12,7 +12,8 @@ import {
 } from '@task-manager/mcp/service';
 import { resolveStore, assertStoreReady, describeStore } from '@task-manager/mcp/config';
 import { TAG, TW_STATUS } from '@task-manager/shared/vocab';
-import { isDeferredFutureTw, parseTwDate } from './gtd/serialize.mjs';
+import { classifyState, isDeferredFutureTw, STATE } from '@task-manager/mcp/gtd-state';
+import { parseTwDate } from './gtd/serialize.mjs';
 import { registerGtdApi } from './gtd/api.mjs';
 import { Sidecar } from './gtd/sidecar.mjs';
 
@@ -280,26 +281,20 @@ async function partition(tasks, nowMs) {
     tasks.export(['rc.gc=off', `status:${TW_STATUS.WAITING}`]),
   ]);
   const activeUuids = new Set(active.map((t) => t.uuid));
-  const next = [];
-  const inbox = [];
-  const waiting = [];
-  const someday = [];
+  const buckets = { next: [], inbox: [], waiting: [], someday: [] };
   for (const t of allPending) {
     if (activeUuids.has(t.uuid)) continue;
-    const tags = new Set(t.tags || []);
-    if (tags.has(TAG.IN)) inbox.push(t);
-    else if (tags.has(TAG.WAITING)) waiting.push(t);
-    else if (tags.has(TAG.SOMEDAY)) someday.push(t);
-    else if (tags.has(TAG.NEXT)) next.push(t);
-    // A tickler that has come due is `pending` and carries only `tick` —
-    // resurface it in the inbox so it gets re-clarified. One still asleep stays
-    // out: a future `wait` keeps it out of the pending set entirely, but a
-    // tickler dated by `due` alone is pending, so gate on the date.
-    else if (tags.has(TAG.TICK) && !isDeferredFutureTw(t, nowMs)) inbox.push(t);
-    // A pending task with no tags at all is treated as inbox, so an untagged
-    // capture is never silently dropped from the dashboard.
-    else if (tags.size === 0) inbox.push(t);
+    // One classifier, shared with the serializer and TaskService.inbox — so a
+    // topic-tagged-but-stateless task (classifyState's fallthrough) reaches the
+    // inbox here too, instead of falling into no bucket (bug 1e131cf6).
+    const state = classifyState(t);
+    // A still-asleep tickler (future return date held in `due`, so the row is
+    // status:pending and reads as inbox) shows only in the tickler tab. A future
+    // `wait` already flips the row to status:waiting, so it never reaches here.
+    if (state === STATE.INBOX && isDeferredFutureTw(t, nowMs)) continue;
+    buckets[state].push(t);
   }
+  const { next, inbox, waiting, someday } = buckets;
   return { active, next, inbox, waiting, someday, tickler: deferred };
 }
 
