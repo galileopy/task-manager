@@ -1,4 +1,4 @@
-// `pnpm setup` — installing the contract into a store, in both install orders.
+// `pnpm run setup` — installing the contract into a store, in both install orders.
 //
 // The two artifacts that share this store (this app and the gtd Claude Code
 // plugin) are companions: either may be installed first and neither requires
@@ -63,7 +63,7 @@ const PLUGIN_URGENCY = [
   'urgency.uda.priority.L.coefficient=1.0',
 ].join('\n');
 
-describe('pnpm setup installs the contract', () => {
+describe('pnpm run setup installs the contract', () => {
   const { taskBin } = loadConfig();
   let root;
 

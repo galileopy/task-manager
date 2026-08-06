@@ -76,7 +76,7 @@ describe('contract source detection when the plugin writes our marker too', () =
   // gtd:init ran alone: its fence wraps the whole snippet, contract block included.
   const pluginFirst = `${PLUGIN_OPEN}\n${pluginReports}${contractBlock}${PLUGIN_CLOSE}\n`;
 
-  // pnpm setup ran alone: our block, no plugin fence anywhere.
+  // pnpm run setup ran alone: our block, no plugin fence anywhere.
   const appOnly = contractBlock;
 
   // Both ran. The app wrote the contract block; gtd:init then spliced the

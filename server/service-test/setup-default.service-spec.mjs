@@ -1,4 +1,4 @@
-// `pnpm setup --default` — make the workspace store the machine default so a
+// `pnpm run setup:default` — make the workspace store the machine default so a
 // bare `task` (an agent unaware of the `claude-tasks` alias or where the config
 // lives) resolves to it.
 //
@@ -33,7 +33,7 @@ const SETUP = resolve(HERE, '..', '..', 'mcp', 'setup.mjs');
 // counts blocks, not marker lines.
 const DEFAULT_MARKER = 'added by setup.mjs ===';
 
-describe('pnpm setup --default links the machine default', () => {
+describe('pnpm run setup:default links the machine default', () => {
   const { taskBin } = loadConfig();
   let home;
   let storeRoot;

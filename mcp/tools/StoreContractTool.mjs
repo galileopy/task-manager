@@ -7,7 +7,7 @@ export class StoreContractTool {
   description = `
 Report the state of the .taskrc contract in the Taskwarrior store these tools operate on — the configuration this app owns and depends on (the GTD UDAs, and the urgency coefficients that rank the buckets).
 
-Use it when a write fails on an unknown attribute, or when a limited/ranked listing comes back in an order that ignores the GTD buckets: both mean the store is missing part of the contract. The fix is \`pnpm setup\` in the tasks workspace.
+Use it when a write fails on an unknown attribute, or when a limited/ranked listing comes back in an order that ignores the GTD buckets: both mean the store is missing part of the contract. The fix is \`pnpm run setup\` in the tasks workspace.
 
 Parameters: none.
 

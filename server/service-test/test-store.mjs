@@ -13,7 +13,7 @@ import { CONTRACT_BLOCK } from '@task-manager/mcp/contract';
 const execFileAsync = promisify(execFile);
 
 // Create the temp store and write its .taskrc. The contract block is the very
-// block `pnpm setup` installs (imported, not re-spelled), so the UDAs
+// block `pnpm run setup` installs (imported, not re-spelled), so the UDAs
 // modify()/PATCH set and the urgency coefficients a ranked list depends on
 // resolve exactly as in production.
 export async function createTestStore({ taskBin = 'task' } = {}) {
