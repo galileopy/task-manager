@@ -31,7 +31,9 @@ export const TW_STATUS = Object.freeze({
   DELETED: 'deleted',
   // Taskwarrior's own `waiting` status, set by a future `wait` date — NOT the
   // GTD `waiting` bucket (that is TAG.WAITING, and those tasks are `pending`).
-  // This status is exactly the tickler set: deferred, and absent from every
-  // pending query.
+  // Deferred, and absent from every pending query — but NOT the whole tickler
+  // set: a `+tick` task dated by `due` alone stays `pending`. Reading the
+  // tickler as this status is what once hid such a task from every view; ask
+  // TaskService.tickler() for the set instead of filtering on this.
   WAITING: 'waiting',
 });

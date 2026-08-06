@@ -78,6 +78,10 @@ export class TestMcpClient {
   listInbox(args) {
     return this.#call('list_inbox', args);
   }
+  // The deferred (asleep) set — MCP twin of GET /api/v1/tasks/tickler.
+  listTickler() {
+    return this.#call('list_tickler', {});
+  }
   listProjects() {
     return this.#call('list_projects', {});
   }

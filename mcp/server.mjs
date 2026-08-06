@@ -4,6 +4,7 @@ import express from 'express';
 import { TaskService } from './services/TaskService.mjs';
 import { ListTasksTool } from './tools/ListTasksTool.mjs';
 import { ListInboxTool } from './tools/ListInboxTool.mjs';
+import { ListTicklerTool } from './tools/ListTicklerTool.mjs';
 import { AddTaskTool } from './tools/AddTaskTool.mjs';
 import { CompleteTaskTool } from './tools/CompleteTaskTool.mjs';
 import { StartTaskTool } from './tools/StartTaskTool.mjs';
@@ -40,6 +41,7 @@ function buildTools(tasks) {
   return [
     new ListTasksTool(tasks),
     new ListInboxTool(tasks),
+    new ListTicklerTool(tasks),
     new AddTaskTool(tasks),
     new CompleteTaskTool(tasks),
     new StartTaskTool(tasks),

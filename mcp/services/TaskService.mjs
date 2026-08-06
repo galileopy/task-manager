@@ -26,8 +26,10 @@ const MODIFY_ATTRS = new Set([
   'gtdparent',
 ]);
 
-// Taskwarrior `status:` values used as filters across queries.
-const STATUS = { PENDING: 'pending', ALL: 'all' };
+// Taskwarrior `status:` values used as filters across queries. Kept local for
+// the same reason as GTD_TAG below — mirrors @task-manager/shared/vocab
+// TW_STATUS, keep the two in sync.
+const STATUS = { PENDING: 'pending', ALL: 'all', WAITING: 'waiting' };
 
 // GTD vocabulary the workflow verbs (capture/clarify/tickle) operate on. Kept
 // local rather than importing @task-manager/shared so this service stays a
@@ -157,6 +159,10 @@ const RC_JSON_ARRAY_ON = 'rc.json.array=on';
 // Ignore the active Taskwarrior context, so a read is deterministic regardless
 // of what `task context` the store has set.
 const RC_CONTEXT_NONE = 'rc.context=none';
+// Taskwarrior wakes a task whose `wait` has elapsed by rewriting it back to
+// pending — as a side effect of ANY command, including a read. Off, so a
+// tickler read can't un-wait the rows it is reporting mid-export.
+const RC_GC_OFF = 'rc.gc=off';
 
 /**
  * Thin wrapper around the Taskwarrior CLI. Constructed once in the
@@ -279,6 +285,35 @@ export class TaskService {
     return pending.filter(
       (tw) => classifyState(tw) === STATE.INBOX && !isDeferredFutureTw(tw, nowMs),
     );
+  }
+
+  /**
+   * The tickler: every task still asleep, whichever way it was put to sleep.
+   *
+   * A task defers two ways, and they land in different Taskwarrior statuses:
+   *   - a future `wait` flips the row to status:waiting, so it leaves the
+   *     pending export entirely (what tickle/addTickler write);
+   *   - a `+tick` task dated by `due` alone — set by hand, or by a plugin
+   *     report — stays status:pending, and the date is the only thing marking
+   *     it asleep.
+   * Reading only the waiting export therefore missed the second kind: held out
+   * of every dashboard bucket as future-deferred, yet absent from the one view
+   * meant to hold it, so it appeared nowhere at all. Hence the union, and hence
+   * this living on the service — the dashboard partition, the REST route and
+   * the list_tickler tool all read the set from here rather than each spelling
+   * out a filter that can drift.
+   *
+   * `deferUntilTw` (gtd-state) owns which date counts; `isDeferredFutureTw`
+   * owns whether it has arrived — the same pair the buckets hide a tickler by,
+   * so the two readings cannot disagree about what is asleep.
+   */
+  async tickler({ nowMs = Date.now() } = {}) {
+    const [waiting, pending] = await Promise.all([
+      this.export([RC_GC_OFF, RC_CONTEXT_NONE, `status:${STATUS.WAITING}`]),
+      this.export([RC_CONTEXT_NONE, `status:${STATUS.PENDING}`]),
+    ]);
+    // Disjoint by status, so this concatenation cannot double-count a row.
+    return [...waiting, ...pending.filter((tw) => isDeferredFutureTw(tw, nowMs))];
   }
 
   async add(description, { project, tags = [], priority, due } = {}) {
@@ -620,6 +655,7 @@ export class TaskService {
       export: (filter) => this.export(filter),
       list: (opts) => this.list(opts),
       inbox: (opts) => this.inbox(opts),
+      tickler: (opts) => this.tickler(opts),
       projects: () => this.projects(),
       contractStatus: () => this.contractStatus(),
     });
