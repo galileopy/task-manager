@@ -125,7 +125,15 @@ pnpm test:e2e # Playwright E2E suite (real app on a disposable store, :4199) —
 Two suites, both isolated from the production store — a spec can never touch real tasks.
 
 - **Service tests** (`pnpm test`, or `pnpm --filter @task-manager/server test`) — `node --test` over
-  `server/service-test/**/*.service-spec.mjs`. The harness (`test-store.mjs` builds a scratch
+  `server/service-test/**/*.service-spec.mjs`, run through `server/service-test/run.mjs`.
+  That wrapper exists for one reason: a spec whose `describe` callback **throws while
+  the suite is built** (a missing import, a typo — anything outside an `it`) registers
+  no tests, and `node --test` reports `# fail 0` and **exits 0**. The file drops out of
+  coverage while the suite reads green — the one direction this signal must never fail
+  in, given how much the loop below leans on "still green". Node does emit `not ok` for
+  that suite in its TAP stream without counting it, so the wrapper runs the `spec` and
+  `tap` reporters together, keeps `spec` on stdout unchanged, and fails the run naming
+  any suite TAP marked `not ok` that Node let exit 0. The harness (`test-store.mjs` builds a scratch
   `.taskrc` with the exact UDA snippet `pnpm setup` installs; `test-api-service.mjs`,
   `test-mcp-client.mjs`) exercises **both transports** — the REST routes and the MCP tools —
   against that disposable store, which is how transport parity is actually enforced.
