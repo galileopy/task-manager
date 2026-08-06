@@ -21,11 +21,11 @@ own state inside it.
 
 ```bash
 pnpm install
-pnpm setup            # provisions both data homes (see below); idempotent
+pnpm run setup            # provisions both data homes (see below); idempotent
 pnpm dev              # runs the app on http://localhost:4173  (dashboard at /, MCP at /mcp)
 ```
 
-`pnpm setup` checks Taskwarrior is installed, installs the `.taskrc` **contract** the write
+`pnpm run setup` checks Taskwarrior is installed, installs the `.taskrc` **contract** the write
 path needs (7 UDAs + urgency coefficients), and creates the app data dir with an empty
 sidecar. It writes nothing that is already there, so it is safe to re-run.
 
@@ -60,7 +60,7 @@ store, so a bare `task` and the app read the same tasks. An install that predate
 Make the store a bare `task`'s machine default (writes `~/.taskrc`, opt-in, run once):
 
 ```bash
-pnpm setup:default
+pnpm run setup:default
 ```
 
 ## The gtd plugin — a companion
@@ -70,7 +70,7 @@ plugin `gtd`). They are **two independently published artifacts**: either can be
 first, and neither requires the other.
 
 - **This app** owns the `.taskrc` contract it writes and ranks by (the UDAs + urgency
-  coefficients). `pnpm setup` installs it, and defers to a store the plugin already configured.
+  coefficients). `pnpm run setup` installs it, and defers to a store the plugin already configured.
 - **The plugin** owns the GTD reports, contexts, aliases, theme, and the `/gtd:*` skills.
   Install it and run **`/gtd:init`** to set up its half.
 
@@ -83,7 +83,7 @@ skills are three inputs to one source of truth.
 pnpm dev        # app in watch mode (http://localhost:4173)
 pnpm start      # app once
 pnpm mcp        # stdio MCP server
-pnpm setup      # install the Taskwarrior contract + provision app data (idempotent)
+pnpm run setup      # install the Taskwarrior contract + provision app data (idempotent)
 pnpm service …  # print | install | status | uninstall the background service
 pnpm test       # service tests (node --test) — both transports, disposable store
 pnpm test:e2e   # Playwright E2E — real app on a disposable store

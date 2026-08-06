@@ -39,7 +39,7 @@ The suite never touches the production store or the launchd service.
   `webServer` entrypoint. It creates a scratch Taskwarrior store with
   `createTestStore` (from `server/service-test/test-store.mjs` — the same helper
   the service-test harness uses, so the temp `.taskrc` carries the exact UDA
-  snippet `pnpm setup` installs), constructs `TaskService` + `Sidecar` pointed at
+  snippet `pnpm run setup` installs), constructs `TaskService` + `Sidecar` pointed at
   that temp store, and runs `createApp` on the test port. The temp dir is
   destroyed on `SIGTERM`/`SIGINT`.
 - **High, explicit port** — `4199` (in `playwright.config.mjs` and honoured by

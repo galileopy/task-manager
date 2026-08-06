@@ -9,7 +9,7 @@
 //
 // Resolve the store explicitly on the CLI — a plain shell exports no TASKS_ROOT,
 // so pass it (TASKS_ROOT=... pnpm service:install) or the store falls back to
-// ~/.tasks. Same rule as `pnpm setup`.
+// ~/.tasks. Same rule as `pnpm run setup`.
 
 import { buildServiceSpec } from './spec.mjs';
 import * as launchd from './adapters/launchd.mjs';

@@ -10,8 +10,8 @@
     "dev": "pnpm --filter @task-manager/server dev",
     "start": "pnpm --filter @task-manager/server start",
     "mcp": "pnpm --filter @task-manager/mcp start",
-    "setup": "pnpm --filter @task-manager/mcp setup",
-    "setup:default": "pnpm --filter @task-manager/mcp setup:default",
+    "setup": "pnpm --filter @task-manager/mcp run setup",
+    "setup:default": "pnpm --filter @task-manager/mcp run setup:default",
     "service": "pnpm --filter @task-manager/server service",
     "test": "pnpm --filter @task-manager/server test",
     "test:e2e": "playwright test --config e2e/playwright.config.mjs"
