@@ -270,15 +270,15 @@ function sortInProgress(active, todayISO) {
 }
 
 async function partition(tasks, nowMs) {
-  const [active, allPending, deferred] = await Promise.all([
+  const [active, allPending, tickler] = await Promise.all([
     tasks.export([FILTER_PENDING, 'start.any:']),
     tasks.export([FILTER_PENDING]),
-    // The tickler set. A future `wait` flips the task's TW status to `waiting`,
-    // so it is NOT in the pending export above and would otherwise be invisible
-    // on the dashboard entirely — which is how a deferred task could be
-    // re-bucketed into nowhere without anyone noticing. `rc.gc=off` stops those
-    // rows being un-waited mid-read. Same filter as GET /api/v1/tasks/tickler.
-    tasks.export(['rc.gc=off', `status:${TW_STATUS.WAITING}`]),
+    // The tickler set, from the service — the same reading as GET
+    // /api/v1/tasks/tickler and the list_tickler tool. It is not just the
+    // pending export minus the sleepers: a wait-deferred task is status:waiting,
+    // so it is missing from `allPending` above and would otherwise be invisible
+    // on the dashboard entirely.
+    tasks.tickler({ nowMs }),
   ]);
   const activeUuids = new Set(active.map((t) => t.uuid));
   const buckets = { next: [], inbox: [], waiting: [], someday: [] };
@@ -288,18 +288,16 @@ async function partition(tasks, nowMs) {
     // topic-tagged-but-stateless task (classifyState's fallthrough) reaches the
     // inbox here too, instead of falling into no bucket (bug 1e131cf6).
     const state = classifyState(t);
-    // Hold back a still-asleep tickler. A future `wait` already flips the row to
-    // status:waiting (so it never reaches this pending loop, and the tickler tab
-    // — a status:waiting export — is where it shows). The one case that does
-    // reach here is a tickler dated by `due` alone with no `wait`: it stays
-    // status:pending, so we skip it from the dashboard buckets — but the tickler
-    // tab won't show it either (it isn't status:waiting), so it currently shows
-    // nowhere. That gap is tracked in f37e3def; fix this comment with it.
+    // Hold back a still-asleep tickler — it belongs in the tickler tab, not in
+    // a bucket. A future `wait` already flips the row to status:waiting, so it
+    // never reaches this pending loop; the case that does is a tickler dated by
+    // `due` alone, which stays status:pending. Skipping it here is only safe
+    // because `tasks.tickler()` above picks it up by the same date rule.
     if (state === STATE.INBOX && isDeferredFutureTw(t, nowMs)) continue;
     buckets[state].push(t);
   }
   const { next, inbox, waiting, someday } = buckets;
-  return { active, next, inbox, waiting, someday, tickler: deferred };
+  return { active, next, inbox, waiting, someday, tickler };
 }
 
 async function buildViewModel(tasks) {

@@ -82,3 +82,97 @@ describe('tickler: add a new one / set one on an existing task', () => {
     assert.equal((await inboxUuidsMcp()).includes(cap.uuid), false, 'left the inbox');
   });
 });
+
+// Reading the tickler. The set is "every task still asleep", and a task can be
+// asleep two ways: a future `wait` (which flips its TW status to `waiting`, so
+// it leaves the pending export) or — for a +tick task dated by hand — a future
+// `due` alone, which leaves it status:pending. Defining the set as a
+// status:waiting export catches only the first, so a due-only tickler was held
+// out of every dashboard bucket AND missing from the tickler list: visible
+// nowhere.
+describe('tickler: reading the deferred set', () => {
+  let ctx;
+  before(async () => {
+    ctx = await createTestContext();
+  });
+  beforeEach(() => ctx.reset());
+  after(() => ctx.close());
+
+  const PAST = '2020-01-01';
+
+  const ticklerIdsRest = async () => (await ctx.api.tickler()).body.map((t) => t.id);
+  const ticklerUuidsMcp = async () => (await ctx.mcp.listTickler()).map((t) => t.uuid);
+  const dashboard = async () => (await ctx.api.dashboard()).body;
+
+  it('includes a tickler dated by due alone, on both transports', async () => {
+    // +tick with a due date and NO wait — the shape that stays status:pending.
+    const { uuid } = await ctx.mcp.addTask({
+      description: 'due-only tickler',
+      tags: ['tick'],
+      due: FUTURE,
+    });
+
+    assert.ok((await ticklerIdsRest()).includes(uuid), 'REST tickler shows it');
+    assert.ok((await ticklerUuidsMcp()).includes(uuid), 'MCP tickler shows it');
+  });
+
+  it('shows a due-only tickler on the dashboard tickler tab', async () => {
+    const { uuid } = await ctx.mcp.addTask({
+      description: 'due-only on the dashboard',
+      tags: ['tick'],
+      due: FUTURE,
+    });
+
+    const dash = await dashboard();
+    assert.equal(dash.states.tickler.some((t) => t.uuid === uuid), true, 'in the tickler tab');
+    assert.equal(dash.counts.tickler, 1, 'and counted');
+  });
+
+  it('still includes a wait-deferred tickler, on both transports', async () => {
+    const t = await ctx.mcp.addTickler('wait-deferred tickler', FUTURE);
+
+    assert.ok((await ticklerIdsRest()).includes(t.uuid), 'REST tickler shows it');
+    assert.ok((await ticklerUuidsMcp()).includes(t.uuid), 'MCP tickler shows it');
+    assert.equal((await dashboard()).states.tickler.some((r) => r.uuid === t.uuid), true);
+  });
+
+  it('drops a tickler once its date has passed — it is awake, not deferred', async () => {
+    const { uuid } = await ctx.mcp.addTask({
+      description: 'woken tickler',
+      tags: ['tick'],
+      due: PAST,
+    });
+
+    assert.equal((await ticklerIdsRest()).includes(uuid), false, 'not in the REST tickler');
+    assert.equal((await ticklerUuidsMcp()).includes(uuid), false, 'not in the MCP tickler');
+
+    const dash = await dashboard();
+    assert.equal(dash.states.tickler.some((t) => t.uuid === uuid), false, 'not in the tab');
+    assert.equal(dash.states.inbox.some((t) => t.uuid === uuid), true, 'back in the inbox');
+  });
+
+  it('leaves a non-tickler with a future due date out of the set', async () => {
+    const { uuid } = await ctx.mcp.addTask({
+      description: 'next item due later',
+      tags: ['next'],
+      due: FUTURE,
+    });
+
+    assert.equal((await ticklerIdsRest()).includes(uuid), false, 'not in the REST tickler');
+    assert.equal((await ticklerUuidsMcp()).includes(uuid), false, 'not in the MCP tickler');
+  });
+
+  it('reports the same set on both transports', async () => {
+    const dueOnly = await ctx.mcp.addTask({
+      description: 'parity due-only',
+      tags: ['tick'],
+      due: FUTURE,
+    });
+    const waitDeferred = await ctx.mcp.addTickler('parity wait-deferred', FUTURE);
+
+    const rest = (await ticklerIdsRest()).sort();
+    const mcp = (await ticklerUuidsMcp()).sort();
+    assert.deepEqual(mcp, rest, 'transports agree');
+    assert.deepEqual(rest, [dueOnly.uuid, waitDeferred.uuid].sort(), 'and hold both kinds');
+  });
+});

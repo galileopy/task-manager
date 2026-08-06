@@ -256,10 +256,10 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   }));
 
   r.get('/tasks/tickler', asyncRoute(async (_req, res) => {
-    // In TW 3.x a future `wait` flips the task's status to `waiting` (it is no
-    // longer `pending`), which is exactly the tickler set. rc.gc=off keeps
-    // those rows from being un-waited mid-read.
-    res.json(await exportRecords(['rc.gc=off', `status:${TW_STATUS.WAITING}`]));
+    // The asleep set — wait-deferred (status:waiting) plus a +tick task dated by
+    // `due` alone (still status:pending). TaskService.tickler owns that union;
+    // the dashboard tab and the list_tickler tool read the same one.
+    res.json((await tasks.tickler()).map(toTaskRecord));
   }));
 
   // Create a NEW task straight into the tickler (capture + defer in one call).
