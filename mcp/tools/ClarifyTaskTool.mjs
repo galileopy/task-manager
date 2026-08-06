@@ -8,7 +8,7 @@ export class ClarifyTaskTool {
   description = `
 GTD clarify — sort an inbox ("+in") task into a bucket. Clears every GTD-state
 tag and sets the target bucket; optionally assigns a project and, for "waiting",
-records who it's blocked on. For a dated tickler defer use gtd_tickle instead.
+records who it's blocked on. For a dated tickler defer use set_tickler instead.
 
 Parameters:
   - uuid: Task uuid — full UUID or a leading prefix (NOT a last-4 suffix — that fails to match). Never an integer id. (required)

@@ -262,6 +262,20 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.json(await exportRecords(['rc.gc=off', `status:${TW_STATUS.WAITING}`]));
   }));
 
+  // Create a NEW task straight into the tickler (capture + defer in one call).
+  // Parity for the add_tickler MCP tool; the semantics live in
+  // TaskService.addTickler, this route just logs the create + defer events.
+  r.post('/tasks/tickler', json, asyncRoute(async (req, res) => {
+    const description = (req.body?.description || '').trim();
+    const date = (req.body?.date || '').trim();
+    if (!description) throw httpError(HTTP_BAD_REQUEST, 'description is required');
+    if (!ISO_DATE.test(date)) throw httpError(HTTP_BAD_REQUEST, 'a date (YYYY-MM-DD) is required');
+    const record = toTaskRecord(await tasks.addTickler(description, { date }));
+    await appendEvent(record.id, null, EVENT_CREATED, { title: description });
+    await appendEvent(record.id, null, EVENT_DEFERRED, { deferUntil: date });
+    res.status(HTTP_CREATED).json(record);
+  }));
+
   r.get('/tasks', asyncRoute(async (req, res) => {
     const now = Date.now();
     const q = req.query;
@@ -361,7 +375,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
 
   // =========================================================================
   // GTD workflow verbs — capture → clarify → engage. These are the transport
-  // parity for the gtd_capture / gtd_clarify / gtd_tickle MCP tools; the GTD
+  // parity for the gtd_capture / gtd_clarify / set_tickler MCP tools; the GTD
   // semantics live in TaskService, these routes just log the matching event.
   // =========================================================================
 
@@ -395,7 +409,8 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.json(toTaskRecord(tw));
   }));
 
-  // Tickle: defer into the tickler with a return date. Mirrors gtd_tickle.
+  // Tickle: defer an existing task into the tickler with a return date. Mirrors
+  // set_tickler. (add_tickler's REST parity is POST /tasks/tickler above.)
   r.post('/gtd/tickle', json, asyncRoute(async (req, res) => {
     const { uuid } = req.body ?? {};
     const date = (req.body?.date || '').trim();
