@@ -104,7 +104,7 @@ getTasks toMsg decoder url =
     Http.get { url = url, expect = Http.expectJson toMsg decoder }
 
 
-{-| POST a task action (`/complete`, `/drop`, `/tick`, …) with a JSON body,
+{-| POST a task action (`/complete`, `/drop`, `/tickler`, …) with a JSON body,
 hiding the tracker/timeout boilerplate.
 -}
 postAction : (Result Http.Error () -> msg) -> String -> E.Value -> Cmd msg
@@ -128,7 +128,7 @@ dropTask toMsg id =
 
 tickTask : (Result Http.Error () -> msg) -> String -> String -> Cmd msg
 tickTask toMsg id date =
-    postAction toMsg (taskUrl id ++ "/tick") (E.object [ ( "date", E.string date ) ])
+    postAction toMsg (taskUrl id ++ "/tickler") (E.object [ ( "date", E.string date ) ])
 
 
 {-| Park a task in the waiting bucket, blocked on `who`.

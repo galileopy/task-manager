@@ -23,7 +23,7 @@ describe('leaving the tickler', () => {
 
   // A task parked in the tickler: +tick, wait and due both on the return date.
   async function deferred(description) {
-    const cap = await ctx.mcp.gtdCapture(description);
+    const cap = await ctx.mcp.capture(description);
     const t = await ctx.mcp.setTickler(cap.uuid, FUTURE);
     assert.ok(t.wait, 'arranged with a wait date');
     assert.ok(t.tags.includes('tick'), 'arranged with +tick');
@@ -68,7 +68,7 @@ describe('leaving the tickler', () => {
 
   it('MCP clarify surfaces it in the target bucket', async () => {
     const t = await deferred('mcp clarify out of tickler');
-    const done = await ctx.mcp.gtdClarify({ uuid: t.uuid, bucket: 'someday' });
+    const done = await ctx.mcp.clarify({ uuid: t.uuid, bucket: 'someday' });
     assert.equal(done.tags.includes('tick'), false, 'tick dropped');
     assert.ok(!done.wait, 'wait cleared');
     assert.deepEqual(await bucketsOn(t.uuid), ['someday']);
@@ -85,7 +85,7 @@ describe('leaving the tickler', () => {
   // The safety rail on the above: `due` is a real deadline field that tickle
   // merely reuses. Only a due that mirrors `wait` is treated as tickle's own.
   it('a real deadline survives leaving the tickler', async () => {
-    const cap = await ctx.mcp.gtdCapture('deferred with a real deadline');
+    const cap = await ctx.mcp.capture('deferred with a real deadline');
     await ctx.api.patchTask(cap.uuid, { dueAt: '2030-06-01T00:00:00.000Z' });
     await ctx.api.patchTask(cap.uuid, { deferUntil: FUTURE });
 
@@ -99,8 +99,8 @@ describe('leaving the tickler', () => {
   // (tick is a marker on top of a state, not a competing state). Only an
   // explicit bucket MOVE ends the deferral.
   it('deferring a bucketed task keeps the bucket', async () => {
-    const cap = await ctx.mcp.gtdCapture('someday plus tickle');
-    await ctx.mcp.gtdClarify({ uuid: cap.uuid, bucket: 'someday' });
+    const cap = await ctx.mcp.capture('someday plus tickle');
+    await ctx.mcp.clarify({ uuid: cap.uuid, bucket: 'someday' });
     const res = await ctx.api.patchTask(cap.uuid, { deferUntil: FUTURE });
     assert.equal(res.status, 200);
 
@@ -114,7 +114,7 @@ describe('leaving the tickler', () => {
   // Asking for a bucket AND a defer in one PATCH: the explicit defer is the more
   // specific instruction, so it wins over the bucket move's implicit clear.
   it('a PATCH carrying both a status and a deferUntil stays deferred', async () => {
-    const cap = await ctx.mcp.gtdCapture('bucket and defer together');
+    const cap = await ctx.mcp.capture('bucket and defer together');
     const res = await ctx.api.patchTask(cap.uuid, { status: 'next', deferUntil: FUTURE });
     assert.equal(res.status, 200);
     assert.ok(res.body.deferUntil, 'defer applied, not cancelled by the bucket move');

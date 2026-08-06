@@ -6826,7 +6826,7 @@ var $author$project$Api$tickTask = F3(
 		return A3(
 			$author$project$Api$postAction,
 			toMsg,
-			$author$project$Api$taskUrl(id) + '/tick',
+			$author$project$Api$taskUrl(id) + '/tickler',
 			$elm$json$Json$Encode$object(
 				_List_fromArray(
 					[

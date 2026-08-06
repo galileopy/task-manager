@@ -3,7 +3,7 @@
 // is refused until it is stopped.
 //
 // The legacy dashboard routes already enforced this; PATCH /tasks/:id and
-// gtd_clarify did not, which let a task be both started and someday (still
+// clarify_task did not, which let a task be both started and someday (still
 // pinned under In progress), and set_tickler could make a started task vanish from
 // every list. The rule now lives in TaskService, so both transports share it.
 //
@@ -23,8 +23,8 @@ describe('re-bucketing a started task', () => {
   after(() => ctx.close());
 
   async function startedTask(description) {
-    const cap = await ctx.mcp.gtdCapture(description);
-    await ctx.mcp.gtdClarify({ uuid: cap.uuid, bucket: 'next' });
+    const cap = await ctx.mcp.capture(description);
+    await ctx.mcp.clarify({ uuid: cap.uuid, bucket: 'next' });
     const t = await ctx.mcp.startTask(cap.uuid);
     assert.ok(t.start, 'arranged as started');
     return t;
@@ -50,7 +50,7 @@ describe('re-bucketing a started task', () => {
 
   it('MCP clarify to someday is refused', async () => {
     const t = await startedTask('mcp clarify started to someday');
-    const res = await ctx.mcp.gtdClarifyExpectingError({ uuid: t.uuid, bucket: 'someday' });
+    const res = await ctx.mcp.clarifyExpectingError({ uuid: t.uuid, bucket: 'someday' });
     assert.equal(res.isError, true);
   });
 

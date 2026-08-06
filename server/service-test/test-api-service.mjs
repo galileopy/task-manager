@@ -94,16 +94,16 @@ export class TestApiService {
     return this.#json('POST', `/api/v1/tasks/${id}/drop`);
   }
 
-  // --- GTD workflow verbs (POST /api/v1/gtd/*) ---
-  gtdCapture(description) {
-    return this.#json('POST', '/api/v1/gtd/capture', { description });
+  // --- Workflow verbs (POST /api/v1/tasks/*) ---
+  capture(description) {
+    return this.#json('POST', '/api/v1/tasks/capture', { description });
   }
-  gtdClarify(body) {
-    return this.#json('POST', '/api/v1/gtd/clarify', body);
+  clarify(body) {
+    return this.#json('POST', '/api/v1/tasks/clarify', body);
   }
-  // Defer an EXISTING task into the tickler. (Route still under /gtd/ until the
-  // de-branding task lands; the operation is the "set" half of the pair.)
+  // Defer an EXISTING task into the tickler — the "set" half of the pair, and
+  // the only route for it (a second spelling under /gtd/ used to shadow it).
   setTickler(uuid, date) {
-    return this.#json('POST', '/api/v1/gtd/tickle', { uuid, date });
+    return this.#json('POST', `/api/v1/tasks/${uuid}/tickler`, { date });
   }
 }

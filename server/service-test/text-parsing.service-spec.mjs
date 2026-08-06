@@ -99,14 +99,14 @@ describe('taskwarrior syntax inside free text', () => {
   it('keeps attr:value text inside a captured description, without setting the attribute', async () => {
     const description = 'fix the project:sensorchat timeout bug';
 
-    const task = await ctx.mcp.gtdCapture(description);
+    const task = await ctx.mcp.capture(description);
     assert.equal(task.description, description, 'no fragment may be eaten');
     assert.equal(task.project ?? null, null, 'the project must not have been set');
     assert.deepEqual([...task.tags].sort(), ['in'], 'capture sets only +in');
   });
 
   it('keeps a captured description that is exactly an attr:value token', async () => {
-    const task = await ctx.mcp.gtdCapture('project:sensorchat');
+    const task = await ctx.mcp.capture('project:sensorchat');
     assert.equal(task.description, 'project:sensorchat', 'the whole description is the token');
     assert.equal(task.project ?? null, null, 'the project must not have been set');
   });
