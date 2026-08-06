@@ -1,12 +1,17 @@
 #!/usr/bin/env node
-// Portable, idempotent setup for tasks-mcp / tasks-server: check Taskwarrior is
-// installed, resolve the same store the service will read (config.mjs), ensure a
-// TASKRC exists, then make sure that store carries the .taskrc CONTRACT —
-// the UDAs `TaskService.modify()` / the `/api/v1` PATCH set, plus the urgency
-// coefficients `TaskService.list()` and the dashboard rank by.
+// Portable, idempotent setup for tasks-mcp / tasks-server. Two homes to provision,
+// because Taskwarrior is a dependency we WRAP, not a place we store our things:
 //
-//   pnpm setup                    # uses the configured store (TASKS_ROOT → …)
-//   TASKS_ROOT=$HOME/.tasks pnpm setup
+//   1. The Taskwarrior STORE (the dependency's data): check `task` is installed,
+//      resolve the same store the service will read (config.mjs), ensure a TASKRC
+//      exists, and make that store carry the .taskrc CONTRACT — the UDAs
+//      `TaskService.modify()` / the `/api/v1` PATCH set, plus the urgency
+//      coefficients `TaskService.list()` and the dashboard rank by.
+//   2. Our own APP DATA: create the app data dir and seed an empty sidecar, so
+//      our state lives in our dir and never inside Taskwarrior's `.task`.
+//
+//   pnpm setup                        # the default store (~/.taskrc + ~/.task) + ~/.local/state/task-manager
+//   TASKS_ROOT=/path/to/store pnpm setup   # a non-default store
 //
 // The same store is shared with the `gtd` Claude Code plugin, and either artifact
 // may be installed first. So setup asks the service what the store already has
@@ -35,8 +40,14 @@ const execFileAsync = promisify(execFile);
 
 // The same resolution the running service uses (config.mjs), so setup configures
 // exactly the rc that will be read — including creating it under the configured
-// root when it does not exist yet.
-const { taskBin: TASK_BIN, taskrc: TASKRC } = resolveStore(process.env);
+// root when it does not exist yet — and provisions the same app data dir.
+const {
+  taskBin: TASK_BIN,
+  taskrc: TASKRC,
+  appDataDir: APP_DATA_DIR,
+  sidecarPath: SIDECAR_PATH,
+  legacySidecarPath: LEGACY_SIDECAR_PATH,
+} = resolveStore(process.env);
 
 // --default: also make this store the MACHINE default (~/.taskrc), so a bare
 // `task` — a caller unaware of the alias or where the config lives — resolves to
@@ -74,7 +85,28 @@ async function main() {
     reportInstalled();
   }
 
+  await ensureAppData();
+
   if (LINK_DEFAULT) await ensureDefaultEntrypoint();
+}
+
+// Our own data — provisioned separately from the Taskwarrior store. Create the
+// app data dir and seed an empty sidecar so a fresh install owns a valid one
+// from the start. When a legacy sidecar (the pre-split ~/.task location) is still
+// present, leave it: the running Sidecar migrates it on first load, and seeding
+// here would create an empty file that pre-empts that migration.
+async function ensureAppData() {
+  await mkdir(APP_DATA_DIR, { recursive: true });
+  if (await exists(SIDECAR_PATH)) {
+    log(`✓ App data at ${APP_DATA_DIR} (sidecar present)`);
+    return;
+  }
+  if (await exists(LEGACY_SIDECAR_PATH)) {
+    log(`… App data at ${APP_DATA_DIR}; the legacy sidecar (${LEGACY_SIDECAR_PATH}) migrates on first run.`);
+    return;
+  }
+  await writeFile(SIDECAR_PATH, '{}\n', 'utf8');
+  log(`✓ Seeded an empty sidecar at ${SIDECAR_PATH}`);
 }
 
 // 1. Taskwarrior present?

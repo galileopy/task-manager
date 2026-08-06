@@ -41,13 +41,13 @@ The client (`../app/src/Dashboard.elm`, compiled to `../app/dashboard-elm.js`) r
 The seven core read tools run against any stock Taskwarrior. Everything else needs the store to carry the **.taskrc contract** — the seven UDAs the modify / `/api/v1` PATCH path sets (without them `task modify gtdparent:..` errors), plus the urgency coefficients `TaskService.list()` and the dashboard rank by. Install it:
 
 ```bash
-pnpm setup                           # from the workspace root; idempotent
-TASKS_ROOT=$HOME/.tasks pnpm setup   # honours the same store resolution as the service
+pnpm setup                              # from the workspace root; idempotent (uses the default store)
+TASKS_ROOT=/path/to/store pnpm setup    # honours the same store resolution as the service
 ```
 
-`../mcp/setup.mjs` checks `task`, resolves the same store as `TaskService` (`@task-manager/mcp/config`), creates a minimal `.taskrc` if missing, then asks the service what the store already has (`contractStatus()`) before writing anything. See the contract section in `../CLAUDE.md` for what it owns and why it defers to the gtd plugin. For the GTD reports, contexts and aliases, run `/gtd:init` — those are the plugin's, not ours.
+`../mcp/setup.mjs` provisions **both data homes**. For the Taskwarrior store: checks `task`, resolves the same store as `TaskService` (`@task-manager/mcp/config`), creates a minimal `.taskrc` if missing, then asks the service what the store already has (`contractStatus()`) before writing anything. For our app data: creates the app data dir and seeds an empty sidecar when missing (skipping the seed when a legacy sidecar is still waiting to migrate). See the contract section in `../CLAUDE.md` for what it owns and why it defers to the gtd plugin. For the GTD reports, contexts and aliases, run `/gtd:init` — those are the plugin's, not ours.
 
-**Making the store the machine default (`pnpm setup --default`):** a bare `task` (an agent unaware of the `claude-tasks` alias or where the config lives) reads only `~/.taskrc` — Taskwarrior has no cwd-based discovery. `--default` injects a marker-guarded `include <TASKS_ROOT>/.taskrc` into `~/.taskrc` **in place** (backs it up, appends so the store's `data.location` wins, idempotent), so `task` and `claude-tasks` resolve to the same store. It's a global change, opt-in and run once; plain `pnpm setup` never touches `~/.taskrc`. Guarded: it refuses to repoint a `~/.taskrc` that already points at a *non-empty foreign* store unless `--force` (a backup is always made first). Resolve `TASKS_ROOT` explicitly on the CLI — a plain shell has none exported, so it would otherwise fall back to `~/.tasks`.
+**Making the store the machine default (`pnpm setup --default`):** a bare `task` (an agent unaware of the `claude-tasks` alias or where the config lives) reads only `~/.taskrc` — Taskwarrior has no cwd-based discovery. `--default` injects a marker-guarded `include <TASKS_ROOT>/.taskrc` into `~/.taskrc` **in place** (backs it up, appends so the store's `data.location` wins, idempotent), so `task` and `claude-tasks` resolve to the same store. It's a global change, opt-in and run once; plain `pnpm setup` never touches `~/.taskrc`. Guarded: it refuses to repoint a `~/.taskrc` that already points at a *non-empty foreign* store unless `--force` (a backup is always made first). Resolve `TASKS_ROOT` explicitly on the CLI when you want a non-default store — a plain shell exports none, so it otherwise falls back to `$HOME` (i.e. `~/.taskrc` + `~/.task`).
 
 **Reading the contract at runtime:** `GET /api/v1/contract` and the `store_contract` MCP tool both return `{ satisfied, missing, source, installedVersion, expectedVersion, keys }`. Reach for either when a write fails on an unknown attribute, or a capped/urgency-sorted list comes back ignoring the GTD buckets — both mean the store is missing part of the contract.
 
@@ -62,12 +62,22 @@ npm start        # node server.mjs
 
 Run by hand it defaults to `PORT=4173`; the launchd service overrides to `1024`.
 
-Env vars — `PORT`, `TASK_BIN` (default `task`), and the store, resolved by
-`@task-manager/mcp/config`: **`TASKS_ROOT`** → `$XDG_DATA_HOME/tasks` → `~/.tasks` gives the
-taskrc (`<root>/.taskrc`), data dir (`<root>/.task`), sidecar
-(`<root>/.task/gtd-sidecar.json`) and logs (`<root>/logs`). `TASKRC` and `SIDECAR_PATH`
-override their derived paths. Optional `WORKBENCH_DIR` mounts a Task Workbench's
-`assets/` under `/assets`.
+Env vars — `PORT`, `TASK_BIN` (default `task`), and **two data homes**, resolved by
+`@task-manager/mcp/config` (Taskwarrior is a dependency we wrap, not a place we store our
+things):
+
+- **The Taskwarrior store** (the dependency's data): **`TASKS_ROOT`** → `$XDG_DATA_HOME/tasks`
+  → `$HOME` gives the taskrc (`<root>/.taskrc`) and data dir (`<root>/.task`). The `$HOME`
+  fallback puts the root at `$HOME` itself, so it resolves to Taskwarrior's own defaults
+  (`~/.taskrc` + `~/.task`) — a bare `task` and a bare `pnpm start` read the same store.
+  `TASKRC` overrides the derived taskrc.
+- **Our app data** (the sidecar + logs — our state, never inside `~/.task`): **`TASKS_APP_DATA`**
+  → `$XDG_STATE_HOME/task-manager` → `~/.local/state/task-manager` gives the sidecar
+  (`<appdata>/gtd-sidecar.json`) and logs (`<appdata>/logs`). `SIDECAR_PATH` overrides the
+  derived sidecar; `legacySidecarPath` (`<root>/.task/gtd-sidecar.json`) is where it used to
+  live, which the Sidecar migrates from once (see below).
+
+Optional `WORKBENCH_DIR` mounts a Task Workbench's `assets/` under `/assets`.
 
 The entrypoint calls `assertStoreReady` before it listens and **exits 1 with a fixable
 message** if the root holds no store, or if an overridden `TASKRC` and the root disagree
@@ -95,20 +105,20 @@ The app runs continuously as a per-user LaunchAgent on **`http://localhost:1024`
 - **plist:** `~/Library/LaunchAgents/com.galileo.current-tasks.plist`
 - **label:** `com.galileo.current-tasks`
 - **what it runs:** `node --watch --watch-path=server.mjs server.mjs`, `WorkingDirectory` = this dir.
-- **env:** `PORT=1024`, `TASK_BIN=/opt/homebrew/bin/task`, `TASKS_ROOT=<tasks-repo>`, `TASKRC=<tasks-repo>/.taskrc`, `WORKBENCH_DIR=<...>`, plus a fixed `PATH`. `TASKS_ROOT` is what keeps the sidecar in the tasks repo rather than under `$HOME`.
+- **env:** `PORT=1024`, `TASK_BIN=/opt/homebrew/bin/task`, `TASKS_ROOT=$HOME`, `TASKRC=~/.taskrc`, `TASKS_APP_DATA=~/.local/state/task-manager`, `WORKBENCH_DIR=<...>`, plus a fixed `PATH`. `TASKS_APP_DATA` is pinned because the sparse launchd env carries no `HOME`/`XDG` to resolve our app data dir from at boot.
 - **lifecycle:** `RunAtLoad` + `KeepAlive` are both true — it starts at login and launchd relaunches it **if the process exits**.
 - **logs:** `launchd.out.log` and `launchd.err.log` in this directory.
 
 **The plist is generated, not hand-written.** `service/` holds a portable installer: `buildServiceSpec(env)` (`service/spec.mjs`) derives the entry, working dir and env from `@task-manager/mcp/config` + the repo's own location, and per-platform adapters (`service/adapters/{launchd,systemd,windows}.mjs`) render the native unit. Drive it via `pnpm service <cmd>` (or `node server/service/service.mjs <cmd>`):
 
 ```bash
-TASKS_ROOT=<tasks-repo> pnpm service print      # render the unit to stdout (writes nothing)
-TASKS_ROOT=<tasks-repo> pnpm service install     # write + load/enable it
-TASKS_ROOT=<tasks-repo> pnpm service status      # what the platform knows about it
-TASKS_ROOT=<tasks-repo> pnpm service uninstall
+pnpm service print      # render the unit to stdout (writes nothing) — uses the default store
+pnpm service install     # write + load/enable it
+pnpm service status      # what the platform knows about it
+pnpm service uninstall
 ```
 
-This is what makes the repo relocatable: after moving the checkout, `pnpm service install` regenerates a unit with the new paths instead of a hand-edited plist. Pass `TASKS_ROOT` explicitly — a plain shell exports none, so it would otherwise fall back to `~/.tasks`. macOS renders launchd, Linux a `systemctl --user` unit; Windows is `print`-only (render a command to wrap with a supervisor). Override the label with `SERVICE_LABEL`.
+This is what makes the repo relocatable: after moving the checkout, `pnpm service install` regenerates a unit with the new paths instead of a hand-edited plist. On the default install no env is needed — the generator resolves the Taskwarrior default store and pins `TASKS_APP_DATA` into the unit; pass `TASKS_ROOT`/`TASKS_APP_DATA` explicitly only for non-default homes. macOS renders launchd, Linux a `systemctl --user` unit; Windows is `print`-only (render a command to wrap with a supervisor). Override the label with `SERVICE_LABEL`.
 
 ### Fixing it during development
 

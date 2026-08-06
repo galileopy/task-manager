@@ -29,6 +29,7 @@ const SERVICE_BIN = join(SERVER_DIR, 'service', 'service.mjs');
 // dependence on the developer's shell or the machine's real store.
 const ENV = {
   TASKS_ROOT: '/srv/tasks',
+  TASKS_APP_DATA: '/srv/appdata',
   TASK_BIN: '/opt/homebrew/bin/task',
   PORT: '1024',
   WORKBENCH_DIR: '/srv/workbench',
@@ -49,6 +50,9 @@ describe('service spec', () => {
     assert.equal(spec.env.TASK_BIN, '/opt/homebrew/bin/task');
     assert.equal(spec.env.TASKS_ROOT, '/srv/tasks');
     assert.equal(spec.env.TASKRC, '/srv/tasks/.taskrc');
+    // Our app data dir is pinned into the unit too — the sparse launchd/systemd
+    // env has no HOME/XDG to resolve it from at boot.
+    assert.equal(spec.env.TASKS_APP_DATA, '/srv/appdata');
     assert.equal(spec.env.WORKBENCH_DIR, '/srv/workbench');
     assert.equal(spec.logs.out, join(REPO_ROOT, 'server', 'launchd.out.log'));
   });
@@ -79,7 +83,7 @@ describe('launchd adapter', () => {
 
   it('renders every env var as a plist entry', () => {
     const out = plist();
-    for (const [k, v] of [['PORT', '1024'], ['TASKS_ROOT', '/srv/tasks'], ['TASKRC', '/srv/tasks/.taskrc']]) {
+    for (const [k, v] of [['PORT', '1024'], ['TASKS_ROOT', '/srv/tasks'], ['TASKRC', '/srv/tasks/.taskrc'], ['TASKS_APP_DATA', '/srv/appdata']]) {
       assert.match(out, new RegExp(`<key>${k}</key>\\s*<string>${v.replace(/\//g, '\\/')}</string>`));
     }
   });
