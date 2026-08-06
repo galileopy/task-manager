@@ -25,7 +25,7 @@ describe('addressing a task that does not exist', () => {
   const cases = [
     ['POST /tasks/:id/drop', () => ctx.api.drop(ABSENT)],
     ['PATCH /tasks/:id', () => ctx.api.patchTask(ABSENT, { status: 'next' })],
-    ['POST /gtd/clarify', () => ctx.api.gtdClarify({ uuid: ABSENT, bucket: 'next' })],
+    ['POST /tasks/clarify', () => ctx.api.clarify({ uuid: ABSENT, bucket: 'next' })],
     ['legacy POST /next', () => ctx.api.next(ABSENT)],
     ['legacy POST /someday', () => ctx.api.someday(ABSENT)],
     ['legacy POST /done', () => ctx.api.done(ABSENT)],
@@ -58,7 +58,7 @@ describe('addressing a task that does not exist', () => {
   // Guard rail: the not-found detection must key off the real failure, not
   // swallow every CLI error as a 404.
   it('a genuinely bad request is still a 400, not a 404', async () => {
-    const t = await ctx.mcp.gtdCapture('present and correct');
+    const t = await ctx.mcp.capture('present and correct');
     const res = await ctx.api.patchTask(t.uuid, { status: 'waiting' });
     assert.equal(res.status, 400, 'missing waitingOn is still a bad request');
   });

@@ -3,11 +3,11 @@ import { stripId } from './present.mjs';
 
 /** @implements {import('../types/IServerTool.mjs').IServerTool} */
 export class CaptureTaskTool {
-  name = 'gtd_capture';
+  name = 'capture_task';
 
   description = `
-GTD capture — drop a new task into the inbox. It is tagged "+in" with no project
-and no other decisions; use gtd_clarify later to sort it into a bucket. Use this
+Capture — drop a new task into the inbox. It is tagged "+in" with no project
+and no other decisions; use clarify_task later to sort it into a bucket. Use this
 (not add_task) for a spontaneous, undecided capture.
 
 Parameters:

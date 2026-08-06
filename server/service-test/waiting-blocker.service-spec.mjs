@@ -23,8 +23,8 @@ describe('waiting blocker is cleared when the waiting tag comes off', () => {
   // Arrange helper: a task parked in the waiting bucket with a named blocker.
   // Goes in through clarify because add_task takes no `waitingon`.
   async function waitingTask(description, who = 'Legal') {
-    const captured = await ctx.mcp.gtdCapture(description);
-    const t = await ctx.mcp.gtdClarify({ uuid: captured.uuid, bucket: 'waiting', waitingOn: who });
+    const captured = await ctx.mcp.capture(description);
+    const t = await ctx.mcp.clarify({ uuid: captured.uuid, bucket: 'waiting', waitingOn: who });
     assert.equal(t.waitingon, who, 'arranged with a blocker');
     assert.ok(t.tags.includes('waiting'), 'arranged in the waiting bucket');
     return t;
@@ -98,14 +98,14 @@ describe('waiting blocker is cleared when the waiting tag comes off', () => {
 
   it('MCP clarify: moving to another bucket clears waitingon', async () => {
     const t = await waitingTask('mcp clarify to next');
-    const done = await ctx.mcp.gtdClarify({ uuid: t.uuid, bucket: 'next' });
+    const done = await ctx.mcp.clarify({ uuid: t.uuid, bucket: 'next' });
     assert.deepEqual([...done.tags].sort(), ['next']);
     assert.ok(!done.waitingon, 'waitingon cleared');
   });
 
   it('MCP clarify: re-clarifying into waiting still records the blocker', async () => {
     const t = await waitingTask('mcp clarify stays waiting');
-    const done = await ctx.mcp.gtdClarify({ uuid: t.uuid, bucket: 'waiting', waitingOn: 'Ops' });
+    const done = await ctx.mcp.clarify({ uuid: t.uuid, bucket: 'waiting', waitingOn: 'Ops' });
     assert.equal(done.waitingon, 'Ops');
   });
 
@@ -139,7 +139,7 @@ describe('waiting blocker is cleared when the waiting tag comes off', () => {
 
   it('REST clarify: another bucket clears the blocker', async () => {
     const t = await waitingTask('rest clarify to someday');
-    const res = await ctx.api.gtdClarify({ uuid: t.uuid, bucket: 'someday' });
+    const res = await ctx.api.clarify({ uuid: t.uuid, bucket: 'someday' });
     assert.equal(res.status, 200);
     assert.equal(res.body.status, 'someday');
     assert.ok(!res.body.waitingOn, 'waitingOn cleared');

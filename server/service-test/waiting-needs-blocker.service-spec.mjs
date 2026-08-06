@@ -3,7 +3,7 @@
 // without a blocker, or the task renders "Waiting on: not specified" and the
 // Waiting page's Edit blocker acts on nothing.
 //
-// Only the REST PATCH guarded this. gtd_clarify's waitingOn is optional and
+// Only the REST PATCH guarded this. clarify_task's waitingOn is optional and
 // modify_task could add the tag bare, so the bad state was reachable from the MCP
 // side (two tasks in the real store got there that way).
 //
@@ -24,13 +24,13 @@ describe('entering the waiting bucket requires a blocker', () => {
   after(() => ctx.close());
 
   it('MCP clarify to waiting without waitingOn is rejected', async () => {
-    const t = await ctx.mcp.gtdCapture('mcp clarify bare waiting');
-    const res = await ctx.mcp.gtdClarifyExpectingError({ uuid: t.uuid, bucket: 'waiting' });
+    const t = await ctx.mcp.capture('mcp clarify bare waiting');
+    const res = await ctx.mcp.clarifyExpectingError({ uuid: t.uuid, bucket: 'waiting' });
     assert.equal(res.isError, true, 'rejected');
   });
 
   it('MCP modify_task adding the waiting tag bare is rejected', async () => {
-    const t = await ctx.mcp.gtdCapture('mcp modify bare waiting');
+    const t = await ctx.mcp.capture('mcp modify bare waiting');
     const res = await ctx.mcp.modifyTaskExpectingError({
       uuid: t.uuid,
       addTags: ['waiting'],
@@ -40,17 +40,17 @@ describe('entering the waiting bucket requires a blocker', () => {
   });
 
   it('MCP modify_task replacing tags with a bare waiting is rejected', async () => {
-    const t = await ctx.mcp.gtdCapture('mcp tags replace bare waiting');
+    const t = await ctx.mcp.capture('mcp tags replace bare waiting');
     const res = await ctx.mcp.modifyTaskExpectingError({ uuid: t.uuid, tags: ['waiting'] });
     assert.equal(res.isError, true, 'rejected');
   });
 
   it('the same writes succeed with a blocker', async () => {
-    const a = await ctx.mcp.gtdCapture('clarify with blocker');
-    const viaClarify = await ctx.mcp.gtdClarify({ uuid: a.uuid, bucket: 'waiting', waitingOn: 'Legal' });
+    const a = await ctx.mcp.capture('clarify with blocker');
+    const viaClarify = await ctx.mcp.clarify({ uuid: a.uuid, bucket: 'waiting', waitingOn: 'Legal' });
     assert.equal(viaClarify.waitingon, 'Legal');
 
-    const b = await ctx.mcp.gtdCapture('modify with blocker');
+    const b = await ctx.mcp.capture('modify with blocker');
     const viaModify = await ctx.mcp.modifyTask({
       uuid: b.uuid,
       addTags: ['waiting'],
@@ -61,7 +61,7 @@ describe('entering the waiting bucket requires a blocker', () => {
   });
 
   it('REST PATCH to waiting without waitingOn is still a 400', async () => {
-    const t = await ctx.mcp.gtdCapture('rest bare waiting');
+    const t = await ctx.mcp.capture('rest bare waiting');
     const res = await ctx.api.patchTask(t.uuid, { status: 'waiting' });
     assert.equal(res.status, 400);
   });
@@ -69,8 +69,8 @@ describe('entering the waiting bucket requires a blocker', () => {
   // A task that is ALREADY waiting keeps its blocker, so a write that merely
   // carries the tag along is not "asking" for the bucket and must pass.
   it('an unrelated edit to a waiting task is allowed', async () => {
-    const t = await ctx.mcp.gtdCapture('waiting then edited');
-    await ctx.mcp.gtdClarify({ uuid: t.uuid, bucket: 'waiting', waitingOn: 'Legal' });
+    const t = await ctx.mcp.capture('waiting then edited');
+    await ctx.mcp.clarify({ uuid: t.uuid, bucket: 'waiting', waitingOn: 'Legal' });
     const done = await ctx.mcp.modifyTask({ uuid: t.uuid, addTags: ['focus'] });
     assert.ok(done.tags.includes('waiting'), 'still waiting');
     assert.equal(done.waitingon, 'Legal');
@@ -88,7 +88,7 @@ describe('entering the waiting bucket requires a blocker', () => {
 
     // Or move it out of the bucket entirely.
     const t2 = await ctx.mcp.addTask({ description: 'legacy bare waiting 2', tags: ['waiting'] });
-    const moved = await ctx.mcp.gtdClarify({ uuid: t2.uuid, bucket: 'someday' });
+    const moved = await ctx.mcp.clarify({ uuid: t2.uuid, bucket: 'someday' });
     assert.deepEqual([...moved.tags].sort(), ['someday']);
   });
 });

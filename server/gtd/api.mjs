@@ -276,6 +276,38 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.status(HTTP_CREATED).json(record);
   }));
 
+  // Capture: a decision-free inbox drop (+in, no project). Parity for the
+  // capture_task tool; the semantics live in TaskService.capture, this route
+  // just logs the create event.
+  r.post('/tasks/capture', json, asyncRoute(async (req, res) => {
+    const description = (req.body?.description || '').trim();
+    if (!description) throw httpError(HTTP_BAD_REQUEST, 'description is required');
+    const tw = await tasks.capture(description);
+    const record = toTaskRecord(tw);
+    await appendEvent(record.id, null, EVENT_CREATED, { title: description });
+    res.status(HTTP_CREATED).json(record);
+  }));
+
+  // Clarify: sort an inbox task into a bucket (next/waiting/someday). Parity
+  // for the clarify_task tool.
+  r.post('/tasks/clarify', json, asyncRoute(async (req, res) => {
+    const { uuid, bucket, project, waitingOn } = req.body ?? {};
+    if (!uuid) throw httpError(HTTP_BAD_REQUEST, 'uuid is required');
+    if (bucket === STATUS.WAITING && !(waitingOn ?? '').trim()) {
+      throw httpError(HTTP_BAD_REQUEST, 'waitingOn is required when bucket is waiting');
+    }
+    const current = await getOne(uuid);
+    if (!current) throw httpError(HTTP_NOT_FOUND, 'task not found');
+    let tw;
+    try {
+      tw = await tasks.clarify(uuid, { bucket, project, waitingOn });
+    } catch (err) {
+      throw httpError(HTTP_BAD_REQUEST, err.message);
+    }
+    await appendEvent(uuid, null, EVENT_CLARIFIED, { bucket });
+    res.json(toTaskRecord(tw));
+  }));
+
   r.get('/tasks', asyncRoute(async (req, res) => {
     const now = Date.now();
     const q = req.query;
@@ -363,63 +395,17 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   // clear the GTD-state tags. A future `wait` parks the task out of the pending
   // set until the date, so it drops off every list until then. Distinct from
   // Someday (dateless). A date (YYYY-MM-DD) is required.
-  r.post('/tasks/:id/tick', json, asyncRoute(async (req, res) => {
+  //
+  // Parity for the set_tickler tool. This is the ONLY route for the operation —
+  // a second copy lived at POST /gtd/tickle (same service call, same event, uuid
+  // in the body) that only the service tests ever reached; it is gone.
+  r.post('/tasks/:id/tickler', json, asyncRoute(async (req, res) => {
     const date = (req.body?.date || '').trim();
     if (!ISO_DATE.test(date)) throw httpError(HTTP_BAD_REQUEST, 'a date (YYYY-MM-DD) is required');
     const current = await getOne(req.params.id);
     if (!current) throw httpError(HTTP_NOT_FOUND, 'task not found');
     const tw = await tasks.tickle(req.params.id, { date });
     await appendEvent(req.params.id, null, EVENT_DEFERRED, { deferUntil: date });
-    res.json(toTaskRecord(tw));
-  }));
-
-  // =========================================================================
-  // GTD workflow verbs — capture → clarify → engage. These are the transport
-  // parity for the gtd_capture / gtd_clarify / set_tickler MCP tools; the GTD
-  // semantics live in TaskService, these routes just log the matching event.
-  // =========================================================================
-
-  // Capture: a decision-free inbox drop (+in, no project). Mirrors gtd_capture.
-  r.post('/gtd/capture', json, asyncRoute(async (req, res) => {
-    const description = (req.body?.description || '').trim();
-    if (!description) throw httpError(HTTP_BAD_REQUEST, 'description is required');
-    const tw = await tasks.capture(description);
-    const record = toTaskRecord(tw);
-    await appendEvent(record.id, null, EVENT_CREATED, { title: description });
-    res.status(HTTP_CREATED).json(record);
-  }));
-
-  // Clarify: sort an inbox task into a bucket (next/waiting/someday). Mirrors
-  // gtd_clarify.
-  r.post('/gtd/clarify', json, asyncRoute(async (req, res) => {
-    const { uuid, bucket, project, waitingOn } = req.body ?? {};
-    if (!uuid) throw httpError(HTTP_BAD_REQUEST, 'uuid is required');
-    if (bucket === STATUS.WAITING && !(waitingOn ?? '').trim()) {
-      throw httpError(HTTP_BAD_REQUEST, 'waitingOn is required when bucket is waiting');
-    }
-    const current = await getOne(uuid);
-    if (!current) throw httpError(HTTP_NOT_FOUND, 'task not found');
-    let tw;
-    try {
-      tw = await tasks.clarify(uuid, { bucket, project, waitingOn });
-    } catch (err) {
-      throw httpError(HTTP_BAD_REQUEST, err.message);
-    }
-    await appendEvent(uuid, null, EVENT_CLARIFIED, { bucket });
-    res.json(toTaskRecord(tw));
-  }));
-
-  // Tickle: defer an existing task into the tickler with a return date. Mirrors
-  // set_tickler. (add_tickler's REST parity is POST /tasks/tickler above.)
-  r.post('/gtd/tickle', json, asyncRoute(async (req, res) => {
-    const { uuid } = req.body ?? {};
-    const date = (req.body?.date || '').trim();
-    if (!uuid) throw httpError(HTTP_BAD_REQUEST, 'uuid is required');
-    if (!ISO_DATE.test(date)) throw httpError(HTTP_BAD_REQUEST, 'a date (YYYY-MM-DD) is required');
-    const current = await getOne(uuid);
-    if (!current) throw httpError(HTTP_NOT_FOUND, 'task not found');
-    const tw = await tasks.tickle(uuid, { date });
-    await appendEvent(uuid, null, EVENT_DEFERRED, { deferUntil: date });
     res.json(toTaskRecord(tw));
   }));
 
