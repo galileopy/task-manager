@@ -34,6 +34,28 @@ const SHARED_DIR = resolve(HERE, '..', 'shared');
 const WORKBENCH_DIR = process.env.WORKBENCH_DIR || null;
 const PORT = Number(process.env.PORT || 4173);
 
+/**
+ * Loopback — the only interface this service listens on by default.
+ *
+ * This app has no auth, deliberately: it is single-user and local, and a login
+ * in front of your own task list buys nothing. That trade is only sound while
+ * "local" is literally true, so the bind address is the access control, and it
+ * is stated rather than defaulted into. `app.listen(PORT)` with no host binds
+ * every interface — which it used to, meaning the store was readable AND
+ * writable, unauthenticated, by anything on the same network.
+ */
+export const LOOPBACK = '127.0.0.1';
+
+/**
+ * The interface to listen on. `HOST` overrides, so reaching your own app from a
+ * phone on the same wifi stays possible — as something you chose, not as the
+ * out-of-the-box posture. A blank value reads as unset: `HOST=` in a service
+ * unit must not quietly widen the bind to everything.
+ */
+export function resolveBindHost(env = {}) {
+  return env.HOST?.trim() || LOOPBACK;
+}
+
 // Card variant marking an in-progress (started) task.
 const VARIANT_IN_PROGRESS = 'in-progress';
 // Card variant marking a completed task (the Done page's rows).
@@ -641,8 +663,12 @@ if (isEntrypoint) {
   // the first time it loads.
   const sidecar = new Sidecar(store.sidecarPath, { legacyPath: store.legacySidecarPath });
   const app = createApp({ tasks, sidecar });
-  app.listen(PORT, () => {
+  const host = resolveBindHost(process.env);
+  app.listen(PORT, host, () => {
     console.log(`current-tasks server on http://localhost:${PORT}`);
+    if (host !== LOOPBACK) {
+      console.log(`⚠ listening on ${host}, not just loopback — this service has no auth.`);
+    }
     console.log(`taskwarrior: ${twVersion} (${store.taskBin})`);
     console.log(`store: ${describeStore(store)}`);
   });
