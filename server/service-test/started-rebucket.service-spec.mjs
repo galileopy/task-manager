@@ -4,7 +4,7 @@
 //
 // The legacy dashboard routes already enforced this; PATCH /tasks/:id and
 // gtd_clarify did not, which let a task be both started and someday (still
-// pinned under In progress), and gtd_tickle could make a started task vanish from
+// pinned under In progress), and set_tickler could make a started task vanish from
 // every list. The rule now lives in TaskService, so both transports share it.
 //
 // `next` is deliberately still allowed: it is the bucket a started task belongs
@@ -56,7 +56,7 @@ describe('re-bucketing a started task', () => {
 
   it('MCP tickle is refused rather than making it vanish', async () => {
     const t = await startedTask('mcp tickle started');
-    const res = await ctx.mcp.gtdTickleExpectingError(t.uuid, '2099-01-01');
+    const res = await ctx.mcp.setTicklerExpectingError(t.uuid, '2099-01-01');
     assert.equal(res.isError, true);
 
     // And it is still where it was, not lost.

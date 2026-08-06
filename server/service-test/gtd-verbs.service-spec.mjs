@@ -40,7 +40,7 @@ describe('GTD verbs (capture / clarify / tickle)', () => {
 
   it('tickle parks the task with +tick and a future wait (MCP)', async () => {
     const t = await ctx.mcp.gtdCapture('renew the license');
-    const done = await ctx.mcp.gtdTickle(t.uuid, '2099-01-01');
+    const done = await ctx.mcp.setTickler(t.uuid, '2099-01-01');
     assert.ok([...done.tags].includes('tick'), 'carries +tick');
     assert.ok(!['in', 'next', 'waiting', 'someday'].some((g) => done.tags.includes(g)),
       'GTD-state tags cleared');
@@ -91,7 +91,7 @@ describe('GTD verbs (capture / clarify / tickle)', () => {
 
   it('REST tickle defers the task (returns via wait)', async () => {
     const cap = await ctx.api.gtdCapture('rest tickle item');
-    const res = await ctx.api.gtdTickle(cap.body.id, '2099-06-01');
+    const res = await ctx.api.setTickler(cap.body.id, '2099-06-01');
     assert.equal(res.status, 200);
     // deferUntil is set (the exact day can shift by TZ in the ISO round-trip).
     assert.ok(res.body.deferUntil?.startsWith('2099-0'), 'deferred to a 2099 date');

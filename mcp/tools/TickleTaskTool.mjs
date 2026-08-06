@@ -3,13 +3,14 @@ import { stripId } from './present.mjs';
 
 /** @implements {import('../types/IServerTool.mjs').IServerTool} */
 export class TickleTaskTool {
-  name = 'gtd_tickle';
+  name = 'set_tickler';
 
   description = `
-GTD tickle — defer a task into the tickler in one call. Tags "+tick", sets
-wait+due to the date (a future wait parks the task out of the pending set until
-then, so it drops off every list), and clears the GTD-state tags. Distinct from
-Someday (which is dateless).
+Set a tickler on an EXISTING task — defer it into the tickler in one call. Tags
+"+tick", sets wait+due to the date (a future wait parks the task out of the
+pending set until then, so it drops off every list), and clears the GTD-state
+tags. Distinct from Someday (which is dateless). To create a NEW task straight
+into the tickler, use add_tickler instead.
 
 Parameters:
   - uuid: Task uuid — full UUID or a leading prefix (NOT a last-4 suffix — that fails to match). Never an integer id. (required)

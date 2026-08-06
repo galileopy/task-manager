@@ -432,6 +432,19 @@ export class TaskService {
   }
 
   /**
+   * Create a NEW task straight into the tickler — the one-call twin of tickle().
+   * Captures the description, then defers it to the return date, so the task is
+   * born parked (`+tick`, future `wait`) rather than dropping into the inbox for
+   * a second clarify step. `date` is YYYY-MM-DD; validated before anything is
+   * created, so a bad date leaves no orphan task behind.
+   */
+  async addTickler(description, { date } = {}) {
+    if (!ISO_DATE.test(date || '')) throw new Error('addTickler: date must be YYYY-MM-DD');
+    const created = await this.capture(description);
+    return this.tickle(created.uuid, { date });
+  }
+
+  /**
    * `task <uuid> modify ...` — set/clear attributes and add/remove tags in one
    * call. `spec` may carry `addTags`/`removeTags` (string arrays → `+t`/`-t`)
    * plus any keys in MODIFY_ATTRS; a `null`/`''` value clears that field

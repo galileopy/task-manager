@@ -24,7 +24,7 @@ describe('leaving the tickler', () => {
   // A task parked in the tickler: +tick, wait and due both on the return date.
   async function deferred(description) {
     const cap = await ctx.mcp.gtdCapture(description);
-    const t = await ctx.mcp.gtdTickle(cap.uuid, FUTURE);
+    const t = await ctx.mcp.setTickler(cap.uuid, FUTURE);
     assert.ok(t.wait, 'arranged with a wait date');
     assert.ok(t.tags.includes('tick'), 'arranged with +tick');
     return t;
