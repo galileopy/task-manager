@@ -31,6 +31,16 @@ it.** Decided 2026-08-06, and it settles two questions that keep coming back:
   table, which is a distributor's job. So "not installed" is an ordinary setup state we
   explain: `pnpm run setup` and the server's boot guard both refuse with the same install
   line rather than failing later on a `spawn task ENOENT`.
+- **We share source, not a bundle, and each user runs their own instance.** Decided
+  2026-08-07, closing the packaging-scope task. Packaging the workspace as a
+  self-contained installable was scoped and dropped: the runnable path already exists —
+  a recipient installs Taskwarrior, runs `pnpm run setup` (provisions both data homes,
+  idempotent) and `pnpm service install` (renders their platform's launchd/systemd/windows
+  unit), and gets a local instance. The only thing a bundle would add is shipping the
+  binary, which the point above rejects. Access control is the bind address: the server
+  listens on loopback with no auth (`037deeb`; the rationale lives in `server/CLAUDE.md`),
+  and one user runs one local instance — so there is no multi-user auth/port story to
+  build unless `HOST` is ever widened, at which point auth stops being optional.
 
 ## Packages
 
