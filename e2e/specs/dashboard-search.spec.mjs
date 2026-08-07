@@ -103,7 +103,7 @@ test('search matches annotation text, not just the description', async ({ page, 
   const title = `dash annotated ${stamp}`;
   const noteWord = `pineapple${stamp}`;
   const created = await seed.next(request, title);
-  const res = await request.post(`/tasks/${created.id}/annotate`, { data: { note: noteWord } });
+  const res = await request.post(`/api/v1/tasks/${created.id}/annotate`, { data: { note: noteWord } });
   expect(res.ok(), `annotate -> ${res.status()}`).toBeTruthy();
 
   await page.goto('/dashboard.html');

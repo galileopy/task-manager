@@ -2,14 +2,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { registerMcp } from '@task-manager/mcp';
-import {
-  TaskService,
-  ERR_ANNOTATION_UNRESOLVED,
-  ERR_TASK_NOT_FOUND,
-  ERR_WAITING_NEEDS_BLOCKER,
-  ERR_TASK_STARTED,
-  bucketMoveSpec,
-} from '@task-manager/mcp/service';
+import { TaskService } from '@task-manager/mcp/service';
 import {
   resolveStore,
   assertStoreReady,
@@ -77,13 +70,9 @@ const DUE_LATER = 'later';
 // Taskwarrior export filter for pending tasks.
 const FILTER_PENDING = `status:${TW_STATUS.PENDING}`;
 
-// HTTP status codes used by the write routes.
-const HTTP_BAD_REQUEST = 400;
-const HTTP_NOT_FOUND = 404;
+// HTTP status code used by the remaining JSON error responses (the read-side
+// routes below; all task writes now live under /api/v1 in gtd/api.mjs).
 const HTTP_SERVER_ERROR = 500;
-
-// A tickler date is a bare calendar day (YYYY-MM-DD) from the UI date picker.
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // Whole calendar days between `d` and today, positive for the future. Both
 // sides are truncated to their date before subtracting: rounding the raw
@@ -412,24 +401,6 @@ async function buildDoneModel(tasks, days) {
 
 const errMessage = (err) => String(err?.message || err);
 
-// Service-level rejections that describe a caller mistake, not a fault here.
-// Anything unmapped stays a 500 and gets logged.
-const SERVICE_ERROR_STATUS = {
-  [ERR_TASK_NOT_FOUND]: HTTP_NOT_FOUND,
-  [ERR_WAITING_NEEDS_BLOCKER]: HTTP_BAD_REQUEST,
-  [ERR_TASK_STARTED]: HTTP_BAD_REQUEST,
-};
-
-function sendWriteError(res, err) {
-  // An unresolvable uuid is the caller naming something that isn't there, not a
-  // fault here. Answering 404 also keeps the raw CLI failure out of the body —
-  // it embeds the whole `task` argv, including the absolute taskrc path.
-  const status = SERVICE_ERROR_STATUS[err?.code];
-  if (status) return res.status(status).json({ ok: false, error: errMessage(err) });
-  console.error('task write error:', err);
-  res.status(HTTP_SERVER_ERROR).json({ ok: false, error: errMessage(err) });
-}
-
 // Build the Express app around an injected TaskService + Sidecar, and return
 // it WITHOUT listening — the caller decides how to bind (the entrypoint below
 // on PORT; the service-test harness on an ephemeral port). This is what lets a
@@ -494,119 +465,13 @@ export function createApp({ tasks, sidecar }) {
   // sidebar + theme + palette), hydrated by /api/v1/dashboard above.
   app.get('/', (_req, res) => res.sendFile(join(GTD_PUBLIC, 'dashboard.html')));
 
-  // --- Write API (full read/write `tasks`, not the read-only view) ---------
-  // Mutations are POST-only (a GET could be prefetched) and take JSON bodies,
-  // which forces a CORS preflight cross-origin clients can't satisfy — enough
-  // CSRF cover for a loopback-only service. json() is scoped to these routes.
-  const taskBody = express.json();
-
-  app.post('/tasks', taskBody, async (req, res) => {
-    const { description, project, priority, due, tags } = req.body || {};
-    if (!description || !description.trim()) {
-      return res.status(HTTP_BAD_REQUEST).json({ ok: false, error: 'description is required' });
-    }
-    try {
-      const task = await tasks.add(description.trim(), { project, priority, due, tags });
-      res.json({ ok: true, task });
-    } catch (err) {
-      sendWriteError(res, err);
-    }
-  });
-
-  app.post('/tasks/:uuid/annotate', taskBody, async (req, res) => {
-    const note = (req.body?.note || '').trim();
-    if (!note) return res.status(HTTP_BAD_REQUEST).json({ ok: false, error: 'note is required' });
-    try {
-      const task = await tasks.annotate(req.params.uuid, note);
-      res.json({ ok: true, task });
-    } catch (err) {
-      sendWriteError(res, err);
-    }
-  });
-
-  // Remove an annotation, or swap its text when `replaceWith` is present. An
-  // unresolvable note is the caller's mistake (400); anything else is a real
-  // failure and goes through sendWriteError as a 500.
-  app.post('/tasks/:uuid/denotate', taskBody, async (req, res) => {
-    const note = (req.body?.note || '').trim();
-    if (!note) return res.status(HTTP_BAD_REQUEST).json({ ok: false, error: 'note is required' });
-    const replaceWith = (req.body?.replaceWith || '').trim();
-    try {
-      const task = replaceWith
-        ? await tasks.replaceAnnotation(req.params.uuid, note, replaceWith)
-        : await tasks.denotate(req.params.uuid, note);
-      res.json({ ok: true, task });
-    } catch (err) {
-      if (err.code !== ERR_ANNOTATION_UNRESOLVED) return sendWriteError(res, err);
-      res.status(HTTP_BAD_REQUEST).json({ ok: false, error: errMessage(err) });
-    }
-  });
-
-  for (const action of ['done', 'start', 'stop']) {
-    app.post(`/tasks/:uuid/${action}`, async (req, res) => {
-      try {
-        const task = await tasks[action](req.params.uuid);
-        res.json({ ok: true, task });
-      } catch (err) {
-        sendWriteError(res, err);
-      }
-    });
-  }
-
-  // Move a task to the Someday bucket. The tag work is `bucketMoveSpec`'s — one
-  // shared rule for every re-bucket, so this route can't drift from the PATCH and
-  // from clarify the way it did (it used to leave `waiting` on, filing the task
-  // under two buckets at once). Parking a started task is refused by the
-  // service, so a stale card can't do it and this route needs no guard of its own.
-  app.post('/tasks/:uuid/someday', async (req, res) => {
-    try {
-      const task = await tasks.modify(req.params.uuid, bucketMoveSpec(TAG.SOMEDAY));
-      res.json({ ok: true, task });
-    } catch (err) {
-      sendWriteError(res, err);
-    }
-  });
-
-  // Move a task to the Tickler: add the `tick` tag, set wait+due to the picked
-  // date, and strip the working-view tags. A future `wait` flips the task out
-  // of the pending set (TW 3.x), so it drops off every dashboard list until the
-  // date arrives — distinct from Someday, which is dateless. A date is required.
-  // Started tasks are refused by the service (stop first), same as Someday.
-  app.post('/tasks/:uuid/tick', taskBody, async (req, res) => {
-    const date = (req.body?.date || '').trim();
-    if (!ISO_DATE.test(date)) {
-      return res
-        .status(HTTP_BAD_REQUEST)
-        .json({ ok: false, error: 'a date (YYYY-MM-DD) is required for a tickler' });
-    }
-    try {
-      // The defer spec (wait+due, +tick, clear the state tags) belongs to
-      // TaskService.tickle, which the /api/v1 twin also calls. This route used
-      // to spell it out again via modify(); two copies of one operation is how
-      // they drift. The date check above stays so the SPA gets its own error
-      // envelope rather than the service's raw throw.
-      const task = await tasks.tickle(req.params.uuid, { date });
-      res.json({ ok: true, task });
-    } catch (err) {
-      sendWriteError(res, err);
-    }
-  });
-
-  // Promote a task to the Next bucket. Works from Inbox, Waiting, Someday, or the
-  // Tickler — `bucketMoveSpec` ends any pending deferral, so a deferred task
-  // actually surfaces in Next rather than staying invisible.
-  app.post('/tasks/:uuid/next', async (req, res) => {
-    try {
-      const task = await tasks.modify(req.params.uuid, bucketMoveSpec(TAG.NEXT));
-      res.json({ ok: true, task });
-    } catch (err) {
-      sendWriteError(res, err);
-    }
-  });
-
+  // All task WRITES live under /api/v1 (gtd/api.mjs) — the SPA (Api.elm) and the
+  // MCP tools share that one surface, and every write there appends to the
+  // sidecar event log. The legacy POST /tasks + /tasks/:uuid/* write tree that
+  // used to sit here is gone; the dashboard was its last caller.
+  //
   // coder_c GTD frontend contract, backed by TaskService + the sidecar. Mounted
-  // after the explicit routes (/, /api/v1/dashboard, /tasks writes) so none are
-  // shadowed.
+  // after the explicit read routes (/, /api/v1/dashboard) so none are shadowed.
   registerGtdApi(app, { tasks, sidecar });
 
   // LAST: serve the static frontend (dashboard.html, inbox.html, views/*, base.js…).

@@ -52,15 +52,8 @@ describe('leaving the tickler', () => {
     assert.deepEqual(await bucketsOn(t.uuid), ['next']);
   });
 
-  it('legacy POST /next surfaces it in next', async () => {
-    const t = await deferred('legacy next out of tickler');
-    const res = await ctx.api.next(t.uuid);
-    assert.equal(res.status, 200);
-    assert.deepEqual(await bucketsOn(t.uuid), ['next']);
-  });
-
-  it('legacy POST /someday surfaces it in someday', async () => {
-    const t = await deferred('legacy someday out of tickler');
+  it('REST PATCH status=someday surfaces it in someday', async () => {
+    const t = await deferred('rest patch someday out of tickler');
     const res = await ctx.api.someday(t.uuid);
     assert.equal(res.status, 200);
     assert.deepEqual(await bucketsOn(t.uuid), ['someday']);

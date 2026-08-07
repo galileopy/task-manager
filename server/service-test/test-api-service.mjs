@@ -19,35 +19,30 @@ export class TestApiService {
     return { status: res.status, body: text ? JSON.parse(text) : null };
   }
 
-  // --- write routes (POST /tasks…) ---
-  addTask(body) {
-    return this.#json('POST', '/tasks', body);
-  }
+  // --- write routes (all /api/v1) ---
   start(uuid) {
-    return this.#json('POST', `/tasks/${uuid}/start`);
+    return this.#json('POST', `/api/v1/tasks/${uuid}/start`);
   }
   stop(uuid) {
-    return this.#json('POST', `/tasks/${uuid}/stop`);
+    return this.#json('POST', `/api/v1/tasks/${uuid}/stop`);
   }
   done(uuid) {
-    return this.#json('POST', `/tasks/${uuid}/done`);
+    return this.#json('POST', `/api/v1/tasks/${uuid}/complete`);
   }
   someday(uuid) {
-    return this.#json('POST', `/tasks/${uuid}/someday`);
+    return this.#json('PATCH', `/api/v1/tasks/${uuid}`, { status: 'someday' });
   }
   next(uuid) {
-    return this.#json('POST', `/tasks/${uuid}/next`);
+    return this.#json('PATCH', `/api/v1/tasks/${uuid}`, { status: 'next' });
   }
-  // The SPA write tree's tickle — what the dashboard row's date form posts.
-  // Distinct from setTickler(), which is the /api/v1 twin; both defer a task.
   tick(uuid, date) {
-    return this.#json('POST', `/tasks/${uuid}/tick`, { date });
+    return this.#json('POST', `/api/v1/tasks/${uuid}/tickler`, { date });
   }
   annotate(uuid, note) {
-    return this.#json('POST', `/tasks/${uuid}/annotate`, { note });
+    return this.#json('POST', `/api/v1/tasks/${uuid}/annotate`, { note });
   }
   denotate(uuid, body) {
-    return this.#json('POST', `/tasks/${uuid}/denotate`, body);
+    return this.#json('POST', `/api/v1/tasks/${uuid}/denotate`, body);
   }
 
   // --- read surface ---

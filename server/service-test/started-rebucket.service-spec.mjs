@@ -64,8 +64,8 @@ describe('re-bucketing a started task', () => {
     assert.ok(dash.inProgress.tasks.some((r) => r.uuid === t.uuid), 'still in progress');
   });
 
-  it('legacy POST /someday stays refused', async () => {
-    const t = await startedTask('legacy someday started');
+  it('someday via REST stays refused on a started task', async () => {
+    const t = await startedTask('rest someday started');
     const res = await ctx.api.someday(t.uuid);
     assert.equal(res.status, 400);
   });

@@ -90,8 +90,10 @@ describe('taskwarrior syntax inside free text', () => {
 
     const res = await ctx.api.annotate(uuid, 'project:sensorchat');
     assert.equal(res.status, 200);
-    assert.deepEqual(descriptionsOf(res.body.task), ['project:sensorchat']);
-    assert.equal(res.body.task.project ?? null, null);
+    // The /api/v1 record carries no TW annotations, so re-read them.
+    const [tw] = await ctx.mcp.listTasks({ search: 'rest token note', status: 'all' });
+    assert.deepEqual(descriptionsOf(tw), ['project:sensorchat']);
+    assert.equal(tw.project ?? null, null);
   });
 
   // --- capture / add --------------------------------------------------------

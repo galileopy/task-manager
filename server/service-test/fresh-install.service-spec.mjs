@@ -82,10 +82,11 @@ describe('a fresh install with no gtd plugin present', () => {
   it('serves the dashboard, and a captured task lands in it', async () => {
     assert.equal((await api.dashboard()).status, 200);
 
-    const add = await api.addTask({ description: 'first light', tags: ['next'] });
-    assert.equal(add.status, 200);
-    const uuid = add.body.task.uuid;
-    assert.ok(uuid, 'add returned a task uuid');
+    const add = await api.capture('first light');
+    assert.equal(add.status, 201);
+    const uuid = add.body.id;
+    assert.ok(uuid, 'capture returned a task id');
+    assert.equal((await api.next(uuid)).status, 200, 'promoted to next');
 
     const { body } = await api.dashboard();
     assert.equal(body.states.next.some((t) => t.uuid === uuid), true, 'task appears in the next bucket');

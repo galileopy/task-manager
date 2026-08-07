@@ -60,7 +60,7 @@ async function seedAllStates(request) {
   const started = await seed.next(request, titles.started);
   // Start it via the dashboard write route so partition() files it under
   // in-progress (start.any:), not the Next list.
-  const res = await request.post(`/tasks/${started.id}/start`);
+  const res = await request.post(`/api/v1/tasks/${started.id}/start`);
   expect(res.ok(), `start ${started.id} -> ${res.status()}`).toBeTruthy();
   return titles;
 }
