@@ -6,3 +6,4 @@ local/
 prompts/state/
 elm-stuff/
 .scratch-store/
+.playwright-mcp/
