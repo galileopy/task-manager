@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { STATUS, TAG, TW_STATUS } from '@task-manager/shared/vocab';
-import { bucketMoveSpec, ERR_TASK_NOT_FOUND, ERR_WAITING_NEEDS_BLOCKER, ERR_TASK_STARTED } from '@task-manager/mcp/service';
+import {
+  bucketMoveSpec,
+  ERR_TASK_NOT_FOUND,
+  ERR_WAITING_NEEDS_BLOCKER,
+  ERR_TASK_STARTED,
+  ERR_TICK_NEEDS_DEFER,
+} from '@task-manager/mcp/service';
 import {
   toTaskRecord,
   withAgeDays,
@@ -58,6 +64,7 @@ const SERVICE_ERROR_STATUS = {
   [ERR_TASK_NOT_FOUND]: HTTP_NOT_FOUND,
   [ERR_WAITING_NEEDS_BLOCKER]: HTTP_BAD_REQUEST,
   [ERR_TASK_STARTED]: HTTP_BAD_REQUEST,
+  [ERR_TICK_NEEDS_DEFER]: HTTP_BAD_REQUEST,
 };
 
 function httpError(status, message) {
