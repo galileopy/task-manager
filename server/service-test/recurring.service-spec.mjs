@@ -81,12 +81,12 @@ describe('modifying a recurring task instance', () => {
     const [first, second] = await seedRecurringSeries();
 
     await withinTimeout(
-      ctx.mcp.modifyTask({ uuid: second.uuid, addTags: ['tick'] }),
+      ctx.mcp.modifyTask({ uuid: second.uuid, addTags: ['focus'] }),
       'modify_task addTags on a recurring instance',
     );
 
     const byUuid = await pendingByUuid();
-    assert.ok((byUuid(second.uuid).tags || []).includes('tick'), 'addressed instance tagged');
-    assert.ok(!(byUuid(first.uuid).tags || []).includes('tick'), 'sibling instance untagged');
+    assert.ok((byUuid(second.uuid).tags || []).includes('focus'), 'addressed instance tagged');
+    assert.ok(!(byUuid(first.uuid).tags || []).includes('focus'), 'sibling instance untagged');
   });
 });
