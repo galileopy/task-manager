@@ -6557,15 +6557,6 @@ var $author$project$Api$completeTask = F2(
 			$author$project$Api$taskUrl(id) + '/complete',
 			$elm$json$Json$Encode$object(_List_Nil));
 	});
-var $author$project$Dashboard$postAction = F2(
-	function (uuid, action) {
-		return $elm$http$Http$post(
-			{
-				au: $elm$http$Http$emptyBody,
-				ae: $elm$http$Http$expectWhatever($author$project$Dashboard$Wrote),
-				aq: '/tasks/' + (uuid + ('/' + action))
-			});
-	});
 var $author$project$Api$patchTask = F3(
 	function (toMsg, id, body) {
 		return $elm$http$Http$request(
@@ -6594,17 +6585,37 @@ var $author$project$Dashboard$reBucket = F2(
 						$elm$json$Json$Encode$string(status))
 					])));
 	});
+var $author$project$Api$startTask = F2(
+	function (toMsg, id) {
+		return A3(
+			$author$project$Api$postAction,
+			toMsg,
+			$author$project$Api$taskUrl(id) + '/start',
+			$elm$json$Json$Encode$object(_List_Nil));
+	});
+var $author$project$Api$stopTask = F2(
+	function (toMsg, id) {
+		return A3(
+			$author$project$Api$postAction,
+			toMsg,
+			$author$project$Api$taskUrl(id) + '/stop',
+			$elm$json$Json$Encode$object(_List_Nil));
+	});
 var $author$project$Dashboard$actionCmd = F2(
 	function (uuid, action) {
 		switch (action) {
 			case 'done':
 				return A2($author$project$Api$completeTask, $author$project$Dashboard$Wrote, uuid);
+			case 'start':
+				return A2($author$project$Api$startTask, $author$project$Dashboard$Wrote, uuid);
+			case 'stop':
+				return A2($author$project$Api$stopTask, $author$project$Dashboard$Wrote, uuid);
 			case 'someday':
 				return A2($author$project$Dashboard$reBucket, uuid, 'someday');
 			case 'next':
 				return A2($author$project$Dashboard$reBucket, uuid, 'next');
 			default:
-				return A2($author$project$Dashboard$postAction, uuid, action);
+				return $elm$core$Platform$Cmd$none;
 		}
 	});
 var $elm$core$Maybe$map = F2(
@@ -6620,6 +6631,20 @@ var $elm$core$Maybe$map = F2(
 var $author$project$Dashboard$activeCopyUuid = function (copyUi) {
 	return A2($elm$core$Maybe$map, $elm$core$Tuple$first, copyUi);
 };
+var $author$project$Api$annotateTask = F3(
+	function (toMsg, id, note) {
+		return A3(
+			$author$project$Api$postAction,
+			toMsg,
+			$author$project$Api$taskUrl(id) + '/annotate',
+			$elm$json$Json$Encode$object(
+				_List_fromArray(
+					[
+						_Utils_Tuple2(
+						'note',
+						$elm$json$Json$Encode$string(note))
+					])));
+	});
 var $elm$core$Maybe$andThen = F2(
 	function (callback, maybeValue) {
 		if (!maybeValue.$) {
@@ -6703,22 +6728,6 @@ var $author$project$Api$dropTask = F2(
 var $author$project$Dashboard$nonEmpty = function (raw) {
 	return (raw === '') ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(raw);
 };
-var $author$project$Dashboard$postAnnotate = F2(
-	function (uuid, note) {
-		return $elm$http$Http$post(
-			{
-				au: $elm$http$Http$jsonBody(
-					$elm$json$Json$Encode$object(
-						_List_fromArray(
-							[
-								_Utils_Tuple2(
-								'note',
-								$elm$json$Json$Encode$string(note))
-							]))),
-				ae: $elm$http$Http$expectWhatever($author$project$Dashboard$Wrote),
-				aq: '/tasks/' + (uuid + '/annotate')
-			});
-	});
 var $author$project$Dashboard$Reloaded = function (a) {
 	return {$: 1, a: a};
 };
@@ -6952,8 +6961,9 @@ var $author$project$Dashboard$updateLoaded = F2(
 									i: $author$project$Dashboard$NoRowUi,
 									o: $elm$core$Maybe$Just(uuid)
 								})),
-						A2(
-							$author$project$Dashboard$postAnnotate,
+						A3(
+							$author$project$Api$annotateTask,
+							$author$project$Dashboard$Wrote,
 							uuid,
 							$elm$core$String$trim(note)));
 				} else {
