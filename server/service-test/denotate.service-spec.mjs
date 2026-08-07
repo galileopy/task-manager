@@ -118,7 +118,9 @@ describe('denotate', () => {
 
     const res = await ctx.api.denotate(uuid, { note: 'first note' });
     assert.equal(res.status, 200);
-    assert.deepEqual(descriptionsOf(res.body.task), ['second note']);
+    // The /api/v1 record carries no TW annotations, so re-read them.
+    const [tw] = await ctx.mcp.listTasks({ search: 'rest denotate', status: 'all' });
+    assert.deepEqual(descriptionsOf(tw), ['second note']);
   });
 
   it('replaces an annotation through the REST transport', async () => {
@@ -127,7 +129,8 @@ describe('denotate', () => {
 
     const res = await ctx.api.denotate(uuid, { note: 'plain url', replaceWith: 'a markdown link' });
     assert.equal(res.status, 200);
-    assert.deepEqual(descriptionsOf(res.body.task), ['a markdown link']);
+    const [tw] = await ctx.mcp.listTasks({ search: 'rest replace', status: 'all' });
+    assert.deepEqual(descriptionsOf(tw), ['a markdown link']);
   });
 
   it('reports a no-match through the REST transport as a client error', async () => {
