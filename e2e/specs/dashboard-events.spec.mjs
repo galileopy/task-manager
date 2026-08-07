@@ -72,3 +72,49 @@ test('Tickler from the dashboard logs a deferred event', async ({ page, request 
   expect(await eventTypes(request, t.id)).toContain('deferred');
   await expectInList(request, 'tickler', byTitle(title));
 });
+
+// Start is the direct button on a non-started row; startTask -> /start logs the
+// new `started` type.
+test('Start from the dashboard logs a started event', async ({ page, request }) => {
+  const title = `dash start ev ${Date.now()}`;
+  const t = await seed.next(request, title);
+
+  await page.goto('/dashboard.html');
+  const row = drow(page, title);
+  await row.getByRole('button', { name: 'start', exact: true }).click();
+
+  await expect.poll(() => eventTypes(request, t.id)).toContain('started');
+});
+
+// Stop lives in the menu once the task is active; stopTask -> /stop logs
+// `stopped`.
+test('Stop from the dashboard logs a stopped event', async ({ page, request }) => {
+  const title = `dash stop ev ${Date.now()}`;
+  const t = await seed.next(request, title);
+
+  await page.goto('/dashboard.html');
+  const row = drow(page, title);
+  await row.getByRole('button', { name: 'start', exact: true }).click();
+  // Once active the direct button flips to Done; wait for it before opening the menu.
+  await expect(row.getByRole('button', { name: 'done', exact: true })).toBeVisible();
+  await row.locator('button.menu-toggle').click();
+  await row.getByRole('button', { name: 'Stop', exact: true }).click();
+
+  await expect.poll(() => eventTypes(request, t.id)).toContain('stopped');
+});
+
+// Note form -> annotateTask -> /annotate logs task_edited (the task stays put).
+test('Note from the dashboard logs a task_edited event', async ({ page, request }) => {
+  const title = `dash note ev ${Date.now()}`;
+  const t = await seed.next(request, title);
+
+  await page.goto('/dashboard.html');
+  const row = drow(page, title);
+  await row.locator('button.menu-toggle').click();
+  await row.locator('button.annot-toggle').click();
+  const input = row.locator('input.annot-input');
+  await input.fill('an event note');
+  await input.press('Enter');
+
+  await expect.poll(() => eventTypes(request, t.id)).toContain('task_edited');
+});
