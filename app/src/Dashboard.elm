@@ -406,7 +406,7 @@ updateLoaded msg state =
 
                     else
                         ( Loaded { state | busyId = Just uuid, tickUi = NoRowUi }
-                        , postTick uuid date
+                        , Api.tickTask Wrote uuid (String.trim date)
                         )
 
                 Nothing ->
@@ -473,7 +473,7 @@ updateLoaded msg state =
             )
 
         RunAction uuid action ->
-            ( Loaded { state | busyId = Just uuid, menuUi = Nothing }, postAction uuid action )
+            ( Loaded { state | busyId = Just uuid, menuUi = Nothing }, actionCmd uuid action )
 
         Wrote (Ok ()) ->
             ( Loaded state, reload )
@@ -620,6 +620,36 @@ reload =
     Http.get { url = "/api/v1/dashboard", expect = Http.expectJson Reloaded payloadDecoder }
 
 
+{-| Map a row action to its request. done/someday/next go through `/api/v1`
+(the routes that append to the sidecar event log), so ordinary dashboard
+activity is recorded; start/stop still use the legacy `/tasks/:uuid/:action`
+route until their `/api/v1` twin exists (Group B of the migration). Every branch
+resolves to `Wrote`, so the response handling and refetch are unchanged.
+-}
+actionCmd : String -> String -> Cmd Msg
+actionCmd uuid action =
+    case action of
+        "done" ->
+            Api.completeTask Wrote uuid
+
+        "someday" ->
+            reBucket uuid "someday"
+
+        "next" ->
+            reBucket uuid "next"
+
+        _ ->
+            postAction uuid action
+
+
+reBucket : String -> String -> Cmd Msg
+reBucket uuid status =
+    Api.patchTask Wrote uuid (E.object [ ( "status", E.string status ) ])
+
+
+{-| The legacy `/tasks/:uuid/:action` route, still the path for start/stop —
+the two row actions without an `/api/v1` twin yet.
+-}
 postAction : String -> String -> Cmd Msg
 postAction uuid action =
     Http.post
@@ -634,15 +664,6 @@ postAnnotate uuid note =
     Http.post
         { url = "/tasks/" ++ uuid ++ "/annotate"
         , body = Http.jsonBody (E.object [ ( "note", E.string note ) ])
-        , expect = Http.expectWhatever Wrote
-        }
-
-
-postTick : String -> String -> Cmd Msg
-postTick uuid date =
-    Http.post
-        { url = "/tasks/" ++ uuid ++ "/tick"
-        , body = Http.jsonBody (E.object [ ( "date", E.string date ) ])
         , expect = Http.expectWhatever Wrote
         }
 

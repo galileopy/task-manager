@@ -6497,6 +6497,116 @@ var $author$project$Catalog$Copying = 0;
 var $author$project$Dashboard$Wrote = function (a) {
 	return {$: 19, a: a};
 };
+var $elm$json$Json$Encode$object = function (pairs) {
+	return _Json_wrap(
+		A3(
+			$elm$core$List$foldl,
+			F2(
+				function (_v0, obj) {
+					var k = _v0.a;
+					var v = _v0.b;
+					return A3(_Json_addField, k, v, obj);
+				}),
+			_Json_emptyObject(0),
+			pairs));
+};
+var $elm$http$Http$expectBytesResponse = F2(
+	function (toMsg, toResult) {
+		return A3(
+			_Http_expect,
+			'arraybuffer',
+			_Http_toDataView,
+			A2($elm$core$Basics$composeR, toResult, toMsg));
+	});
+var $elm$http$Http$expectWhatever = function (toMsg) {
+	return A2(
+		$elm$http$Http$expectBytesResponse,
+		toMsg,
+		$elm$http$Http$resolve(
+			function (_v0) {
+				return $elm$core$Result$Ok(0);
+			}));
+};
+var $elm$http$Http$jsonBody = function (value) {
+	return A2(
+		_Http_pair,
+		'application/json',
+		A2($elm$json$Json$Encode$encode, 0, value));
+};
+var $elm$http$Http$post = function (r) {
+	return $elm$http$Http$request(
+		{au: r.au, ae: r.ae, bx: _List_Nil, bF: 'POST', bY: $elm$core$Maybe$Nothing, b_: $elm$core$Maybe$Nothing, aq: r.aq});
+};
+var $author$project$Api$postAction = F3(
+	function (toMsg, url, body) {
+		return $elm$http$Http$post(
+			{
+				au: $elm$http$Http$jsonBody(body),
+				ae: $elm$http$Http$expectWhatever(toMsg),
+				aq: url
+			});
+	});
+var $author$project$Api$taskUrl = function (id) {
+	return '/api/v1/tasks/' + id;
+};
+var $author$project$Api$completeTask = F2(
+	function (toMsg, id) {
+		return A3(
+			$author$project$Api$postAction,
+			toMsg,
+			$author$project$Api$taskUrl(id) + '/complete',
+			$elm$json$Json$Encode$object(_List_Nil));
+	});
+var $author$project$Dashboard$postAction = F2(
+	function (uuid, action) {
+		return $elm$http$Http$post(
+			{
+				au: $elm$http$Http$emptyBody,
+				ae: $elm$http$Http$expectWhatever($author$project$Dashboard$Wrote),
+				aq: '/tasks/' + (uuid + ('/' + action))
+			});
+	});
+var $author$project$Api$patchTask = F3(
+	function (toMsg, id, body) {
+		return $elm$http$Http$request(
+			{
+				au: $elm$http$Http$jsonBody(body),
+				ae: $elm$http$Http$expectWhatever(toMsg),
+				bx: _List_Nil,
+				bF: 'PATCH',
+				bY: $elm$core$Maybe$Nothing,
+				b_: $elm$core$Maybe$Nothing,
+				aq: $author$project$Api$taskUrl(id)
+			});
+	});
+var $elm$json$Json$Encode$string = _Json_wrap;
+var $author$project$Dashboard$reBucket = F2(
+	function (uuid, status) {
+		return A3(
+			$author$project$Api$patchTask,
+			$author$project$Dashboard$Wrote,
+			uuid,
+			$elm$json$Json$Encode$object(
+				_List_fromArray(
+					[
+						_Utils_Tuple2(
+						'status',
+						$elm$json$Json$Encode$string(status))
+					])));
+	});
+var $author$project$Dashboard$actionCmd = F2(
+	function (uuid, action) {
+		switch (action) {
+			case 'done':
+				return A2($author$project$Api$completeTask, $author$project$Dashboard$Wrote, uuid);
+			case 'someday':
+				return A2($author$project$Dashboard$reBucket, uuid, 'someday');
+			case 'next':
+				return A2($author$project$Dashboard$reBucket, uuid, 'next');
+			default:
+				return A2($author$project$Dashboard$postAction, uuid, action);
+		}
+	});
 var $elm$core$Maybe$map = F2(
 	function (f, maybe) {
 		if (!maybe.$) {
@@ -6581,60 +6691,7 @@ var $author$project$Dashboard$blockerFor = F2(
 							$elm$core$List$concat(
 								$elm$core$Dict$values(state.t)))))));
 	});
-var $elm$json$Json$Encode$string = _Json_wrap;
 var $author$project$Dashboard$copyUuid = _Platform_outgoingPort('copyUuid', $elm$json$Json$Encode$string);
-var $elm$json$Json$Encode$object = function (pairs) {
-	return _Json_wrap(
-		A3(
-			$elm$core$List$foldl,
-			F2(
-				function (_v0, obj) {
-					var k = _v0.a;
-					var v = _v0.b;
-					return A3(_Json_addField, k, v, obj);
-				}),
-			_Json_emptyObject(0),
-			pairs));
-};
-var $elm$http$Http$expectBytesResponse = F2(
-	function (toMsg, toResult) {
-		return A3(
-			_Http_expect,
-			'arraybuffer',
-			_Http_toDataView,
-			A2($elm$core$Basics$composeR, toResult, toMsg));
-	});
-var $elm$http$Http$expectWhatever = function (toMsg) {
-	return A2(
-		$elm$http$Http$expectBytesResponse,
-		toMsg,
-		$elm$http$Http$resolve(
-			function (_v0) {
-				return $elm$core$Result$Ok(0);
-			}));
-};
-var $elm$http$Http$jsonBody = function (value) {
-	return A2(
-		_Http_pair,
-		'application/json',
-		A2($elm$json$Json$Encode$encode, 0, value));
-};
-var $elm$http$Http$post = function (r) {
-	return $elm$http$Http$request(
-		{au: r.au, ae: r.ae, bx: _List_Nil, bF: 'POST', bY: $elm$core$Maybe$Nothing, b_: $elm$core$Maybe$Nothing, aq: r.aq});
-};
-var $author$project$Api$postAction = F3(
-	function (toMsg, url, body) {
-		return $elm$http$Http$post(
-			{
-				au: $elm$http$Http$jsonBody(body),
-				ae: $elm$http$Http$expectWhatever(toMsg),
-				aq: url
-			});
-	});
-var $author$project$Api$taskUrl = function (id) {
-	return '/api/v1/tasks/' + id;
-};
 var $author$project$Api$dropTask = F2(
 	function (toMsg, id) {
 		return A3(
@@ -6646,15 +6703,6 @@ var $author$project$Api$dropTask = F2(
 var $author$project$Dashboard$nonEmpty = function (raw) {
 	return (raw === '') ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(raw);
 };
-var $author$project$Dashboard$postAction = F2(
-	function (uuid, action) {
-		return $elm$http$Http$post(
-			{
-				au: $elm$http$Http$emptyBody,
-				ae: $elm$http$Http$expectWhatever($author$project$Dashboard$Wrote),
-				aq: '/tasks/' + (uuid + ('/' + action))
-			});
-	});
 var $author$project$Dashboard$postAnnotate = F2(
 	function (uuid, note) {
 		return $elm$http$Http$post(
@@ -6669,22 +6717,6 @@ var $author$project$Dashboard$postAnnotate = F2(
 							]))),
 				ae: $elm$http$Http$expectWhatever($author$project$Dashboard$Wrote),
 				aq: '/tasks/' + (uuid + '/annotate')
-			});
-	});
-var $author$project$Dashboard$postTick = F2(
-	function (uuid, date) {
-		return $elm$http$Http$post(
-			{
-				au: $elm$http$Http$jsonBody(
-					$elm$json$Json$Encode$object(
-						_List_fromArray(
-							[
-								_Utils_Tuple2(
-								'date',
-								$elm$json$Json$Encode$string(date))
-							]))),
-				ae: $elm$http$Http$expectWhatever($author$project$Dashboard$Wrote),
-				aq: '/tasks/' + (uuid + '/tick')
 			});
 	});
 var $author$project$Dashboard$Reloaded = function (a) {
@@ -6730,19 +6762,6 @@ var $author$project$Dashboard$setRowUiValue = F3(
 			return $author$project$Dashboard$NoRowUi;
 		}
 	});
-var $author$project$Api$patchTask = F3(
-	function (toMsg, id, body) {
-		return $elm$http$Http$request(
-			{
-				au: $elm$http$Http$jsonBody(body),
-				ae: $elm$http$Http$expectWhatever(toMsg),
-				bx: _List_Nil,
-				bF: 'PATCH',
-				bY: $elm$core$Maybe$Nothing,
-				b_: $elm$core$Maybe$Nothing,
-				aq: $author$project$Api$taskUrl(id)
-			});
-	});
 var $author$project$Api$setWaiting = F3(
 	function (toMsg, id, who) {
 		return A3(
@@ -6758,6 +6777,20 @@ var $author$project$Api$setWaiting = F3(
 						_Utils_Tuple2(
 						'waitingOn',
 						$elm$json$Json$Encode$string(who))
+					])));
+	});
+var $author$project$Api$tickTask = F3(
+	function (toMsg, id, date) {
+		return A3(
+			$author$project$Api$postAction,
+			toMsg,
+			$author$project$Api$taskUrl(id) + '/tickler',
+			$elm$json$Json$Encode$object(
+				_List_fromArray(
+					[
+						_Utils_Tuple2(
+						'date',
+						$elm$json$Json$Encode$string(date))
 					])));
 	});
 var $author$project$Dashboard$toggleRowUiPrefilled = F3(
@@ -6967,7 +7000,11 @@ var $author$project$Dashboard$updateLoaded = F2(
 									o: $elm$core$Maybe$Just(uuid),
 									k: $author$project$Dashboard$NoRowUi
 								})),
-						A2($author$project$Dashboard$postTick, uuid, date));
+						A3(
+							$author$project$Api$tickTask,
+							$author$project$Dashboard$Wrote,
+							uuid,
+							$elm$core$String$trim(date)));
 				} else {
 					return _Utils_Tuple2(
 						$author$project$Dashboard$Loaded(state),
@@ -7063,7 +7100,7 @@ var $author$project$Dashboard$updateLoaded = F2(
 								o: $elm$core$Maybe$Just(uuid),
 								q: $elm$core$Maybe$Nothing
 							})),
-					A2($author$project$Dashboard$postAction, uuid, action));
+					A2($author$project$Dashboard$actionCmd, uuid, action));
 			case 19:
 				if (!msg.a.$) {
 					return _Utils_Tuple2(
