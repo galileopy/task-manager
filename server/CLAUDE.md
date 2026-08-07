@@ -72,10 +72,11 @@ things):
   (`~/.taskrc` + `~/.task`) — a bare `task` and a bare `pnpm start` read the same store.
   `TASKRC` overrides the derived taskrc.
 - **Our app data** (the sidecar + logs — our state, never inside `~/.task`): **`TASKS_APP_DATA`**
-  → `$XDG_STATE_HOME/task-manager` → `~/.local/state/task-manager` gives the sidecar
-  (`<appdata>/gtd-sidecar.json`) and logs (`<appdata>/logs`). `SIDECAR_PATH` overrides the
-  derived sidecar; `legacySidecarPath` (`<root>/.task/gtd-sidecar.json`) is where it used to
-  live, which the Sidecar migrates from once (see below).
+  → `$XDG_STATE_HOME/task-manager` → `~/.local/state/task-manager` gives the SQLite sidecar
+  (`<appdata>/gtd-sidecar.db`) and logs (`<appdata>/logs`). `SIDECAR_PATH` names the historic
+  sidecar path (the derived `.db` is its sibling); on first open the Sidecar imports once
+  from that same-home `gtd-sidecar.json` if present, else from `legacySidecarPath`
+  (`<root>/.task/gtd-sidecar.json`, the pre-split location), then never re-seeds (see below).
 
 Optional `WORKBENCH_DIR` mounts a Task Workbench's `assets/` under `/assets`.
 

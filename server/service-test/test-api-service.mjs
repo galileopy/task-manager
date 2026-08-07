@@ -106,4 +106,35 @@ export class TestApiService {
   setTickler(uuid, date) {
     return this.#json('POST', `/api/v1/tasks/${uuid}/tickler`, { date });
   }
+
+  // --- sidecar-backed surfaces (events / settings / contexts / projects) ---
+  events(query = {}) {
+    const qs = new URLSearchParams(query).toString();
+    return this.#json('GET', `/api/v1/events${qs ? `?${qs}` : ''}`);
+  }
+  getSettings() {
+    return this.#json('GET', '/api/v1/settings');
+  }
+  patchSettings(body) {
+    return this.#json('PATCH', '/api/v1/settings', body);
+  }
+  getContexts(query = {}) {
+    const qs = new URLSearchParams(query).toString();
+    return this.#json('GET', `/api/v1/contexts${qs ? `?${qs}` : ''}`);
+  }
+  createContext(label) {
+    return this.#json('POST', '/api/v1/contexts', { label });
+  }
+  patchContext(id, body) {
+    return this.#json('PATCH', `/api/v1/contexts/${id}`, body);
+  }
+  getProjects() {
+    return this.#json('GET', '/api/v1/projects');
+  }
+  createProject(body) {
+    return this.#json('POST', '/api/v1/projects', body);
+  }
+  patchProject(id, body) {
+    return this.#json('PATCH', `/api/v1/projects/${id}`, body);
+  }
 }
