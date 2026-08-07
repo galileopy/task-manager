@@ -433,13 +433,10 @@ updateLoaded msg state =
                         ( Loaded state, Cmd.none )
 
                     else
-                        -- The only row write here that goes through `/api/v1`
-                        -- rather than the legacy `/tasks/:uuid/:action` routes:
-                        -- there is no legacy waiting route, and adding a fourth
-                        -- hand-rolled bucket route would grow the surface this
-                        -- repo is retiring. Leaving waiting is
-                        -- `RunAction uuid "next"`, which is why there is no
-                        -- matching clear request.
+                        -- Entering waiting is a PATCH with a blocker (status +
+                        -- waitingOn together); there is no dedicated bucket verb.
+                        -- Leaving waiting is `RunAction uuid "next"`, which is why
+                        -- there is no matching clear request here.
                         ( Loaded { state | busyId = Just uuid, waitingUi = NoRowUi }
                         , Api.setWaiting Wrote uuid (String.trim who)
                         )

@@ -26,12 +26,10 @@ describe('addressing a task that does not exist', () => {
     ['POST /tasks/:id/drop', () => ctx.api.drop(ABSENT)],
     ['PATCH /tasks/:id', () => ctx.api.patchTask(ABSENT, { status: 'next' })],
     ['POST /tasks/clarify', () => ctx.api.clarify({ uuid: ABSENT, bucket: 'next' })],
-    ['legacy POST /next', () => ctx.api.next(ABSENT)],
-    ['legacy POST /someday', () => ctx.api.someday(ABSENT)],
-    ['legacy POST /done', () => ctx.api.done(ABSENT)],
-    ['legacy POST /start', () => ctx.api.start(ABSENT)],
-    ['legacy POST /stop', () => ctx.api.stop(ABSENT)],
-    ['legacy POST /annotate', () => ctx.api.annotate(ABSENT, 'a note')],
+    ['POST /tasks/:id/complete', () => ctx.api.done(ABSENT)],
+    ['POST /tasks/:id/start', () => ctx.api.start(ABSENT)],
+    ['POST /tasks/:id/stop', () => ctx.api.stop(ABSENT)],
+    ['POST /tasks/:id/annotate', () => ctx.api.annotate(ABSENT, 'a note')],
   ];
 
   for (const [name, run] of cases) {
@@ -44,7 +42,7 @@ describe('addressing a task that does not exist', () => {
   // The 500 bodies embedded the whole `task` invocation, including the absolute
   // taskrc path. A not-found answer should say so and nothing more.
   it('the error body does not leak the command line or the taskrc path', async () => {
-    const res = await ctx.api.next(ABSENT);
+    const res = await ctx.api.done(ABSENT);
     const body = JSON.stringify(res.body);
     assert.equal(body.includes('taskrc'), false, `leaked taskrc: ${body}`);
     assert.equal(body.includes('Command failed'), false, `leaked argv: ${body}`);

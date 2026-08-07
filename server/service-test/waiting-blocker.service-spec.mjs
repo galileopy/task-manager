@@ -145,30 +145,23 @@ describe('waiting blocker is cleared when the waiting tag comes off', () => {
     assert.ok(!res.body.waitingOn, 'waitingOn cleared');
   });
 
-  // The legacy dashboard write routes strip the waiting tag too, so they must
-  // honour the same invariant.
-  it('legacy POST /tasks/:uuid/next clears the blocker', async () => {
-    const t = await waitingTask('legacy next');
-    const res = await ctx.api.next(t.uuid);
-    assert.equal(res.status, 200);
-    assert.ok(!res.body.task.waitingon, 'waitingon cleared');
-  });
-
-  it('legacy POST /tasks/:uuid/someday clears the blocker', async () => {
-    const t = await waitingTask('legacy someday');
+  // someday must drop `waiting` rather than stack on top of it (the GTD buckets
+  // are mutually exclusive), and clear the blocker with it — the same service
+  // invariant the PATCH-next and clarify cases above check, exercised through
+  // the someday re-bucket.
+  it('REST PATCH status=someday clears the blocker', async () => {
+    const t = await waitingTask('rest someday clears blocker');
     const res = await ctx.api.someday(t.uuid);
     assert.equal(res.status, 200);
-    assert.ok(!res.body.task.waitingon, 'waitingon cleared');
+    assert.ok(!res.body.waitingOn, 'waitingOn cleared');
   });
 
-  // The GTD buckets are mutually exclusive, so someday must drop `waiting`
-  // rather than stack on top of it. This is what let the stale blocker through
-  // the legacy route: the tag stayed, so the clear above never fired.
-  it('legacy POST /tasks/:uuid/someday drops the waiting tag', async () => {
-    const t = await waitingTask('legacy someday single state');
+  it('REST PATCH status=someday drops the waiting tag', async () => {
+    const t = await waitingTask('rest someday single state');
     const res = await ctx.api.someday(t.uuid);
     assert.equal(res.status, 200);
-    const tags = [...res.body.task.tags].sort();
+    const [tw] = await ctx.mcp.listTasks({ search: 'rest someday single state', status: 'all' });
+    const tags = [...tw.tags].sort();
     assert.equal(tags.includes('waiting'), false, `waiting dropped, got ${tags.join(',')}`);
     assert.ok(tags.includes('someday'), 'filed under someday');
   });

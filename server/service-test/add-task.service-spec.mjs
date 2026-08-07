@@ -44,12 +44,4 @@ describe('add_task tags', () => {
     assert.equal(listed.description, desc);
     assert.deepEqual([...listed.tags].sort(), ['gc-refine', 'in']);
   });
-
-  it('attaches a hyphenated tag via the REST capture route too', async () => {
-    const desc = 'capture with hyphenated tag';
-    const res = await ctx.api.addTask({ description: desc, tags: ['in', 'gc-refine'] });
-    assert.equal(res.status, 200);
-    assert.equal(res.body.task.description, desc);
-    assert.deepEqual([...res.body.task.tags].sort(), ['gc-refine', 'in']);
-  });
 });
