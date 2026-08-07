@@ -378,7 +378,7 @@ updateLoaded msg state =
 
                     else
                         ( Loaded { state | busyId = Just uuid, annotUi = NoRowUi }
-                        , postAnnotate uuid (String.trim note)
+                        , Api.annotateTask Wrote uuid (String.trim note)
                         )
 
                 Nothing ->
@@ -620,17 +620,23 @@ reload =
     Http.get { url = "/api/v1/dashboard", expect = Http.expectJson Reloaded payloadDecoder }
 
 
-{-| Map a row action to its request. done/someday/next go through `/api/v1`
-(the routes that append to the sidecar event log), so ordinary dashboard
-activity is recorded; start/stop still use the legacy `/tasks/:uuid/:action`
-route until their `/api/v1` twin exists (Group B of the migration). Every branch
-resolves to `Wrote`, so the response handling and refetch are unchanged.
+{-| Map a row action to its request. Every row write goes through `/api/v1`
+(the routes that append to the sidecar event log), so all dashboard activity is
+recorded. Every branch resolves to `Wrote`, so the response handling and refetch
+are unchanged. The wildcard is unreachable — the view only ever emits the five
+actions above — so it is a no-op rather than a hidden legacy fallback.
 -}
 actionCmd : String -> String -> Cmd Msg
 actionCmd uuid action =
     case action of
         "done" ->
             Api.completeTask Wrote uuid
+
+        "start" ->
+            Api.startTask Wrote uuid
+
+        "stop" ->
+            Api.stopTask Wrote uuid
 
         "someday" ->
             reBucket uuid "someday"
@@ -639,33 +645,12 @@ actionCmd uuid action =
             reBucket uuid "next"
 
         _ ->
-            postAction uuid action
+            Cmd.none
 
 
 reBucket : String -> String -> Cmd Msg
 reBucket uuid status =
     Api.patchTask Wrote uuid (E.object [ ( "status", E.string status ) ])
-
-
-{-| The legacy `/tasks/:uuid/:action` route, still the path for start/stop —
-the two row actions without an `/api/v1` twin yet.
--}
-postAction : String -> String -> Cmd Msg
-postAction uuid action =
-    Http.post
-        { url = "/tasks/" ++ uuid ++ "/" ++ action
-        , body = Http.emptyBody
-        , expect = Http.expectWhatever Wrote
-        }
-
-
-postAnnotate : String -> String -> Cmd Msg
-postAnnotate uuid note =
-    Http.post
-        { url = "/tasks/" ++ uuid ++ "/annotate"
-        , body = Http.jsonBody (E.object [ ( "note", E.string note ) ])
-        , expect = Http.expectWhatever Wrote
-        }
 
 
 httpErrorLabel : Http.Error -> String

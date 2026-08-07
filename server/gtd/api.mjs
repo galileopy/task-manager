@@ -7,6 +7,7 @@ import {
   ERR_WAITING_NEEDS_BLOCKER,
   ERR_TASK_STARTED,
   ERR_TICK_NEEDS_DEFER,
+  ERR_ANNOTATION_UNRESOLVED,
 } from '@task-manager/mcp/service';
 import {
   toTaskRecord,
@@ -46,6 +47,10 @@ const EVENT_CLARIFIED = 'clarified';
 const EVENT_STATUS_CHANGED = 'status_changed';
 const EVENT_DEFERRED = 'deferred';
 const EVENT_TASK_EDITED = 'task_edited';
+// start/stop toggle Taskwarrior's active timer; they don't change the GTD
+// bucket, so they carry their own types rather than status_changed.
+const EVENT_STARTED = 'started';
+const EVENT_STOPPED = 'stopped';
 
 // Default project metadata.
 const DEFAULT_REVIEW_CADENCE_DAYS = 7;
@@ -65,6 +70,7 @@ const SERVICE_ERROR_STATUS = {
   [ERR_WAITING_NEEDS_BLOCKER]: HTTP_BAD_REQUEST,
   [ERR_TASK_STARTED]: HTTP_BAD_REQUEST,
   [ERR_TICK_NEEDS_DEFER]: HTTP_BAD_REQUEST,
+  [ERR_ANNOTATION_UNRESOLVED]: HTTP_BAD_REQUEST,
 };
 
 function httpError(status, message) {
@@ -413,6 +419,48 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     if (!current) throw httpError(HTTP_NOT_FOUND, 'task not found');
     const tw = await tasks.tickle(req.params.id, { date });
     await appendEvent(req.params.id, null, EVENT_DEFERRED, { deferUntil: date });
+    res.json(toTaskRecord(tw));
+  }));
+
+  // Toggle Taskwarrior's active timer. Parity for start_task / stop_task. These
+  // don't re-bucket, so they log their own started/stopped types (not
+  // status_changed). A missing task 404s like the other :id write routes.
+  r.post('/tasks/:id/start', json, asyncRoute(async (req, res) => {
+    const tw = await tasks.start(req.params.id);
+    if (!tw) throw httpError(HTTP_NOT_FOUND, 'task not found');
+    await appendEvent(req.params.id, null, EVENT_STARTED, {});
+    res.json(toTaskRecord(tw));
+  }));
+
+  r.post('/tasks/:id/stop', json, asyncRoute(async (req, res) => {
+    const tw = await tasks.stop(req.params.id);
+    if (!tw) throw httpError(HTTP_NOT_FOUND, 'task not found');
+    await appendEvent(req.params.id, null, EVENT_STOPPED, {});
+    res.json(toTaskRecord(tw));
+  }));
+
+  // Add an annotation. Parity for annotate_task; logs task_edited.
+  r.post('/tasks/:id/annotate', json, asyncRoute(async (req, res) => {
+    const note = (req.body?.note ?? '').trim();
+    if (!note) throw httpError(HTTP_BAD_REQUEST, 'note is required');
+    const tw = await tasks.annotate(req.params.id, note);
+    if (!tw) throw httpError(HTTP_NOT_FOUND, 'task not found');
+    await appendEvent(req.params.id, null, EVENT_TASK_EDITED, { note });
+    res.json(toTaskRecord(tw));
+  }));
+
+  // Remove an annotation, or replace its text when replaceWith is present.
+  // Parity for denotate_task. Naming an annotation that doesn't resolve is the
+  // caller's mistake (ERR_ANNOTATION_UNRESOLVED -> 400), not a server fault.
+  r.post('/tasks/:id/denotate', json, asyncRoute(async (req, res) => {
+    const note = (req.body?.note ?? '').trim();
+    if (!note) throw httpError(HTTP_BAD_REQUEST, 'note is required');
+    const replaceWith = (req.body?.replaceWith ?? '').trim();
+    const tw = replaceWith
+      ? await tasks.replaceAnnotation(req.params.id, note, replaceWith)
+      : await tasks.denotate(req.params.id, note);
+    if (!tw) throw httpError(HTTP_NOT_FOUND, 'task not found');
+    await appendEvent(req.params.id, null, EVENT_TASK_EDITED, { note, replaceWith: replaceWith || null });
     res.json(toTaskRecord(tw));
   }));
 

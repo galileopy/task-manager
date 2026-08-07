@@ -5,6 +5,9 @@ module Api exposing
     , getTasks
     , completeTask
     , dropTask
+    , startTask
+    , stopTask
+    , annotateTask
     , tickTask
     , patchTask
     , setWaiting
@@ -124,6 +127,21 @@ completeTask toMsg id =
 dropTask : (Result Http.Error () -> msg) -> String -> Cmd msg
 dropTask toMsg id =
     postAction toMsg (taskUrl id ++ "/drop") (E.object [])
+
+
+startTask : (Result Http.Error () -> msg) -> String -> Cmd msg
+startTask toMsg id =
+    postAction toMsg (taskUrl id ++ "/start") (E.object [])
+
+
+stopTask : (Result Http.Error () -> msg) -> String -> Cmd msg
+stopTask toMsg id =
+    postAction toMsg (taskUrl id ++ "/stop") (E.object [])
+
+
+annotateTask : (Result Http.Error () -> msg) -> String -> String -> Cmd msg
+annotateTask toMsg id note =
+    postAction toMsg (taskUrl id ++ "/annotate") (E.object [ ( "note", E.string note ) ])
 
 
 tickTask : (Result Http.Error () -> msg) -> String -> String -> Cmd msg
