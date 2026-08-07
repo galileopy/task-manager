@@ -42,9 +42,15 @@ export async function createTestContext() {
     mcp,
     config,
     seed: (args) => store.seed(args),
-    reset: () => store.reset(),
+    // Reset both stores between tests: the Taskwarrior data dir AND the sidecar
+    // (one long-lived instance per file, so its rows must be wiped explicitly).
+    reset: async () => {
+      await store.reset();
+      await sidecar.clear();
+    },
     async close() {
       await mcp.close();
+      sidecar.close();
       await new Promise((res) => server.close(res));
       await store.destroy();
     },

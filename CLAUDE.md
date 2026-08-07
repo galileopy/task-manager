@@ -80,15 +80,23 @@ it.** Decided 2026-08-06, and it settles two questions that keep coming back:
   module derives a data root from its position on disk; that coupling is what made moving
   or cloning the repo silently repoint the store. Optional `WORKBENCH_DIR` mounts the Task
   Workbench's assets under `/assets` when set, and simply does not exist when unset.
-- **State Taskwarrior can't model lives in a JSON sidecar — in *our* data dir, not the
+- **State Taskwarrior can't model lives in a SQLite sidecar — in *our* data dir, not the
   store's.** `server/gtd/sidecar.mjs` (the `Sidecar` class) persists managed contexts,
   settings thresholds, per-project metadata (outcome/status/review cadence), and an
-  append-only event log — atomically (temp-write + rename) under an in-process async lock
-  so concurrent `/api/v1` writes can't tear a read-modify-write. It lives in the app data
-  dir (`<appdata>/gtd-sidecar.json`), because it is *ours*, not Taskwarrior's; it used to
-  sit inside the `.task` data dir, and the loader migrates a pre-split install from that
-  `legacySidecarPath` once, on first load. It's the second store behind the GTD REST API
-  (`server/gtd/api.mjs`), distinct from the `task` store `TaskService` owns.
+  append-only event log in a SQLite DB (`node:sqlite`, built into Node ≥ 22 — no
+  dependency). It exposes **typed ops** (`appendEvent`/`getEvents`, `getSettings`/
+  `setSettings`, contexts + projects CRUD), not a whole-document `read()`/`mutate()`: each
+  op is a single synchronous burst of statements after one awaited open, wrapped in a
+  transaction, so a `/api/v1` write can't interleave a read-modify-write and no external
+  lock is needed. It replaced a JSON document rewritten whole on every write — the event
+  log is why that stopped scaling (every dashboard action appends, so each write
+  re-serialized the whole growing array, O(n) and a tearing risk); an append is now one
+  indexed INSERT and a lookup an indexed query. It lives in the app data dir
+  (`<appdata>/gtd-sidecar.db`), because it is *ours*, not Taskwarrior's. On first open the
+  Sidecar seeds the DB once from a JSON source — the new-home `gtd-sidecar.json` first,
+  then the pre-split `legacySidecarPath` (`<root>/.task/gtd-sidecar.json`) — recording the
+  import in a `meta` row so it never re-seeds. It's the second store behind the GTD REST
+  API (`server/gtd/api.mjs`), distinct from the `task` store `TaskService` owns.
 - **The Taskwarrior config is a versioned contract, and we own what we use.** The store
   is shared with the **`gtd` Claude Code plugin** (published at `galileo-sf/skills`,
   plugin `gtd`) — two independently published artifacts, either installable first,

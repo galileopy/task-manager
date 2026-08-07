@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import express from 'express';
 import { STATUS, TAG, TW_STATUS } from '@task-manager/shared/vocab';
 import {
@@ -9,6 +8,12 @@ import {
   ERR_TICK_NEEDS_DEFER,
   ERR_ANNOTATION_UNRESOLVED,
 } from '@task-manager/mcp/service';
+import {
+  PROJECT_STATUS_ACTIVE,
+  DEFAULT_REVIEW_CADENCE_DAYS,
+  ERR_CONTEXT_EXISTS,
+  ERR_CONTEXT_NOT_FOUND,
+} from './sidecar.mjs';
 import {
   toTaskRecord,
   withAgeDays,
@@ -52,9 +57,8 @@ const EVENT_TASK_EDITED = 'task_edited';
 const EVENT_STARTED = 'started';
 const EVENT_STOPPED = 'stopped';
 
-// Default project metadata.
-const DEFAULT_REVIEW_CADENCE_DAYS = 7;
-const PROJECT_STATUS_ACTIVE = 'active';
+// Project metadata defaults (PROJECT_STATUS_ACTIVE, DEFAULT_REVIEW_CADENCE_DAYS)
+// come from the sidecar — it owns the project model. This is view-only math.
 const MS_PER_DAY = 86400000;
 
 // HTTP status codes.
@@ -71,6 +75,8 @@ const SERVICE_ERROR_STATUS = {
   [ERR_TASK_STARTED]: HTTP_BAD_REQUEST,
   [ERR_TICK_NEEDS_DEFER]: HTTP_BAD_REQUEST,
   [ERR_ANNOTATION_UNRESOLVED]: HTTP_BAD_REQUEST,
+  [ERR_CONTEXT_EXISTS]: HTTP_CONFLICT,
+  [ERR_CONTEXT_NOT_FOUND]: HTTP_NOT_FOUND,
 };
 
 function httpError(status, message) {
@@ -184,18 +190,18 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     return tw ? toTaskRecord(tw) : null;
   };
 
-  const validateContext = (store, value) => {
+  const validateContext = (contexts, value) => {
     if (value == null || value === '') return;
-    const active = store.contexts.filter((c) => !c.archivedAt).map((c) => c.label);
+    const active = contexts.filter((c) => !c.archivedAt).map((c) => c.label);
     if (active.length && !active.includes(value)) {
       throw httpError(HTTP_BAD_REQUEST, `unknown context: ${value}`);
     }
   };
 
+  // Thin adapter onto the sidecar's typed appendEvent, keeping the positional
+  // (taskId, projectId, type, payload) call shape every write route uses.
   const appendEvent = (taskId, projectId, type, payload = {}) =>
-    sidecar.mutate((store) => {
-      store.events.push({ id: randomUUID(), taskId, projectId, type, payload, at: new Date().toISOString() });
-    });
+    sidecar.appendEvent({ taskId, projectId, type, payload });
 
   const asyncRoute = (fn) => (req, res) => {
     Promise.resolve(fn(req, res)).catch((err) => {
@@ -236,10 +242,10 @@ export function registerGtdApi(app, { tasks, sidecar }) {
 
   r.get('/tasks/today', asyncRoute(async (_req, res) => {
     const now = Date.now();
-    const store = await sidecar.read();
+    const settings = await sidecar.getSettings();
     const records = await pendingRecords();
     const inboxCount = records.filter((t) => t.status === STATUS.INBOX && !isDeferredFuture(t, now)).length;
-    const ready = readyTasks(records, now, store.settings.defaultContext || undefined);
+    const ready = readyTasks(records, now, settings.defaultContext || undefined);
     const overdue = records
       .filter(
         (t) =>
@@ -374,7 +380,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     const body = req.body || {};
 
     if (body.context !== undefined) {
-      validateContext(await sidecar.read(), body.context);
+      validateContext(await sidecar.getContexts(), body.context);
     }
 
     // Terminal transitions bypass the modify spec.
@@ -467,8 +473,8 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   // =========================================================================
   // PROJECTS — id == slug == the TW `project:` string
   // =========================================================================
-  const buildProject = (slug, store, records, now) => {
-    const meta = store.projects[slug] || {};
+  const buildProject = (slug, projects, records, now) => {
+    const meta = projects[slug] || {};
     const projectTasks = records.filter((t) => t.projectId === slug && !isDeferredFuture(t, now));
     const next = projectTasks.find((t) => t.status === STATUS.NEXT) || null;
     const status = meta.status || PROJECT_STATUS_ACTIVE;
@@ -485,18 +491,18 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     };
   };
 
-  const allProjectSlugs = (store, records) => {
-    const slugs = new Set(Object.keys(store.projects));
+  const allProjectSlugs = (projects, records) => {
+    const slugs = new Set(Object.keys(projects));
     for (const t of records) if (t.projectId) slugs.add(t.projectId);
     return [...slugs].sort((a, b) => a.localeCompare(b));
   };
 
   r.get('/projects', asyncRoute(async (_req, res) => {
     const now = Date.now();
-    const store = await sidecar.read();
+    const projectMeta = await sidecar.getProjects();
     const records = await pendingRecords();
-    const projects = allProjectSlugs(store, records).map((slug) => {
-      const { tasks: _omit, ...rest } = buildProject(slug, store, records, now);
+    const projects = allProjectSlugs(projectMeta, records).map((slug) => {
+      const { tasks: _omit, ...rest } = buildProject(slug, projectMeta, records, now);
       return rest;
     });
     res.json(projects);
@@ -504,54 +510,36 @@ export function registerGtdApi(app, { tasks, sidecar }) {
 
   r.get('/projects/:id', asyncRoute(async (req, res) => {
     const now = Date.now();
-    const store = await sidecar.read();
+    const projectMeta = await sidecar.getProjects();
     const records = await pendingRecords();
-    res.json(buildProject(req.params.id, store, records, now));
+    res.json(buildProject(req.params.id, projectMeta, records, now));
   }));
 
   r.post('/projects', json, asyncRoute(async (req, res) => {
     const name = (req.body?.name || '').trim();
     if (!name) throw httpError(HTTP_BAD_REQUEST, 'name is required');
-    const outcome = req.body?.outcome ?? null;
-    const created = await sidecar.mutate((store) => {
-      if (!store.projects[name]) {
-        store.projects[name] = { name, outcome, status: PROJECT_STATUS_ACTIVE, reviewCadenceDays: DEFAULT_REVIEW_CADENCE_DAYS, lastReviewedAt: null };
-        store.events.push({ id: randomUUID(), taskId: null, projectId: name, type: 'project_created', payload: { name }, at: new Date().toISOString() });
-      }
-      return store.projects[name];
-    });
+    const created = await sidecar.createProject({ name, outcome: req.body?.outcome ?? null });
     res.status(HTTP_CREATED).json({ id: name, name: created.name, outcome: created.outcome, status: created.status, reviewCadenceDays: created.reviewCadenceDays });
   }));
 
   r.patch('/projects/:id', json, asyncRoute(async (req, res) => {
     const slug = req.params.id;
     const body = req.body || {};
-    // A rename cascades onto every task carrying the old project name.
+    // A rename cascades onto every task carrying the old project name (the
+    // task-side change); the sidecar op then moves the metadata + logs the event.
     let renamedTo = null;
     if (body.name && body.name !== slug) {
       const affected = await tasks.export([TW_CONTEXT_NONE, TW_PENDING, `project:${slug}`]);
       for (const tw of affected) await tasks.modify(tw.uuid, { project: body.name });
       renamedTo = body.name;
     }
-    const updated = await sidecar.mutate((store) => {
-      const meta = store.projects[slug] || { name: slug, outcome: null, status: PROJECT_STATUS_ACTIVE, reviewCadenceDays: DEFAULT_REVIEW_CADENCE_DAYS, lastReviewedAt: null };
-      if (body.outcome !== undefined) meta.outcome = body.outcome;
-      if (body.status !== undefined) meta.status = body.status;
-      if (body.reviewCadenceDays !== undefined) meta.reviewCadenceDays = body.reviewCadenceDays;
-      if (body.markReviewedNow) meta.lastReviewedAt = new Date().toISOString();
-      if (renamedTo) {
-        meta.name = renamedTo;
-        delete store.projects[slug];
-        store.projects[renamedTo] = meta;
-      } else {
-        store.projects[slug] = meta;
-      }
-      const finalSlug = renamedTo || slug;
-      const type = body.markReviewedNow ? 'project_reviewed' : 'project_edited';
-      store.events.push({ id: randomUUID(), taskId: null, projectId: finalSlug, type, payload: {}, at: new Date().toISOString() });
-      return { id: finalSlug, ...meta };
-    });
-    res.json(updated);
+    res.json(await sidecar.updateProject(slug, {
+      outcome: body.outcome,
+      status: body.status,
+      reviewCadenceDays: body.reviewCadenceDays,
+      markReviewedNow: body.markReviewedNow,
+      renamedTo,
+    }));
   }));
 
   // =========================================================================
@@ -561,8 +549,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
 
   r.get('/contexts', asyncRoute(async (req, res) => {
     const includeArchived = req.query.include_archived === 'true';
-    const store = await sidecar.read();
-    const list = store.contexts
+    const list = (await sidecar.getContexts())
       .filter((c) => includeArchived || !c.archivedAt)
       .sort((a, b) => a.sortOrder - b.sortOrder)
       .map(contextView);
@@ -572,27 +559,15 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   r.post('/contexts', json, asyncRoute(async (req, res) => {
     const label = (req.body?.label || '').trim();
     if (!label) throw httpError(HTTP_BAD_REQUEST, 'label is required');
-    const created = await sidecar.mutate((store) => {
-      if (store.contexts.some((c) => !c.archivedAt && c.label === label)) {
-        throw httpError(HTTP_CONFLICT, `context already exists: ${label}`);
-      }
-      const sortOrder = store.contexts.reduce((max, c) => Math.max(max, c.sortOrder), 0) + 1;
-      const ctx = { id: randomUUID(), label, sortOrder, archivedAt: null };
-      store.contexts.push(ctx);
-      return ctx;
-    });
-    res.status(HTTP_CREATED).json(contextView(created));
+    res.status(HTTP_CREATED).json(contextView(await sidecar.createContext({ label })));
   }));
 
   r.patch('/contexts/:id', json, asyncRoute(async (req, res) => {
     const body = req.body || {};
-    const updated = await sidecar.mutate((store) => {
-      const ctx = store.contexts.find((c) => c.id === req.params.id);
-      if (!ctx) throw httpError(HTTP_NOT_FOUND, 'context not found');
-      if (body.label !== undefined) ctx.label = body.label;
-      if (body.sortOrder !== undefined) ctx.sortOrder = body.sortOrder;
-      if (body.archived !== undefined) ctx.archivedAt = body.archived ? new Date().toISOString() : null;
-      return ctx;
+    const updated = await sidecar.updateContext(req.params.id, {
+      label: body.label,
+      sortOrder: body.sortOrder,
+      archived: body.archived,
     });
     res.json(contextView(updated));
   }));
@@ -601,18 +576,12 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   // SETTINGS
   // =========================================================================
   r.get('/settings', asyncRoute(async (_req, res) => {
-    const store = await sidecar.read();
-    res.json(store.settings);
+    res.json(await sidecar.getSettings());
   }));
 
   r.patch('/settings', json, asyncRoute(async (req, res) => {
-    const body = req.body || {};
-    const allowed = ['defaultContext', 'inboxAgeThresholdDays', 'waitingAgeThresholdDays', 'somedayAgeThresholdDays'];
-    const updated = await sidecar.mutate((store) => {
-      for (const key of allowed) if (body[key] !== undefined) store.settings[key] = body[key];
-      return store.settings;
-    });
-    res.json(updated);
+    // setSettings owns the allow-list — it writes only the known thresholds.
+    res.json(await sidecar.setSettings(req.body || {}));
   }));
 
   // =========================================================================
@@ -621,10 +590,9 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   // =========================================================================
   r.get('/reviews/weekly', asyncRoute(async (_req, res) => {
     const now = Date.now();
-    const store = await sidecar.read();
+    const [s, projectMeta] = await Promise.all([sidecar.getSettings(), sidecar.getProjects()]);
     const records = await pendingRecords();
     const visible = records.filter((t) => !isDeferredFuture(t, now));
-    const s = store.settings;
 
     const agingOf = (status, thresholdDays) =>
       visible
@@ -637,7 +605,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     const agingWaiting = agingOf(STATUS.WAITING, s.waitingAgeThresholdDays);
     const agingSomeday = agingOf(STATUS.SOMEDAY, s.somedayAgeThresholdDays);
 
-    const projects = allProjectSlugs(store, records).map((slug) => buildProject(slug, store, records, now));
+    const projects = allProjectSlugs(projectMeta, records).map((slug) => buildProject(slug, projectMeta, records, now));
     const projectView = (p) => ({ id: p.id, name: p.name, status: p.status, outcome: p.outcome });
     const stuckProjects = projects.filter((p) => p.stuck).map(projectView);
     const overdueProjects = projects
@@ -676,12 +644,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   // =========================================================================
   r.get('/events', asyncRoute(async (req, res) => {
     const { task_id, project_id } = req.query;
-    const store = await sidecar.read();
-    let events = store.events;
-    if (task_id) events = events.filter((e) => e.taskId === task_id);
-    if (project_id) events = events.filter((e) => e.projectId === project_id);
-    events = [...events].sort((a, b) => (a.at < b.at ? 1 : -1));
-    res.json(events);
+    res.json(await sidecar.getEvents({ taskId: task_id, projectId: project_id }));
   }));
 
   app.use('/api/v1', r);
