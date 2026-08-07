@@ -116,6 +116,23 @@ function waitingNeedsBlocker() {
   return err;
 }
 
+// Marks a rejection caused by a raw tag edit trying to ADD the tickler tag
+// (`tick`) with no defer date. `tick` means "parked until a return date", so it
+// is well-formed only alongside a `wait` — which set_tickler / add_tickler (and
+// the REST PATCH deferUntil) set in the same write. A bare `addTags:['tick']`
+// leaves a task tagged deferred with nothing to wake it, invisible on every
+// list. A bad request, so a transport answers 400.
+export const ERR_TICK_NEEDS_DEFER = 'TICK_NEEDS_DEFER';
+
+function tickNeedsDefer() {
+  const err = new Error(
+    `the ${GTD_TAG.TICK} tag defers a task and must be set with a return date — ` +
+      `use set_tickler / add_tickler (or PATCH deferUntil), not a bare tag edit`,
+  );
+  err.code = ERR_TICK_NEEDS_DEFER;
+  return err;
+}
+
 /**
  * The one definition of "move this task to a bucket", as a `modify` spec.
  *
@@ -516,6 +533,7 @@ export class TaskService {
    */
   async modify(uuid, spec = {}) {
     const { tags, addTags = [], removeTags = [], ...attrs } = spec;
+    this.#assertTickHasDefer({ tags, addTags, attrs });
     await this.#assertNotParkingStarted(uuid, { tags, addTags, attrs });
     await this.#assertBlockerNamed(uuid, { tags, addTags, attrs });
     const desiredTags = await this.#resolveTags(uuid, { tags, addTags, removeTags });
@@ -589,6 +607,26 @@ export class TaskService {
     if (attrs.waitingon) return;
     const current = await this.#readTask(uuid);
     if (!current?.waitingon) throw waitingNeedsBlocker();
+  }
+
+  /**
+   * `tick` is the tickler tag — a deferred task, parked until a return date. It
+   * is well-formed only paired with a `wait`, so the only writes allowed to add
+   * it are the ones that also set the date: tickle()/addTickler() and the REST
+   * PATCH deferUntil (buildModifySpec). A bare tag edit that adds `tick` would
+   * leave a task tagged deferred with nothing to wake it — off every list — so
+   * it is refused here, pointing the caller at the tickler verbs.
+   *
+   * Like the other guards, it fires only when a write ASKS to add the tag (via
+   * `addTags` or a replacement `tags` set), never when a deferred task is merely
+   * carried along or the tag is being removed. Synchronous: the spec alone
+   * decides, no read of the task needed.
+   */
+  #assertTickHasDefer({ tags, addTags, attrs }) {
+    const requested = [...addTags, ...(Array.isArray(tags) ? tags : [])];
+    if (!requested.includes(GTD_TAG.TICK)) return;
+    if (attrs.wait) return;
+    throw tickNeedsDefer();
   }
 
   /**
