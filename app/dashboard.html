@@ -48,18 +48,8 @@
         });
       }
 
-      // Adaptation: pass the querystring in as a flag (mirrors ProjectDetail.elm/
-      // Inbox.elm) instead of reading window.location.search inside Elm.
       const app = Elm.Dashboard.init({
         node: document.getElementById('elm-dashboard'),
-        flags: { search: window.location.search },
-      });
-
-      // port out — Elm fires `pushQuery` on every control change; write it to
-      // the address bar via history.replaceState (same as dashboard.js's
-      // writeView), so the view survives a refresh without a navigation.
-      app.ports.pushQuery.subscribe((qs) => {
-        window.history.replaceState(null, '', window.location.pathname + qs);
       });
 
       // port out — Elm has no direct clipboard access; copy the uuid here.

@@ -13,6 +13,7 @@ import { test, expect } from '@playwright/test';
 import { seed, resetStore, byTitle, expectInList } from '../helpers/store.mjs';
 
 const drow = (page, title) => page.locator('table.task-table tr', { hasText: title });
+const chip = (page, label) => page.locator('button.tab-btn', { hasText: label });
 
 async function eventTypes(request, taskId) {
   const res = await request.get(`/api/v1/events?task_id=${taskId}`);
@@ -45,7 +46,8 @@ test('Someday from the dashboard logs an event', async ({ page, request }) => {
   const title = `dash someday ev ${Date.now()}`;
   const t = await seed.inbox(request, title);
 
-  await page.goto('/dashboard.html?state=inbox');
+  await page.goto('/dashboard.html');
+  await chip(page, 'Inbox').click();
   const row = drow(page, title);
   await row.locator('button.menu-toggle').click();
   await row.getByRole('button', { name: 'Someday' }).click();
