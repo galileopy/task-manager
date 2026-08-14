@@ -1,15 +1,16 @@
 // Dashboard search + the All chip (Elm.Dashboard). The search box (`label`
 // "search" → `input`) filters the visible list by a free-text query over the
 // row's `searchText` (server-built: description + annotation text, lowercased).
-// It composes with the state chip / project / tag filters and persists to the
-// querystring as `?q=`. Matching is per-word AND: case-insensitive substring,
-// or a length-scaled edit distance for typos (0 edits ≤3 chars, 1 for 4–6, 2
-// for 7+). The All chip (`button.tab-btn` "All", rendered last) drops the
-// bucket restriction so the query ranges over every live task.
+// It composes with the state chip / project / tag filters and, like them, is
+// per-chip and in-memory (nothing persisted to the URL). Matching is per-word
+// AND: case-insensitive substring, or a length-scaled edit distance for typos
+// (0 edits ≤3 chars, 1 for 4–6, 2 for 7+). The All chip (`button.tab-btn`
+// "All", rendered last) drops the bucket restriction so the query ranges over
+// every live task.
 //
 // Search is client-side over the already-loaded view model, so these assert the
-// UI only (which rows show / hide) plus the URL — there is no store round-trip
-// per keystroke to assert.
+// UI only (which rows show / hide) — there is no store round-trip per keystroke
+// to assert.
 
 import { test, expect } from '@playwright/test';
 import { seed, resetStore } from '../helpers/store.mjs';
@@ -43,14 +44,13 @@ test('the All chip unions every bucket into one list', async ({ page, request })
 
   // All shows every bucket's task at once, and the chip badge counts all four.
   await chip(page, 'All').click();
-  await expect(page).toHaveURL(/[?&]state=all/);
   await expect(chip(page, 'All').locator('.count')).toHaveText('4');
   for (const title of Object.values(titles)) {
     await expect(drow(page, title)).toBeVisible();
   }
 });
 
-test('search narrows within the active tab and writes ?q=', async ({ page, request }) => {
+test('search narrows within the active tab', async ({ page, request }) => {
   const stamp = Date.now();
   const hit = `dash zebra ${stamp}`;
   const miss = `dash walrus ${stamp}`;
@@ -62,7 +62,6 @@ test('search narrows within the active tab and writes ?q=', async ({ page, reque
   await expect(drow(page, miss)).toBeVisible();
 
   await searchInput(page).fill('zebra');
-  await expect(page).toHaveURL(/[?&]q=zebra/);
   await expect(drow(page, hit)).toBeVisible();
   await expect(drow(page, miss)).toHaveCount(0);
   // The chip badge narrows with the query, like the other filters.
@@ -78,7 +77,8 @@ test('search on All ranges across buckets', async ({ page, request }) => {
   await seed.someday(request, b);
   await seed.next(request, other);
 
-  await page.goto('/dashboard.html?state=all');
+  await page.goto('/dashboard.html');
+  await chip(page, 'All').click();
   await searchInput(page).fill('octopus');
 
   await expect(drow(page, a)).toBeVisible();
@@ -124,7 +124,6 @@ test('the clear button empties the query and restores the list', async ({ page, 
   await expect(drow(page, miss)).toHaveCount(0);
 
   await page.getByRole('button', { name: 'clear search' }).click();
-  await expect(page).not.toHaveURL(/[?&]q=/);
   await expect(searchInput(page)).toHaveValue('');
   await expect(drow(page, hit)).toBeVisible();
   await expect(drow(page, miss)).toBeVisible();

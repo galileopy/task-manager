@@ -28,19 +28,18 @@ plain `content` attribute and the element assigns its own `innerHTML`. Same
 trust boundary the JS already had (the fragments come from our own server,
 never from the task description itself, which is escaped upstream).
 
-**Querystring** (`?state=`, `?project=`, `?tag=`, `?sort=`) — flags-in/
-port-out, the pattern `ProjectDetail.elm`/`WeeklyReview.elm` established:
-the host page passes `window.location.search` in as a flag; every control
-change fires the outbound `pushQuery : String -> Cmd msg` port, which the
-host page wires to `history.replaceState` (see dashboard-elm.html).
+**Filter state is per-chip and in-memory** (`View` = active chip + a
+`Dict chip Filters`). Switching chips only moves the active chip; each chip
+keeps its own project/tag/sort/search, so returning to a chip restores what
+was left there. Nothing is persisted — no querystring, no storage — so a
+refresh opens on the default chip with every filter cleared, by design. The
+project/tag dropdowns offer only what exists in the *current* bucket (not
+every bucket unioned); a filter that no longer matches any present value is
+treated as "All" at render time (`Catalog.effectiveProject`/`effectiveTag`).
+"Reset" clears the active chip back to defaults.
 
 **Simplifications** (documented, not silent):
 
-  - A stale `?project=`/`?tag=` that no longer matches any present value is
-    simply treated as "All" at render time (JS additionally writes the URL
-    back to drop it; we don't bother — the rendered list is correct either
-    way, only the URL stays stale, which self-heals on the next control
-    change).
   - The annotate/tick inline forms are mutually exclusive — only one row's
     form is open at a time — mirroring `TaskList.elm`'s established
     `WaitingUi` convention, rather than the JS's fully independent
@@ -65,7 +64,6 @@ import Json.Encode as E
 import Process
 import Task
 import Ui
-import Url
 
 
 
@@ -90,12 +88,24 @@ type alias Payload =
     }
 
 
-type alias View =
-    { state : String
-    , project : Maybe String
+{-| One chip's filters. The state chip itself lives in `View.state`; everything
+here is per-chip (see `View`). -}
+type alias Filters =
+    { project : Maybe String
     , tag : Maybe String
     , sort : String
     , query : String
+    }
+
+
+{-| The catalog's filter state: which chip is active, plus a per-chip filter
+map. Switching chips only moves `state`; each chip keeps its own `Filters`, so
+returning to a chip restores exactly what was left there. The map is
+in-memory only — nothing survives a refresh (no querystring, no storage), by
+design. An untouched chip has no entry and reads back as `defaultFilters`. -}
+type alias View =
+    { state : String
+    , filters : Dict String Filters
     }
 
 
@@ -123,18 +133,30 @@ type alias State =
 
 
 type Model
-    = Loading String
+    = Loading
     | Failed String
     | Loaded State
 
 
-type alias Flags =
-    { search : String }
+init : () -> ( Model, Cmd Msg )
+init _ =
+    ( Loading, fetchDashboard )
 
 
-init : Flags -> ( Model, Cmd Msg )
-init flags =
-    ( Loading flags.search, fetchDashboard )
+defaultFilters : Filters
+defaultFilters =
+    { project = Nothing, tag = Nothing, sort = defaultSort, query = "" }
+
+
+initialView : View
+initialView =
+    { state = defaultState, filters = Dict.empty }
+
+
+{-| The filters in force for the active chip; an untouched chip is at defaults. -}
+activeFilters : View -> Filters
+activeFilters v =
+    Dict.get v.state v.filters |> Maybe.withDefault defaultFilters
 
 
 
@@ -220,8 +242,8 @@ defaultSort =
     "due"
 
 
-{-| The sort menu's (value, label) pairs — `sorts` is kept as the querystring
-whitelist, so the two can't name different keys. -}
+{-| The sort menu's (value, label) pairs, derived from `sorts` so the menu and
+the sort-key list can't name different keys. -}
 sortOptions : List ( String, String )
 sortOptions =
     List.map (\s -> ( s, sortLabel s )) sorts
@@ -242,9 +264,6 @@ sorterFor sort =
 
 
 -- PORTS
-
-
-port pushQuery : String -> Cmd msg
 
 
 port copyUuid : String -> Cmd msg
@@ -268,6 +287,7 @@ type Msg
     | SetTag String
     | SetSort String
     | SetQuery String
+    | ResetFilters
     | ToggleAnnot String
     | SetAnnotValue String String
     | SubmitAnnot String
@@ -289,10 +309,10 @@ type Msg
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case ( msg, model ) of
-        ( GotModel (Ok payload), Loading search ) ->
-            ( Loaded (freshState search payload), Cmd.none )
+        ( GotModel (Ok payload), Loading ) ->
+            ( Loaded (freshState payload), Cmd.none )
 
-        ( GotModel (Err err), Loading _ ) ->
+        ( GotModel (Err err), Loading ) ->
             ( Failed (httpErrorLabel err), Cmd.none )
 
         ( Reloaded (Ok payload), Loaded state ) ->
@@ -321,13 +341,13 @@ update msg model =
             ( model, Cmd.none )
 
 
-freshState : String -> Payload -> State
-freshState search payload =
+freshState : Payload -> State
+freshState payload =
     { dateStr = payload.dateStr
     , inProgress = payload.inProgress
     , states = payload.states
     , counts = payload.counts
-    , view = viewFromSearch search
+    , view = initialView
     , annotUi = NoRowUi
     , tickUi = NoRowUi
     , waitingUi = NoRowUi
@@ -342,19 +362,24 @@ updateLoaded : Msg -> State -> ( Model, Cmd Msg )
 updateLoaded msg state =
     case msg of
         SetState s ->
-            withCurrentView (\v -> { v | state = s }) state
+            ( Loaded (mapView (\v -> { v | state = s }) state), Cmd.none )
 
         SetProject raw ->
-            withCurrentView (\v -> { v | project = nonEmpty raw }) state
+            ( Loaded (mapFilters (\f -> { f | project = nonEmpty raw }) state), Cmd.none )
 
         SetTag raw ->
-            withCurrentView (\v -> { v | tag = nonEmpty raw }) state
+            ( Loaded (mapFilters (\f -> { f | tag = nonEmpty raw }) state), Cmd.none )
 
         SetSort raw ->
-            withCurrentView (\v -> { v | sort = raw }) state
+            ( Loaded (mapFilters (\f -> { f | sort = raw }) state), Cmd.none )
 
         SetQuery raw ->
-            withCurrentView (\v -> { v | query = raw }) state
+            ( Loaded (mapFilters (\f -> { f | query = raw }) state), Cmd.none )
+
+        ResetFilters ->
+            -- Drop the active chip's entry; it reads back as `defaultFilters`
+            -- (All project / All tag / empty search / default sort).
+            ( Loaded (mapView (\v -> { v | filters = Dict.remove v.state v.filters }) state), Cmd.none )
 
         ToggleAnnot uuid ->
             ( Loaded
@@ -510,13 +535,16 @@ updateLoaded msg state =
 
 
 {-| Apply a view-record patch and push the resulting querystring out. -}
-withCurrentView : (View -> View) -> State -> ( Model, Cmd Msg )
-withCurrentView f state =
-    let
-        newView =
-            f state.view
-    in
-    ( Loaded { state | view = newView }, pushQuery (buildQuery newView) )
+mapView : (View -> View) -> State -> State
+mapView f state =
+    { state | view = f state.view }
+
+
+{-| Update the active chip's filters in place, seeding from `defaultFilters`
+for a chip touched for the first time. -}
+mapFilters : (Filters -> Filters) -> State -> State
+mapFilters f state =
+    mapView (\v -> { v | filters = Dict.insert v.state (f (activeFilters v)) v.filters }) state
 
 
 {-| The uuid of the row currently in a copy stage, if any. -}
@@ -690,101 +718,7 @@ payloadDecoder =
 
 
 
--- QUERYSTRING
-
-
-viewFromSearch : String -> View
-viewFromSearch search =
-    let
-        params =
-            paramsFrom search
-    in
-    { state = Dict.get "state" params |> Maybe.withDefault "" |> oneOfOr chipStates defaultState
-    , project = Dict.get "project" params
-    , tag = Dict.get "tag" params
-    , sort = Dict.get "sort" params |> Maybe.withDefault "" |> oneOfOr sorts defaultSort
-    , query = Dict.get "q" params |> Maybe.withDefault ""
-    }
-
-
-oneOfOr : List String -> String -> String -> String
-oneOfOr allowed fallback candidate =
-    if List.member candidate allowed then
-        candidate
-
-    else
-        fallback
-
-
-paramsFrom : String -> Dict String String
-paramsFrom search =
-    search
-        |> stripLeadingQuestionMark
-        |> String.split "&"
-        |> List.filterMap paramPair
-        |> Dict.fromList
-
-
-stripLeadingQuestionMark : String -> String
-stripLeadingQuestionMark s =
-    if String.startsWith "?" s then
-        String.dropLeft 1 s
-
-    else
-        s
-
-
-paramPair : String -> Maybe ( String, String )
-paramPair pair =
-    case String.split "=" pair of
-        [ k, v ] ->
-            Just ( k, Maybe.withDefault v (Url.percentDecode v) )
-
-        _ ->
-            Nothing
-
-
-buildQuery : View -> String
-buildQuery v =
-    let
-        params =
-            List.filterMap identity
-                [ if v.state /= defaultState then
-                    Just ("state=" ++ v.state)
-
-                  else
-                    Nothing
-                , v.project |> Maybe.map (\p -> "project=" ++ Url.percentEncode p)
-                , v.tag |> Maybe.map (\t -> "tag=" ++ Url.percentEncode t)
-                , if String.trim v.query /= "" then
-                    Just ("q=" ++ Url.percentEncode v.query)
-
-                  else
-                    Nothing
-                , if v.sort /= defaultSort then
-                    Just ("sort=" ++ v.sort)
-
-                  else
-                    Nothing
-                ]
-    in
-    if List.isEmpty params then
-        ""
-
-    else
-        "?" ++ String.join "&" params
-
-
-
 -- FILTER / SORT (bucket selection here; the rest is Catalog's)
-
-
-{-| Every bucket's rows, unioned — the source for the project/tag dropdowns, so
-they offer what exists anywhere in the catalog rather than only in the selected
-bucket. -}
-allRows : Dict String (List DashTask) -> List DashTask
-allRows byState =
-    List.concatMap (\s -> Dict.get s byState |> Maybe.withDefault []) states
 
 
 {-| The row source for a chip: the "all" chip unions every bucket (buckets are
@@ -800,20 +734,35 @@ rowsForState s byState =
 
 selectRows : State -> Catalog.ProjectOpts -> List String -> List DashTask
 selectRows state opts tags =
+    let
+        f =
+            activeFilters state.view
+    in
     rowsForState state.view.state state.states
-        |> Catalog.applyFilters state.view opts tags
-        |> List.sortWith (sorterFor state.view.sort)
+        |> Catalog.applyFilters f opts tags
+        |> List.sortWith (sorterFor f.sort)
 
 
-{-| Per-bucket counts for the state chips, narrowed by the active project + tag
-filters — so a chip badge reflects what that chip would show under the current
-filters, not the unfiltered store total. -}
-filteredCounts : State -> Catalog.ProjectOpts -> List String -> Dict String Int
-filteredCounts state opts tags =
+{-| Per-chip counts for the state chips: each chip is counted under *its own*
+filters against its own bucket (with its own project/tag options for the
+stale→All fallback), so a chip badge reflects what that chip would show when
+selected, not the unfiltered store total. -}
+filteredCounts : State -> Dict String Int
+filteredCounts state =
     List.foldl
         (\s acc ->
-            rowsForState s state.states
-                |> Catalog.applyFilters state.view opts tags
+            let
+                rows =
+                    rowsForState s state.states
+
+                v =
+                    state.view
+
+                f =
+                    activeFilters { v | state = s }
+            in
+            rows
+                |> Catalog.applyFilters f (Catalog.projectOptions rows) (Catalog.tagOptions rows)
                 |> List.length
                 |> (\n -> Dict.insert s n acc)
         )
@@ -828,7 +777,7 @@ filteredCounts state opts tags =
 view : Model -> Html Msg
 view model =
     case model of
-        Loading _ ->
+        Loading ->
             div [ class "toolbar" ] [ Html.strong [] [ text "Loading…" ] ]
 
         Failed message ->
@@ -836,17 +785,19 @@ view model =
 
         Loaded state ->
             let
+                -- The dropdowns offer only what exists in the current bucket
+                -- (per-chip), not every bucket unioned.
                 opts =
-                    Catalog.projectOptions (allRows state.states)
+                    Catalog.projectOptions (rowsForState state.view.state state.states)
 
                 tags =
-                    Catalog.tagOptions (allRows state.states)
+                    Catalog.tagOptions (rowsForState state.view.state state.states)
 
                 -- Active tasks are only ever shown here (never in a bucket), so
                 -- search narrows this pinned section directly — project/tag keep
                 -- their existing behaviour of not scoping in-progress.
                 activeRows =
-                    Catalog.filterByQuery state.view.query state.inProgress.tasks
+                    Catalog.filterByQuery (activeFilters state.view).query state.inProgress.tasks
             in
             div [ class "stack" ]
                 [ Html.p [ class "text-fg-2" ] [ text state.dateStr ]
@@ -886,8 +837,11 @@ listSection state opts tags =
         hideSomeday =
             state.view.state == "someday"
 
+        af =
+            activeFilters state.view
+
         filterLabel =
-            Catalog.filterLabel state.view opts tags
+            Catalog.filterLabel af opts tags
 
         stateNoun =
             if state.view.state == allState then
@@ -919,16 +873,36 @@ listSection state opts tags =
     section []
         [ h2 [] [ text "Catalog" ]
         , div [ class "flex flex-wrap items-end justify-between gap-4 mb-5 border-b border-rule" ]
-            [ filterBar state.view (filteredCounts state opts tags)
+            [ filterBar state.view (filteredCounts state)
             , div [ class "flex flex-wrap items-center gap-4 pb-2" ]
-                [ Catalog.searchControl SetQuery state.view.query
-                , Catalog.projectControl SetProject state.view.project opts
-                , Catalog.tagControl SetTag state.view.tag tags
-                , Catalog.sortControl SetSort sortOptions state.view.sort
+                [ Catalog.searchControl SetQuery af.query
+                , Catalog.projectControl SetProject af.project opts
+                , Catalog.tagControl SetTag af.tag tags
+                , Catalog.sortControl SetSort sortOptions af.sort
+                , resetButton (filtersActive af)
                 ]
             ]
         , body
         ]
+
+
+{-| Whether the active chip carries any non-default filter — gates the Reset
+button so it can't no-op. -}
+filtersActive : Filters -> Bool
+filtersActive f =
+    f /= defaultFilters
+
+
+{-| Reset the active chip's filters to defaults. Disabled while it would no-op. -}
+resetButton : Bool -> Html Msg
+resetButton enabled =
+    button
+        [ type_ "button"
+        , class "input w-auto text-ui py-2 px-3 disabled:opacity-40"
+        , onClick ResetFilters
+        , disabled (not enabled)
+        ]
+        [ text "Reset" ]
 
 
 filterBar : View -> Dict String Int -> Html Msg
@@ -1188,7 +1162,7 @@ annotForm busy annotUi t =
 -- MAIN
 
 
-main : Program Flags Model Msg
+main : Program () Model Msg
 main =
     Browser.element
         { init = init
