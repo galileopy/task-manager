@@ -2,13 +2,16 @@
 // returns a pre-built view model: in-progress (started) tasks pinned on top,
 // then one filterable list driven by a single-select state chip
 // (next|inbox|waiting|someday), a project filter, a tag filter, and a sort
-// (due|project|urgency), all persisted to the querystring via the pushQuery
-// port (host page wires it to history.replaceState).
+// (due|project|urgency). Filter state is per-chip and held in memory: each
+// chip keeps its own project/tag/sort/search, so switching chips and coming
+// back restores them, but nothing is persisted (no querystring, no storage) —
+// a reload opens on the default chip with filters cleared. The project/tag
+// dropdowns offer only what exists in the current bucket. A "Reset" button
+// clears the active chip's filters.
 //
 // Rows render as `tr` in a `table.task-table`; the description sits in
 // `td.c-desc span.desc`. The state chips are `button.tab-btn` (label + count);
-// clicking one fires SetState → pushQuery, so the URL gains `?state=…` for the
-// non-default states (default `next` clears the param). The inline note/tick
+// clicking one fires SetState (no URL change). The inline note/tick
 // forms are `form.annot-form` / `form.tick-form` inside each row.
 //
 // Dual assertion: the inline writes assert the UI (row/section state) AND the
@@ -80,10 +83,7 @@ test('in-progress tasks are pinned in their own section on top', async ({ page, 
   await expect(section.locator('tr', { hasText: titles.started })).toBeVisible();
 });
 
-test('each state chip filters the list and writes ?state= to the querystring', async ({
-  page,
-  request,
-}) => {
+test('each state chip filters the list to its bucket', async ({ page, request }) => {
   const titles = await seedAllStates(request);
 
   await page.goto('/dashboard.html');
@@ -94,23 +94,19 @@ test('each state chip filters the list and writes ?state= to the querystring', a
 
   // Inbox chip.
   await chip(page, 'Inbox').click();
-  await expect(page).toHaveURL(/[?&]state=inbox/);
   await expect(drow(page, titles.inbox)).toBeVisible();
   await expect(drow(page, titles.next)).toHaveCount(0);
 
   // Waiting chip.
   await chip(page, 'Waiting').click();
-  await expect(page).toHaveURL(/[?&]state=waiting/);
   await expect(drow(page, titles.waiting)).toBeVisible();
 
   // Someday chip.
   await chip(page, 'Someday').click();
-  await expect(page).toHaveURL(/[?&]state=someday/);
   await expect(drow(page, titles.someday)).toBeVisible();
 
-  // Back to Next: default state clears the param.
+  // Back to Next.
   await chip(page, 'Next').click();
-  await expect(page).not.toHaveURL(/state=/);
   await expect(drow(page, titles.next)).toBeVisible();
 });
 
@@ -136,7 +132,6 @@ test('the project filter narrows the list to the selected project', async ({ pag
     .locator('select')
     .filter({ has: page.locator('option', { hasText: 'All projects' }) });
   await projectSelect.selectOption(project);
-  await expect(page).toHaveURL(/[?&]project=/);
   await expect(drow(page, inProject)).toBeVisible();
   await expect(drow(page, noProject)).toHaveCount(0);
   // The chip count narrows with the filter — Next now reflects only the one
@@ -158,19 +153,101 @@ test('each sort option is selectable and reorders without dropping rows', async 
   const sortSelect = page.locator('label', { hasText: 'sort' }).locator('select');
 
   await sortSelect.selectOption('project');
-  await expect(page).toHaveURL(/[?&]sort=project/);
   await expect(drow(page, a)).toBeVisible();
   await expect(drow(page, b)).toBeVisible();
 
   await sortSelect.selectOption('urgency');
-  await expect(page).toHaveURL(/[?&]sort=urgency/);
   await expect(drow(page, a)).toBeVisible();
 
-  // Back to the default sort clears the param.
   await sortSelect.selectOption('due');
-  await expect(page).not.toHaveURL(/sort=/);
   await expect(drow(page, a)).toBeVisible();
   await expect(drow(page, b)).toBeVisible();
+});
+
+test('a chip keeps its own filter when you switch away and back', async ({ page, request }) => {
+  const stamp = Date.now();
+  const project = `dashkeep-${stamp}`;
+  const inProject = `dash keep in project ${stamp}`;
+  const noProject = `dash keep no project ${stamp}`;
+  await createProject(request, project, 'ship it');
+  await seed.projectTask(request, inProject, project);
+  await seed.next(request, noProject);
+  await seed.someday(request, `dash keep someday ${stamp}`);
+
+  await page.goto('/dashboard.html');
+  const projectSelect = page
+    .locator('select')
+    .filter({ has: page.locator('option', { hasText: 'All projects' }) });
+
+  // Filter the Next chip by the project.
+  await projectSelect.selectOption(project);
+  await expect(drow(page, inProject)).toBeVisible();
+  await expect(drow(page, noProject)).toHaveCount(0);
+
+  // Switch to Someday and back to Next: the Next chip's project filter survives.
+  await chip(page, 'Someday').click();
+  await expect(drow(page, inProject)).toHaveCount(0);
+  await chip(page, 'Next').click();
+  await expect(drow(page, inProject)).toBeVisible();
+  await expect(drow(page, noProject)).toHaveCount(0);
+});
+
+test('the project dropdown lists only projects present in the current bucket', async ({
+  page,
+  request,
+}) => {
+  const stamp = Date.now();
+  const nextProj = `dashnext-${stamp}`;
+  const somedayProj = `dashsomeday-${stamp}`;
+  await createProject(request, nextProj, 'ship it');
+  await createProject(request, somedayProj, 'ship it');
+  await seed.projectTask(request, `dash opt next ${stamp}`, nextProj);
+  const sd = await seed.projectTask(request, `dash opt someday ${stamp}`, somedayProj);
+  // Move the someday-project task into the someday bucket (keeping its project).
+  const res = await request.patch(`/api/v1/tasks/${sd.id}`, { data: { status: 'someday' } });
+  expect(res.ok(), `someday ${sd.id} -> ${res.status()}`).toBeTruthy();
+
+  await page.goto('/dashboard.html');
+  const projectSelect = page
+    .locator('select')
+    .filter({ has: page.locator('option', { hasText: 'All projects' }) });
+
+  // On Next: the next-bucket project is offered, the someday-only one is not.
+  await expect(projectSelect.locator('option', { hasText: nextProj })).toHaveCount(1);
+  await expect(projectSelect.locator('option', { hasText: somedayProj })).toHaveCount(0);
+
+  // On Someday: the offering flips.
+  await chip(page, 'Someday').click();
+  await expect(projectSelect.locator('option', { hasText: somedayProj })).toHaveCount(1);
+  await expect(projectSelect.locator('option', { hasText: nextProj })).toHaveCount(0);
+});
+
+test('Reset clears the active chip back to defaults', async ({ page, request }) => {
+  const stamp = Date.now();
+  const project = `dashreset-${stamp}`;
+  const inProject = `dash reset in project ${stamp}`;
+  const noProject = `dash reset no project ${stamp}`;
+  await createProject(request, project, 'ship it');
+  await seed.projectTask(request, inProject, project);
+  await seed.next(request, noProject);
+
+  await page.goto('/dashboard.html');
+  const reset = page.locator('button', { hasText: 'Reset' });
+  const projectSelect = page
+    .locator('select')
+    .filter({ has: page.locator('option', { hasText: 'All projects' }) });
+
+  // Nothing filtered yet: Reset is disabled.
+  await expect(reset).toBeDisabled();
+
+  await projectSelect.selectOption(project);
+  await expect(drow(page, noProject)).toHaveCount(0);
+  await expect(reset).toBeEnabled();
+
+  await reset.click();
+  await expect(reset).toBeDisabled();
+  await expect(drow(page, inProject)).toBeVisible();
+  await expect(drow(page, noProject)).toBeVisible();
 });
 
 test('the copy-id button has a fixed box that contains its widest state', async ({
@@ -332,7 +409,8 @@ test('the waiting form prefills the current blocker for an already-waiting task'
   const title = `dash waiting prefill ${Date.now()}`;
   await seed.waiting(request, title, 'Alice');
 
-  await page.goto('/dashboard.html?state=waiting');
+  await page.goto('/dashboard.html');
+  await chip(page, 'Waiting').click();
   const row = drow(page, title);
   await row.locator('button.menu-toggle').click();
   // Already waiting, so the item reads as an edit rather than an entry action.
@@ -360,7 +438,8 @@ test('Next moves a waiting task out of the bucket and drops the blocker', async 
   const title = `dash clear waiting ${Date.now()}`;
   await seed.waiting(request, title, 'Alice');
 
-  await page.goto('/dashboard.html?state=waiting');
+  await page.goto('/dashboard.html');
+  await chip(page, 'Waiting').click();
   const row = drow(page, title);
   await row.locator('button.menu-toggle').click();
   // Labelled "Next" here as on every other screen — the menu does not rename
@@ -398,7 +477,7 @@ test('the Tickler chip lists deferred tasks', async ({ page, request }) => {
   const title = `dash tickler ${Date.now()}`;
   await seed.tickler(request, title, '2099-01-01');
 
-  await page.goto('/dashboard.html?state=next');
+  await page.goto('/dashboard.html');
   await expect(drow(page, title)).toHaveCount(0);
 
   await page.getByRole('button', { name: /^Tickler/ }).click();
@@ -409,7 +488,8 @@ test('Next on a deferred task ends the deferral and surfaces it', async ({ page,
   const title = `dash undefer ${Date.now()}`;
   await seed.tickler(request, title, '2099-01-01');
 
-  await page.goto('/dashboard.html?state=tickler');
+  await page.goto('/dashboard.html');
+  await page.getByRole('button', { name: /^Tickler/ }).click();
   const row = drow(page, title);
   await row.locator('button.menu-toggle').click();
   await row.getByRole('button', { name: 'Next' }).click();
@@ -418,15 +498,4 @@ test('Next on a deferred task ends the deferral and surfaces it', async ({ page,
   await expect(drow(page, title)).toHaveCount(0);
   // ...and is actually visible in next, not parked in limbo.
   await expectInList(request, 'next', byTitle(title));
-});
-
-test('loading with ?state= pre-selects that chip and its list', async ({ page, request }) => {
-  const titles = await seedAllStates(request);
-
-  await page.goto('/dashboard.html?state=waiting');
-
-  // The waiting chip is active and its task shows; the next task does not.
-  await expect(chip(page, 'Waiting')).toHaveClass(/active/);
-  await expect(drow(page, titles.waiting)).toBeVisible();
-  await expect(drow(page, titles.next)).toHaveCount(0);
 });
