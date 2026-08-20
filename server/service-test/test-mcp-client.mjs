@@ -50,6 +50,9 @@ export class TestMcpClient {
   listTasks(args) {
     return this.#call('list_tasks', args);
   }
+  getTask(args) {
+    return this.#call('get_task', args);
+  }
   listTasksExpectingError(args) {
     return this.#callExpectingError('list_tasks', args);
   }

@@ -99,7 +99,7 @@ curl -s http://localhost:1024/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
 ```
 
-Expect a result naming `taskwarrior-mcp`; then `tools/list` returns the seventeen tools.
+Expect a result naming `taskwarrior-mcp`; then `tools/list` returns the eighteen tools.
 
 ## Auto-start: launchd service
 
