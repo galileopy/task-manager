@@ -115,6 +115,11 @@ export class TestApiService {
     return this.#json('GET', `/api/v1/tasks${qs ? `?${qs}` : ''}`);
   }
 
+  // GET /api/v1/tasks/:id — one task by uuid (full or leading prefix).
+  getTask(id) {
+    return this.#json('GET', `/api/v1/tasks/${encodeURIComponent(id)}`);
+  }
+
   // --- /api/v1 GTD contract (the PATCH tag/attribute path) ---
   patchTask(id, body) {
     return this.#json('PATCH', `/api/v1/tasks/${id}`, body);

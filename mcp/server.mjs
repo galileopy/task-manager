@@ -3,6 +3,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import express from 'express';
 import { TaskService } from './services/TaskService.mjs';
 import { ListTasksTool } from './tools/ListTasksTool.mjs';
+import { GetTaskTool } from './tools/GetTaskTool.mjs';
 import { ListInboxTool } from './tools/ListInboxTool.mjs';
 import { ListTicklerTool } from './tools/ListTicklerTool.mjs';
 import { AddTaskTool } from './tools/AddTaskTool.mjs';
@@ -40,6 +41,7 @@ const SERVER_INSTRUCTIONS = [
 function buildTools(tasks) {
   return [
     new ListTasksTool(tasks),
+    new GetTaskTool(tasks),
     new ListInboxTool(tasks),
     new ListTicklerTool(tasks),
     new AddTaskTool(tasks),
