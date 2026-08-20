@@ -1,26 +1,23 @@
 module Projects exposing (main)
 
-{-| Elm spike: port of app/views/projects.js.
+{-| The project list: a "New project" form over the shared `ProjectTable`.
 
-The project list with a new-project form. Each card shows name/status/
-outcome, a "stuck" pill when the project is active with no next action, a
-next-action callout when one exists, and a link to `/project.html?project=…`
-(kept as a plain JS page link — E3d ports that page separately as
-ProjectDetail.elm).
-
-Form-centric list page — no TaskList involvement (this list has no
-row-level task actions, just a detail link).
+The table (row shape, filters, sorters, row cells) is `ProjectTable.elm`, shared
+with the Weekly review's two project panels. This page's row action is a link to
+`/project.html?project=…`; the review's is "Mark reviewed". Rows come from
+`GET /api/v1/projects` as they always did — the table decodes the whole payload
+(the cadence/last-reviewed fields included), so no server change was needed here.
 -}
 
 import Api
 import Browser
-import Html exposing (Html, a, article, button, div, form, h1, header, input, section, span, text, textarea)
-import Html.Attributes exposing (class, disabled, hidden, href, id, type_, value)
+import Html exposing (Html, button, div, form, header, input, section, span, text, textarea)
+import Html.Attributes exposing (class, disabled, id, type_, value)
 import Html.Events exposing (onInput, onSubmit)
 import Http
 import Json.Decode as D
-import Json.Decode.Pipeline exposing (required)
 import Json.Encode as E
+import ProjectTable
 import Ui
 
 
@@ -28,26 +25,13 @@ import Ui
 -- MODEL
 
 
-type alias NextAction =
-    { title : String }
-
-
-type alias Project =
-    { id : String
-    , name : String
-    , status : String
-    , outcome : Maybe String
-    , stuck : Bool
-    , nextAction : Maybe NextAction
-    }
-
-
 type alias NewProject =
     { name : String, outcome : String }
 
 
 type alias State =
-    { projects : List Project
+    { projects : List ProjectTable.Project
+    , filters : ProjectTable.Filters
     , newProject : NewProject
     , banner : Maybe Ui.Banner
     , busy : Bool
@@ -70,19 +54,31 @@ init _ =
 
 
 type Msg
-    = GotProjects (Result Http.Error (List Project))
-    | Reloaded (Result Http.Error (List Project))
+    = GotProjects (Result Http.Error (List ProjectTable.Project))
+    | Reloaded (Result Http.Error (List ProjectTable.Project))
     | SetName String
     | SetOutcome String
     | Submit
     | Created (Result Http.Error ())
+    | SetQuery String
+    | SetStatus String
+    | SetSort String
+    | ResetFilters
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case ( msg, model ) of
         ( GotProjects (Ok projects), _ ) ->
-            ( Loaded { projects = projects, newProject = { name = "", outcome = "" }, banner = Nothing, busy = False }, Cmd.none )
+            ( Loaded
+                { projects = projects
+                , filters = ProjectTable.defaultFilters
+                , newProject = { name = "", outcome = "" }
+                , banner = Nothing
+                , busy = False
+                }
+            , Cmd.none
+            )
 
         ( GotProjects (Err err), _ ) ->
             ( Failed (Api.httpErrorLabel err), Cmd.none )
@@ -113,8 +109,34 @@ update msg model =
         ( Created (Err err), Loaded state ) ->
             ( Loaded { state | busy = False, banner = Just (Ui.warn (Api.httpErrorLabel err)) }, Cmd.none )
 
+        ( SetQuery raw, Loaded state ) ->
+            ( Loaded (mapFilters (\f -> { f | query = raw }) state), Cmd.none )
+
+        ( SetStatus raw, Loaded state ) ->
+            ( Loaded (mapFilters (\f -> { f | status = nonEmpty raw }) state), Cmd.none )
+
+        ( SetSort raw, Loaded state ) ->
+            ( Loaded (mapFilters (\f -> { f | sort = raw }) state), Cmd.none )
+
+        ( ResetFilters, Loaded state ) ->
+            ( Loaded (mapFilters (\_ -> ProjectTable.defaultFilters) state), Cmd.none )
+
         _ ->
             ( model, Cmd.none )
+
+
+mapFilters : (ProjectTable.Filters -> ProjectTable.Filters) -> State -> State
+mapFilters f state =
+    { state | filters = f state.filters }
+
+
+nonEmpty : String -> Maybe String
+nonEmpty raw =
+    if raw == "" then
+        Nothing
+
+    else
+        Just raw
 
 
 setName : String -> NewProject -> NewProject
@@ -136,25 +158,14 @@ projectsUrl =
     "/api/v1/projects"
 
 
-projectDecoder : D.Decoder Project
-projectDecoder =
-    D.succeed Project
-        |> required "id" D.string
-        |> required "name" D.string
-        |> required "status" D.string
-        |> required "outcome" (D.nullable D.string)
-        |> required "stuck" D.bool
-        |> required "nextAction" (D.nullable (D.map NextAction (D.field "title" D.string)))
-
-
 fetchProjects : Cmd Msg
 fetchProjects =
-    Api.getTasks GotProjects (D.list projectDecoder) projectsUrl
+    Api.getTasks GotProjects (D.list ProjectTable.projectDecoder) projectsUrl
 
 
 fetchProjectsReload : Cmd Msg
 fetchProjectsReload =
-    Api.getTasks Reloaded (D.list projectDecoder) projectsUrl
+    Api.getTasks Reloaded (D.list ProjectTable.projectDecoder) projectsUrl
 
 
 createProject : String -> String -> Cmd Msg
@@ -199,8 +210,7 @@ view model =
 
                     Nothing ->
                         text ""
-                , section [ class "list" ] (List.map viewProjectCard state.projects)
-                , Ui.emptyState (List.isEmpty state.projects) "No projects yet."
+                , viewProjectTable state
                 ]
 
 
@@ -225,35 +235,49 @@ viewNewProjectPanel state =
         ]
 
 
-viewProjectCard : Project -> Html Msg
-viewProjectCard project =
-    article [ class "comment" ]
-        [ header []
-            [ span [ class "who" ] [ text project.name ]
-            , div [ class "inline-actions" ]
-                ([ span [ class "pill" ] [ text project.status ] ]
-                    ++ (if project.stuck then
-                            [ span [ class "pill warn" ] [ text "stuck" ] ]
+viewProjectTable : State -> Html Msg
+viewProjectTable state =
+    let
+        rows =
+            ProjectTable.selectRows state.filters state.projects
+    in
+    section [ class "stack" ]
+        [ div [ class "flex flex-wrap items-end justify-end gap-4 mb-5 border-b border-rule" ]
+            [ ProjectTable.filterControls filterMsgs state.filters state.projects ]
+        , if List.isEmpty rows then
+            Ui.emptyState True (emptyLabel state)
 
-                        else
-                            []
-                       )
-                )
-            ]
-        , div [ class "body stack-tight" ]
-            ([ span [ class "text-fg-2" ] [ text (Maybe.withDefault "No outcome yet." project.outcome) ] ]
-                ++ (case project.nextAction of
-                        Just next ->
-                            [ div [ class "banner" ] [ text ("Next action: " ++ next.title) ] ]
-
-                        Nothing ->
-                            []
-                   )
-                ++ [ div [ class "actions" ]
-                        [ a [ class "btn ghost", href ("/project.html?project=" ++ project.id) ] [ text "Open project" ] ]
-                   ]
-            )
+          else
+            ProjectTable.tableView tableConfig rows
         ]
+
+
+{-| The empty sentence names which of the two emptinesses this is: no projects at
+all, or none left after the toolbar narrowed the list. -}
+emptyLabel : State -> String
+emptyLabel state =
+    if List.isEmpty state.projects then
+        "No projects yet."
+
+    else
+        "No projects match the current filters."
+
+
+filterMsgs : ProjectTable.FilterMsgs Msg
+filterMsgs =
+    { setQuery = SetQuery
+    , setStatus = SetStatus
+    , setSort = SetSort
+    , reset = ResetFilters
+    }
+
+
+{-| This page's row action: open the project's own page. -}
+tableConfig : ProjectTable.Config Msg
+tableConfig =
+    { rowActions =
+        \p -> [ ProjectTable.linkAction "Open project" ("/project.html?project=" ++ p.id) ]
+    }
 
 
 main : Program () Model Msg

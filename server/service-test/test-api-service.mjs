@@ -61,6 +61,38 @@ export class TestApiService {
     return this.#json('GET', '/api/v1/tasks/inbox');
   }
 
+  // GET /api/v1/today — the Today page's decorated view model
+  // ({ inboxCount, ready, overdue }).
+  today() {
+    return this.#json('GET', '/api/v1/today');
+  }
+
+  // GET /api/v1/ready — decorated next-bucket rows (query:
+  // { context, max_energy, max_minutes }), each carrying its raw record.
+  ready(query = {}) {
+    const qs = new URLSearchParams(query).toString();
+    return this.#json('GET', `/api/v1/ready${qs ? `?${qs}` : ''}`);
+  }
+
+  // GET /api/v1/project/:id — one project's metadata plus its decorated task
+  // rows. Named apart from the record route GET /api/v1/projects/:id.
+  projectView(id) {
+    return this.#json('GET', `/api/v1/project/${encodeURIComponent(id)}`);
+  }
+
+  // GET /api/v1/review/weekly — the Weekly review page's decorated view model
+  // ({ inboxCount, agingInbox, agingWaiting, agingSomeday, stuckProjects,
+  // overdueProjects }). Singular `/review/`, mirroring the record route below.
+  reviewWeekly() {
+    return this.#json('GET', '/api/v1/review/weekly');
+  }
+
+  // GET /api/v1/reviews/weekly — the record route beside it ({ steps, report,
+  // current }), whose rows are task records rather than decorated rows.
+  reviewsWeekly() {
+    return this.#json('GET', '/api/v1/reviews/weekly');
+  }
+
   // GET /api/v1/tasks/tickler — the deferred (asleep) set.
   tickler() {
     return this.#json('GET', '/api/v1/tasks/tickler');

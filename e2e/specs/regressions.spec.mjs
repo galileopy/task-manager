@@ -18,6 +18,7 @@ import {
   expectInList,
   byTitle,
 } from '../helpers/store.mjs';
+import { projectRow } from '../helpers/table.mjs';
 
 const TICK_DATE = '2027-06-01';
 
@@ -78,18 +79,20 @@ test('dashboard tick form is submittable', async ({ page, request }) => {
 });
 
 test('projects Open-project link carries ?project=', async ({ page, request }) => {
+  // Arrange
   const projectName = `proj-open-${Date.now()}`;
   const taskTitle = `regression project task ${Date.now()}`;
   await createProject(request, projectName, 'do the thing');
   await seed.projectTask(request, taskTitle, projectName);
 
+  // Act
   await page.goto('/projects.html');
-  const card = page.locator('article.comment', { hasText: projectName });
-  await expect(card).toBeVisible();
-  await card.getByRole('link', { name: 'Open project' }).click();
+  const projRow = projectRow(page, projectName);
+  await expect(projRow).toBeVisible();
+  await projRow.getByRole('link', { name: 'Open project' }).click();
 
-  // The link carries ?project= and the detail page loads that project's tasks
-  // (no "Missing project id." banner).
+  // Assert: the link carries ?project= and the detail page loads that
+  // project's tasks (no "Missing project id." banner).
   await page.waitForURL(/project=/);
   expect(page.url()).toContain('project=');
   await expect(page.locator('h1.js-project-name')).toHaveText(projectName);

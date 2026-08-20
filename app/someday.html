@@ -33,7 +33,31 @@
     <script type="module">
       import { initPage } from '/base.js';
       initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the list
-      Elm.Someday.init({ node: document.getElementById('elm-someday') });
+      // Elm 0.19's XSS guard rewrites property "innerHTML" to data-innerHTML, so
+      // Elm's rawHtml hands the fragment to this element via a plain attribute
+      // and we assign innerHTML ourselves. Source is our own server (escaped
+      // upstream), same trust boundary the old JS innerHTML splice had.
+      if (!customElements.get('inner-html')) {
+        customElements.define('inner-html', class extends HTMLElement {
+          static get observedAttributes() { return ['content']; }
+          connectedCallback() { this._render(); }
+          attributeChangedCallback() { this._render(); }
+          _render() { this.innerHTML = this.getAttribute('content') || ''; }
+        });
+      }
+
+      const app = Elm.Someday.init({ node: document.getElementById('elm-someday') });
+
+      // port out — Elm has no direct clipboard access; copy the uuid here.
+      // Only signal success (copyDone) once the write actually resolves, so
+      // the "copied" feedback is gated on the real clipboard result; on
+      // failure we stay silent and the button returns to its resting state.
+      app.ports.copyUuid.subscribe((uuid) => {
+        navigator.clipboard.writeText(uuid).then(
+          () => app.ports.copyDone.send(uuid),
+          () => {}
+        );
+      });
     </script>
   </body>
 </html>

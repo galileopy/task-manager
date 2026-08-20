@@ -1,4 +1,4 @@
-import { commands, hotkeyLabel } from './commands.js';
+import { commands, GROUPS, hotkeyLabel } from './commands.js';
 
 const HIDDEN_CLASS = 'hidden';
 
@@ -180,9 +180,11 @@ export function initPage() {
   });
 }
 
-// Surface every command-palette destination as a persistent "Go to" list in
-// the right sidebar, so navigation doesn't depend on Cmd+. The current page is
-// marked active; the page's own callouts stay below (the .stack gap spaces it).
+// Surface every command-palette destination as a persistent list in the right
+// sidebar, so navigation doesn't depend on Cmd+. Grouped by `GROUPS` (the
+// catalog-table pages first, dashboard leading), each group under its own
+// heading; the current page is marked active and the page's own callouts stay
+// below (the .stack gap spaces it).
 function mountAsideNav() {
   const aside = document.querySelector('.aside-column');
   if (!aside || aside.querySelector('.aside-nav')) return;
@@ -195,18 +197,30 @@ function mountAsideNav() {
   const A_LINK = 'block py-2 px-3 rounded-1 no-underline text-ui leading-[1.3]';
   const A_REST = 'text-fg hover:bg-accent-soft hover:text-accent';
   const A_ACTIVE = 'bg-accent text-on-accent font-semibold';
-  const items = commands
-    .map((c) => {
-      const url = new URL(c.href, window.location.origin);
-      const active = url.pathname === here && (!url.search || url.search === search);
-      const cls = active ? `${A_LINK} ${A_ACTIVE}` : `${A_LINK} ${A_REST}`;
-      return `<li class="m-0"><a class="${cls}" href="${c.href}"${active ? ' aria-current="page"' : ''}>${c.label}</a></li>`;
-    })
-    .join('');
+  const HEADING = 'text-label font-semibold tracking-label uppercase text-muted mb-3';
+
+  const linkFor = (c) => {
+    const url = new URL(c.href, window.location.origin);
+    const active = url.pathname === here && (!url.search || url.search === search);
+    const cls = active ? `${A_LINK} ${A_ACTIVE}` : `${A_LINK} ${A_REST}`;
+    return `<li class="m-0"><a class="${cls}" href="${c.href}"${active ? ' aria-current="page"' : ''}>${c.label}</a></li>`;
+  };
+
+  // One section per group, in GROUPS order. A group with no commands renders
+  // nothing, and a command whose group is unknown falls to the last section, so
+  // adding a destination can never make it disappear from the nav.
+  const lastGroup = GROUPS[GROUPS.length - 1].id;
+  const sections = GROUPS.map(({ id, label }) => {
+    const inGroup = commands.filter(
+      (c) => c.group === id || (id === lastGroup && !GROUPS.some((g) => g.id === c.group)),
+    );
+    if (!inGroup.length) return '';
+    return `<p class="${HEADING} mt-5 first:mt-0">${label}</p><ul class="list-none m-0 p-0">${inGroup.map(linkFor).join('')}</ul>`;
+  }).join('');
 
   const nav = document.createElement('nav');
   nav.className = 'aside-nav';
-  nav.innerHTML = `<p class="text-label font-semibold tracking-label uppercase text-muted mb-3">Go to</p><ul class="list-none m-0 p-0">${items}</ul>`;
+  nav.innerHTML = sections;
   // Keep the tools row (toggle/theme/palette) on top — insert the nav right
   // after it, not before, so the toggle is always the first thing in the aside
   // and stays reachable in the collapsed rail.
