@@ -7560,8 +7560,8 @@ var $elm$html$Html$Attributes$autocomplete = function (bool) {
 };
 var $elm$html$Html$input = _VirtualDom_node('input');
 var $elm$html$Html$Attributes$placeholder = $elm$html$Html$Attributes$stringProperty('placeholder');
-var $author$project$Catalog$searchControl = F2(
-	function (toMsg, query) {
+var $author$project$Catalog$searchControlWith = F3(
+	function (placeholder, toMsg, query) {
 		return A2(
 			$author$project$Catalog$controlLabel,
 			'search',
@@ -7581,7 +7581,7 @@ var $author$project$Catalog$searchControl = F2(
 								[
 									$elm$html$Html$Attributes$class('input w-56 text-ui py-2 pl-3 pr-8'),
 									$elm$html$Html$Attributes$type_('text'),
-									$elm$html$Html$Attributes$placeholder('desc or notes…'),
+									$elm$html$Html$Attributes$placeholder(placeholder),
 									$elm$html$Html$Attributes$autocomplete(false),
 									$elm$html$Html$Attributes$value(query),
 									$elm$html$Html$Events$onInput(toMsg)
@@ -7604,12 +7604,13 @@ var $author$project$Catalog$searchControl = F2(
 						]))
 				]));
 	});
+var $author$project$Catalog$searchControl = $author$project$Catalog$searchControlWith('desc or notes…');
 var $elm$html$Html$section = _VirtualDom_node('section');
-var $author$project$Catalog$sortControl = F3(
-	function (toMsg, options, current) {
+var $author$project$Catalog$selectControl = F4(
+	function (name, toMsg, options, current) {
 		return A2(
 			$author$project$Catalog$controlLabel,
-			'sort',
+			name,
 			_List_fromArray(
 				[
 					A2(
@@ -7636,6 +7637,7 @@ var $author$project$Catalog$sortControl = F3(
 						options))
 				]));
 	});
+var $author$project$Catalog$sortControl = $author$project$Catalog$selectControl('sort');
 var $author$project$Done$sortLabel = function (s) {
 	switch (s) {
 		case 'done':

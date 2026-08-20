@@ -152,7 +152,7 @@ tickTask toMsg id date =
 {-| Park a task in the waiting bucket, blocked on `who`.
 
 The one wire contract for "this is waiting on somebody", shared by the inline
-widget on the list pages (`TaskList`) and the dashboard's row form — both used to
+widget on the list pages and the dashboard's row form — both used to
 spell the same two-field body out for themselves. `who` must be non-empty: the
 server rejects a blank blocker, and the two fields move together (it clears
 `waitingon` whenever the `waiting` tag comes off).

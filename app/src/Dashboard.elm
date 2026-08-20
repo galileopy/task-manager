@@ -1,68 +1,45 @@
-port module Dashboard exposing (main)
+module Dashboard exposing (main)
 
-{-| Elm spike: port of app/views/dashboard.js — the homepage.
+{-| The homepage: one filterable catalog of every pending task, plus the pinned
+in-progress section.
 
-`GET /api/v1/dashboard` returns a **pre-built view model** (buildViewModel on
-the server), not raw Taskwarrior tasks: each row already carries a computed
-`cardClass`, a `pills` list (structured `{cls,text}`, safe to render as
-normal Elm nodes), and `metaBits`/`annotations` — small fragments of
-**already-escaped HTML** the JS version splices straight into `innerHTML`
-(e.g. `metaBits` may contain `<span class="due today">due today</span>`, and
-`annotations`/`notes` carry server-rendered inline markdown — links, bold,
-italic, code — e.g. `<a href="...">ABC-3311</a>`). This view model shape
-has none of `Api.Task`'s fields (no context/energy/waitingOn/notes — the
-per-row facts are pre-rendered into those two string lists instead), so it
-does not fit `TaskList`'s `Config` (built around `Api.Task` + the
-context/energy/time/waiting/defer meta convention) — this page keeps its own
-small row type and view instead. `Ui.actionButton` (the busy-disable pattern)
-and `Ui.warn`/`Ui.bannerView` are still reused directly. The row shape itself,
-the filter/sort/search machinery and the row cells live in `Catalog`, shared
-with the Done page (`Done.elm`); what stays here is the state-chip buckets, the
-row actions, and the inline note/tickler/waiting forms.
+`GET /api/v1/dashboard` returns a **pre-built view model** (buildViewModel on the
+server), not raw Taskwarrior tasks: each row already carries a computed
+`cardClass`, a `pills` list (structured `{cls,text}`, safe to render as normal
+Elm nodes), and `metaBits`/`annotations` — small fragments of **already-escaped
+HTML** rendered through the `<inner-html>` custom element (see `Catalog.rawHtml`
+and dashboard.html).
 
-To reproduce the "splice trusted HTML" behavior, `metaBits`/`annotations` are
-rendered through the `<inner-html>` custom element (see `Catalog.rawHtml` and
-dashboard.html). A direct `property "innerHTML"` does NOT work — Elm 0.19's XSS
-guard rewrites that key to `data-innerHTML` — so the fragment is passed as a
-plain `content` attribute and the element assigns its own `innerHTML`. Same
-trust boundary the JS already had (the fragments come from our own server,
-never from the task description itself, which is escaped upstream).
+This module owns only what is the *dashboard's*: the payload fetch, the state
+chips with their per-chip filters, and the in-progress section. The table itself
+— rows, row actions, popover menu, inline forms, clipboard port, filter toolbar —
+is `CatalogTable`, shared with every other list page; the row shape and the pure
+filter/sort machinery under it are `Catalog`, shared with the read-only Done
+page.
 
 **Filter state is per-chip and in-memory** (`View` = active chip + a
-`Dict chip Filters`). Switching chips only moves the active chip; each chip
-keeps its own project/tag/sort/search, so returning to a chip restores what
-was left there. Nothing is persisted — no querystring, no storage — so a
-refresh opens on the default chip with every filter cleared, by design. The
-project/tag dropdowns offer only what exists in the *current* bucket (not
-every bucket unioned); a filter that no longer matches any present value is
-treated as "All" at render time (`Catalog.effectiveProject`/`effectiveTag`).
-"Reset" clears the active chip back to defaults.
+`Dict chip Filters`). Switching chips only moves the active chip; each chip keeps
+its own project/tag/sort/search, so returning to a chip restores what was left
+there. Nothing is persisted — no querystring, no storage — so a refresh opens on
+the default chip with every filter cleared, by design. The project/tag dropdowns
+offer only what exists in the *current* bucket (not every bucket unioned); a
+filter that no longer matches any present value is treated as "All" at render
+time (`Catalog.effectiveProject`/`effectiveTag`). "Reset" clears the active chip
+back to defaults.
 
-**Simplifications** (documented, not silent):
-
-  - The annotate/tick inline forms are mutually exclusive — only one row's
-    form is open at a time — mirroring `TaskList.elm`'s established
-    `WaitingUi` convention, rather than the JS's fully independent
-    per-row-element toggle (harmless: these forms ship implemented but
-    unexercised per this phase's contract).
-  - The row copy-to-clipboard button is wired through an outbound
-    `copyUuid : String -> Cmd msg` port (Elm has no direct clipboard
-    access), read-only and safe to exercise.
 -}
 
 import Api
 import Browser
-import Catalog exposing (CopyStage(..))
+import Catalog
+import CatalogTable
 import Dict exposing (Dict)
-import Html exposing (Html, button, div, form, h2, input, section, span, table, td, text)
-import Html.Attributes as A exposing (class, disabled, hidden, type_, value)
-import Html.Events exposing (onClick, onInput, onSubmit)
+import Html exposing (Html, button, div, h2, section, span, table, text)
+import Html.Attributes exposing (class, type_)
+import Html.Events exposing (onClick)
 import Http
 import Json.Decode as D
 import Json.Decode.Pipeline exposing (required)
-import Json.Encode as E
-import Process
-import Task
 import Ui
 
 
@@ -70,8 +47,7 @@ import Ui
 -- MODEL
 
 
-{-| One catalog row, as `GET /api/v1/dashboard` returns it. Shape, filters, sort
-and row-cell rendering all live in `Catalog`, shared with the Done page. -}
+{-| One catalog row, as `GET /api/v1/dashboard` returns it. -}
 type alias DashTask =
     Catalog.Task
 
@@ -91,29 +67,18 @@ type alias Payload =
 {-| One chip's filters. The state chip itself lives in `View.state`; everything
 here is per-chip (see `View`). -}
 type alias Filters =
-    { project : Maybe String
-    , tag : Maybe String
-    , sort : String
-    , query : String
-    }
+    CatalogTable.Filters
 
 
 {-| The catalog's filter state: which chip is active, plus a per-chip filter
 map. Switching chips only moves `state`; each chip keeps its own `Filters`, so
-returning to a chip restores exactly what was left there. The map is
-in-memory only — nothing survives a refresh (no querystring, no storage), by
-design. An untouched chip has no entry and reads back as `defaultFilters`. -}
+returning to a chip restores exactly what was left there. The map is in-memory
+only — nothing survives a refresh (no querystring, no storage), by design. An
+untouched chip has no entry and reads back as `CatalogTable.defaultFilters`. -}
 type alias View =
     { state : String
     , filters : Dict String Filters
     }
-
-
-{-| Which row's inline annotate/tick form is open, and its current input
-value. Only one of each kind can be open at a time (see module doc). -}
-type RowUi
-    = NoRowUi
-    | RowOpen String String
 
 
 type alias State =
@@ -122,13 +87,7 @@ type alias State =
     , states : Dict String (List DashTask)
     , counts : Dict String Int
     , view : View
-    , annotUi : RowUi
-    , tickUi : RowUi
-    , waitingUi : RowUi
-    , menuUi : Maybe String
-    , busyId : Maybe String
-    , copyUi : Maybe ( String, CopyStage )
-    , banner : Maybe Ui.Banner
+    , table : CatalogTable.Model
     }
 
 
@@ -143,11 +102,6 @@ init _ =
     ( Loading, fetchDashboard )
 
 
-defaultFilters : Filters
-defaultFilters =
-    { project = Nothing, tag = Nothing, sort = defaultSort, query = "" }
-
-
 initialView : View
 initialView =
     { state = defaultState, filters = Dict.empty }
@@ -156,11 +110,11 @@ initialView =
 {-| The filters in force for the active chip; an untouched chip is at defaults. -}
 activeFilters : View -> Filters
 activeFilters v =
-    Dict.get v.state v.filters |> Maybe.withDefault defaultFilters
+    Dict.get v.state v.filters |> Maybe.withDefault CatalogTable.defaultFilters
 
 
 
--- CONSTANTS (mirrors dashboard.js's STATES/SORTS/labels/sentinels)
+-- CONSTANTS
 
 
 {-| The real server buckets — the keys present in the `states` Dict. Used to
@@ -216,65 +170,6 @@ defaultState =
     "next"
 
 
-sorts : List String
-sorts =
-    [ "due", "project", "urgency" ]
-
-
-sortLabel : String -> String
-sortLabel s =
-    case s of
-        "due" ->
-            "Due"
-
-        "project" ->
-            "Project"
-
-        "urgency" ->
-            "Urgency"
-
-        _ ->
-            s
-
-
-defaultSort : String
-defaultSort =
-    "due"
-
-
-{-| The sort menu's (value, label) pairs, derived from `sorts` so the menu and
-the sort-key list can't name different keys. -}
-sortOptions : List ( String, String )
-sortOptions =
-    List.map (\s -> ( s, sortLabel s )) sorts
-
-
-sorterFor : String -> (DashTask -> DashTask -> Order)
-sorterFor sort =
-    case sort of
-        "project" ->
-            Catalog.sortByProject
-
-        "urgency" ->
-            Catalog.sortByUrgency
-
-        _ ->
-            Catalog.sortByDue
-
-
-
--- PORTS
-
-
-port copyUuid : String -> Cmd msg
-
-
-{-| Inbound: the host page signals back the uuid that was **actually** written
-to the clipboard (the write promise resolved). This is the gate for showing
-the "copied" state — a failed write never fires this. -}
-port copyDone : (String -> msg) -> Sub msg
-
-
 
 -- UPDATE
 
@@ -288,22 +183,7 @@ type Msg
     | SetSort String
     | SetQuery String
     | ResetFilters
-    | ToggleAnnot String
-    | SetAnnotValue String String
-    | SubmitAnnot String
-    | ToggleTick String
-    | SetTickValue String String
-    | SubmitTick String
-    | ToggleWaiting String
-    | SetWaitingValue String String
-    | SubmitWaiting String
-    | ToggleMenu String
-    | DropTask String
-    | RunAction String String
-    | Wrote (Result Http.Error ())
-    | CopyUuid String
-    | CopyDone String
-    | CopyReset String
+    | TableMsg CatalogTable.Msg
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
@@ -313,7 +193,7 @@ update msg model =
             ( Loaded (freshState payload), Cmd.none )
 
         ( GotModel (Err err), Loading ) ->
-            ( Failed (httpErrorLabel err), Cmd.none )
+            ( Failed (Api.httpErrorLabel err), Cmd.none )
 
         ( Reloaded (Ok payload), Loaded state ) ->
             ( Loaded
@@ -322,17 +202,13 @@ update msg model =
                     , inProgress = payload.inProgress
                     , states = payload.states
                     , counts = payload.counts
-                    , annotUi = NoRowUi
-                    , tickUi = NoRowUi
-                    , waitingUi = NoRowUi
-                    , menuUi = Nothing
-                    , busyId = Nothing
+                    , table = CatalogTable.settle state.table
                 }
             , Cmd.none
             )
 
         ( Reloaded (Err err), Loaded state ) ->
-            ( Loaded { state | busyId = Nothing, banner = Just (Ui.warn (httpErrorLabel err)) }, Cmd.none )
+            ( Loaded (tableBanner state (Api.httpErrorLabel err)), Cmd.none )
 
         ( _, Loaded state ) ->
             updateLoaded msg state
@@ -348,13 +224,7 @@ freshState payload =
     , states = payload.states
     , counts = payload.counts
     , view = initialView
-    , annotUi = NoRowUi
-    , tickUi = NoRowUi
-    , waitingUi = NoRowUi
-    , menuUi = Nothing
-    , busyId = Nothing
-    , copyUi = Nothing
-    , banner = Nothing
+    , table = CatalogTable.init
     }
 
 
@@ -377,155 +247,25 @@ updateLoaded msg state =
             ( Loaded (mapFilters (\f -> { f | query = raw }) state), Cmd.none )
 
         ResetFilters ->
-            -- Drop the active chip's entry; it reads back as `defaultFilters`
+            -- Drop the active chip's entry; it reads back as the defaults
             -- (All project / All tag / empty search / default sort).
             ( Loaded (mapView (\v -> { v | filters = Dict.remove v.state v.filters }) state), Cmd.none )
 
-        ToggleAnnot uuid ->
-            ( Loaded
-                { state
-                    | annotUi = toggleRowUi state.annotUi uuid
-                    , tickUi = NoRowUi
-                    , waitingUi = NoRowUi
-                    , menuUi = Nothing
-                }
-            , Cmd.none
+        TableMsg sub ->
+            let
+                ( tableModel, cmd, out ) =
+                    CatalogTable.update sub state.table
+            in
+            ( Loaded { state | table = tableModel }
+            , Cmd.batch
+                [ Cmd.map TableMsg cmd
+                , if out == CatalogTable.Reload then
+                    reload
+
+                  else
+                    Cmd.none
+                ]
             )
-
-        SetAnnotValue uuid v ->
-            ( Loaded { state | annotUi = setRowUiValue state.annotUi uuid v }, Cmd.none )
-
-        SubmitAnnot uuid ->
-            case rowUiValueFor state.annotUi uuid of
-                Just note ->
-                    if String.trim note == "" then
-                        ( Loaded state, Cmd.none )
-
-                    else
-                        ( Loaded { state | busyId = Just uuid, annotUi = NoRowUi }
-                        , Api.annotateTask Wrote uuid (String.trim note)
-                        )
-
-                Nothing ->
-                    ( Loaded state, Cmd.none )
-
-        ToggleTick uuid ->
-            ( Loaded
-                { state
-                    | tickUi = toggleRowUi state.tickUi uuid
-                    , annotUi = NoRowUi
-                    , waitingUi = NoRowUi
-                    , menuUi = Nothing
-                }
-            , Cmd.none
-            )
-
-        SetTickValue uuid v ->
-            ( Loaded { state | tickUi = setRowUiValue state.tickUi uuid v }, Cmd.none )
-
-        SubmitTick uuid ->
-            case rowUiValueFor state.tickUi uuid of
-                Just date ->
-                    if String.trim date == "" then
-                        ( Loaded state, Cmd.none )
-
-                    else
-                        ( Loaded { state | busyId = Just uuid, tickUi = NoRowUi }
-                        , Api.tickTask Wrote uuid (String.trim date)
-                        )
-
-                Nothing ->
-                    ( Loaded state, Cmd.none )
-
-        ToggleWaiting uuid ->
-            ( Loaded
-                { state
-                    | waitingUi = toggleRowUiPrefilled state.waitingUi uuid (blockerFor state uuid)
-                    , annotUi = NoRowUi
-                    , tickUi = NoRowUi
-                    , menuUi = Nothing
-                }
-            , Cmd.none
-            )
-
-        SetWaitingValue uuid v ->
-            ( Loaded { state | waitingUi = setRowUiValue state.waitingUi uuid v }, Cmd.none )
-
-        SubmitWaiting uuid ->
-            case rowUiValueFor state.waitingUi uuid of
-                Just who ->
-                    if String.trim who == "" then
-                        ( Loaded state, Cmd.none )
-
-                    else
-                        -- Entering waiting is a PATCH with a blocker (status +
-                        -- waitingOn together); there is no dedicated bucket verb.
-                        -- Leaving waiting is `RunAction uuid "next"`, which is why
-                        -- there is no matching clear request here.
-                        ( Loaded { state | busyId = Just uuid, waitingUi = NoRowUi }
-                        , Api.setWaiting Wrote uuid (String.trim who)
-                        )
-
-                Nothing ->
-                    ( Loaded state, Cmd.none )
-
-        ToggleMenu uuid ->
-            ( Loaded
-                { state
-                    | menuUi =
-                        if state.menuUi == Just uuid then
-                            Nothing
-
-                        else
-                            Just uuid
-                    , annotUi = NoRowUi
-                    , tickUi = NoRowUi
-                    , waitingUi = NoRowUi
-                }
-            , Cmd.none
-            )
-
-        DropTask uuid ->
-            -- Taskwarrior has no cancel, so a drop is a delete; it stays
-            -- recoverable until purge, which is why this needs no confirmation
-            -- step (and the list pages' Drop has never had one). Goes through
-            -- `/api/v1` like the waiting write — there is no legacy drop route.
-            ( Loaded { state | busyId = Just uuid, menuUi = Nothing }
-            , Api.dropTask Wrote uuid
-            )
-
-        RunAction uuid action ->
-            ( Loaded { state | busyId = Just uuid, menuUi = Nothing }, actionCmd uuid action )
-
-        Wrote (Ok ()) ->
-            ( Loaded state, reload )
-
-        Wrote (Err err) ->
-            ( Loaded { state | busyId = Nothing, banner = Just (Ui.warn (httpErrorLabel err)) }, Cmd.none )
-
-        CopyUuid uuid ->
-            -- Enter the copying (spinner) stage for this row and fire the
-            -- outbound clipboard port. Only one row is ever active; a click
-            -- elsewhere supersedes the previous.
-            ( Loaded { state | copyUi = Just ( uuid, Copying ) }, copyUuid uuid )
-
-        CopyDone uuid ->
-            -- The clipboard write actually resolved: show "copied" and arm the
-            -- timed reset. Guard against a stale success from a superseded row.
-            if activeCopyUuid state.copyUi == Just uuid then
-                ( Loaded { state | copyUi = Just ( uuid, Copied ) }, resetCopyAfter uuid )
-
-            else
-                ( Loaded state, Cmd.none )
-
-        CopyReset uuid ->
-            -- Return to the resting short-uuid label, but only if this row is
-            -- still the active one (a newer copy must not be cancelled).
-            if activeCopyUuid state.copyUi == Just uuid then
-                ( Loaded { state | copyUi = Nothing }, Cmd.none )
-
-            else
-                ( Loaded state, Cmd.none )
 
         GotModel _ ->
             ( Loaded state, Cmd.none )
@@ -534,30 +274,27 @@ updateLoaded msg state =
             ( Loaded state, Cmd.none )
 
 
-{-| Apply a view-record patch and push the resulting querystring out. -}
+{-| Apply a view-record patch. -}
 mapView : (View -> View) -> State -> State
 mapView f state =
     { state | view = f state.view }
 
 
-{-| Update the active chip's filters in place, seeding from `defaultFilters`
-for a chip touched for the first time. -}
+{-| Update the active chip's filters in place, seeding from the defaults for a
+chip touched for the first time. -}
 mapFilters : (Filters -> Filters) -> State -> State
 mapFilters f state =
     mapView (\v -> { v | filters = Dict.insert v.state (f (activeFilters v)) v.filters }) state
 
 
-{-| The uuid of the row currently in a copy stage, if any. -}
-activeCopyUuid : Maybe ( String, CopyStage ) -> Maybe String
-activeCopyUuid copyUi =
-    Maybe.map Tuple.first copyUi
-
-
-{-| Arm the stage-3 reset: after a short delay fire `CopyReset` for this uuid.
-Uses `Process.sleep` + `Task.perform` (both elm/core — no new package). -}
-resetCopyAfter : String -> Cmd Msg
-resetCopyAfter uuid =
-    Process.sleep 1300 |> Task.perform (\_ -> CopyReset uuid)
+{-| Surface a failed refetch where the table's own write failures already show. -}
+tableBanner : State -> String -> State
+tableBanner state message =
+    let
+        t =
+            state.table
+    in
+    { state | table = { t | busyId = Nothing, banner = Just (Ui.warn message) } }
 
 
 nonEmpty : String -> Maybe String
@@ -567,68 +304,6 @@ nonEmpty raw =
 
     else
         Just raw
-
-
-toggleRowUi : RowUi -> String -> RowUi
-toggleRowUi rowUi uuid =
-    toggleRowUiPrefilled rowUi uuid ""
-
-
-{-| `toggleRowUi` with an initial input value for the newly-opened row. The
-waiting form uses it to prefill the task's current blocker, so opening it on an
-already-waiting task is an edit rather than a blank re-entry. -}
-toggleRowUiPrefilled : RowUi -> String -> String -> RowUi
-toggleRowUiPrefilled rowUi uuid prefill =
-    case rowUi of
-        RowOpen openId _ ->
-            if openId == uuid then
-                NoRowUi
-
-            else
-                RowOpen uuid prefill
-
-        NoRowUi ->
-            RowOpen uuid prefill
-
-
-{-| The named blocker on one row, or "" when it has none — the waiting form's
-prefill. Searches the pinned in-progress list plus every bucket list, since a
-message carries only the uuid. Runs on menu open, not per keystroke. -}
-blockerFor : State -> String -> String
-blockerFor state uuid =
-    (state.inProgress.tasks ++ List.concat (Dict.values state.states))
-        |> List.filter (\t -> t.uuid == uuid)
-        |> List.head
-        |> Maybe.andThen .waitingOn
-        |> Maybe.withDefault ""
-
-
-setRowUiValue : RowUi -> String -> String -> RowUi
-setRowUiValue rowUi uuid v =
-    case rowUi of
-        RowOpen openId _ ->
-            if openId == uuid then
-                RowOpen uuid v
-
-            else
-                rowUi
-
-        NoRowUi ->
-            NoRowUi
-
-
-rowUiValueFor : RowUi -> String -> Maybe String
-rowUiValueFor rowUi uuid =
-    case rowUi of
-        RowOpen openId v ->
-            if openId == uuid then
-                Just v
-
-            else
-                Nothing
-
-        NoRowUi ->
-            Nothing
 
 
 
@@ -643,58 +318,6 @@ fetchDashboard =
 reload : Cmd Msg
 reload =
     Http.get { url = "/api/v1/dashboard", expect = Http.expectJson Reloaded payloadDecoder }
-
-
-{-| Map a row action to its request. Every row write goes through `/api/v1`
-(the routes that append to the sidecar event log), so all dashboard activity is
-recorded. Every branch resolves to `Wrote`, so the response handling and refetch
-are unchanged. The wildcard is unreachable — the view only ever emits the five
-actions above — so it is a no-op rather than a hidden legacy fallback.
--}
-actionCmd : String -> String -> Cmd Msg
-actionCmd uuid action =
-    case action of
-        "done" ->
-            Api.completeTask Wrote uuid
-
-        "start" ->
-            Api.startTask Wrote uuid
-
-        "stop" ->
-            Api.stopTask Wrote uuid
-
-        "someday" ->
-            reBucket uuid "someday"
-
-        "next" ->
-            reBucket uuid "next"
-
-        _ ->
-            Cmd.none
-
-
-reBucket : String -> String -> Cmd Msg
-reBucket uuid status =
-    Api.patchTask Wrote uuid (E.object [ ( "status", E.string status ) ])
-
-
-httpErrorLabel : Http.Error -> String
-httpErrorLabel err =
-    case err of
-        Http.BadStatus code ->
-            "Request failed (" ++ String.fromInt code ++ ")"
-
-        Http.BadBody detail ->
-            "Unexpected response: " ++ detail
-
-        Http.Timeout ->
-            "Request timed out"
-
-        Http.NetworkError ->
-            "Network error"
-
-        Http.BadUrl url ->
-            "Bad URL: " ++ url
 
 
 
@@ -718,7 +341,7 @@ payloadDecoder =
 
 
 
--- FILTER / SORT (bucket selection here; the rest is Catalog's)
+-- BUCKET SELECTION (the rest of the filtering is CatalogTable's)
 
 
 {-| The row source for a chip: the "all" chip unions every bucket (buckets are
@@ -730,17 +353,6 @@ rowsForState s byState =
 
     else
         Dict.get s byState |> Maybe.withDefault []
-
-
-selectRows : State -> Catalog.ProjectOpts -> List String -> List DashTask
-selectRows state opts tags =
-    let
-        f =
-            activeFilters state.view
-    in
-    rowsForState state.view.state state.states
-        |> Catalog.applyFilters f opts tags
-        |> List.sortWith (sorterFor f.sort)
 
 
 {-| Per-chip counts for the state chips: each chip is counted under *its own*
@@ -757,12 +369,11 @@ filteredCounts state =
 
                 v =
                     state.view
-
-                f =
-                    activeFilters { v | state = s }
             in
             rows
-                |> Catalog.applyFilters f (Catalog.projectOptions rows) (Catalog.tagOptions rows)
+                |> Catalog.applyFilters (activeFilters { v | state = s })
+                    (Catalog.projectOptions rows)
+                    (Catalog.tagOptions rows)
                 |> List.length
                 |> (\n -> Dict.insert s n acc)
         )
@@ -787,11 +398,14 @@ view model =
             let
                 -- The dropdowns offer only what exists in the current bucket
                 -- (per-chip), not every bucket unioned.
+                bucketRows =
+                    rowsForState state.view.state state.states
+
                 opts =
-                    Catalog.projectOptions (rowsForState state.view.state state.states)
+                    Catalog.projectOptions bucketRows
 
                 tags =
-                    Catalog.tagOptions (rowsForState state.view.state state.states)
+                    Catalog.tagOptions bucketRows
 
                 -- Active tasks are only ever shown here (never in a bucket), so
                 -- search narrows this pinned section directly — project/tag keep
@@ -801,7 +415,7 @@ view model =
             in
             div [ class "stack" ]
                 [ Html.p [ class "text-fg-2" ] [ text state.dateStr ]
-                , case state.banner of
+                , case state.table.banner of
                     Just b ->
                         Ui.bannerView b
 
@@ -816,29 +430,38 @@ view model =
                 ]
 
 
-inProgressSection : RowState a -> List DashTask -> Html Msg
-inProgressSection rs tasks =
+inProgressSection : State -> List DashTask -> Html Msg
+inProgressSection state tasks =
     section []
         [ h2 [] [ text "In progress ", span [ class "count" ] [ text (String.fromInt (List.length tasks)) ] ]
         , table [ class "task-table" ]
-            [ Catalog.keyedRows (taskRow rs { showNext = False, hideSomeday = False }) tasks ]
+            [ Html.map TableMsg
+                (Catalog.keyedRows
+                    (CatalogTable.rowView (tableConfig { showNext = False, hideSomeday = False }) state.table)
+                    tasks
+                )
+            ]
         ]
+
+
+tableConfig : CatalogTable.RowOpts -> CatalogTable.Config
+tableConfig rowOpts =
+    { rowOpts = rowOpts, extraMenuItems = CatalogTable.noExtras }
 
 
 listSection : State -> Catalog.ProjectOpts -> List String -> Html Msg
 listSection state opts tags =
     let
-        rows =
-            selectRows state opts tags
-
-        showNext =
-            state.view.state /= "next"
-
-        hideSomeday =
-            state.view.state == "someday"
-
         af =
             activeFilters state.view
+
+        rows =
+            CatalogTable.selectRows af opts tags (rowsForState state.view.state state.states)
+
+        rowOpts =
+            { showNext = state.view.state /= "next"
+            , hideSomeday = state.view.state == "someday"
+            }
 
         filterLabel =
             Catalog.filterLabel af opts tags
@@ -867,42 +490,26 @@ listSection state opts tags =
                     ]
 
             else
-                table [ class "task-table" ]
-                    [ Catalog.keyedRows (taskRow state { showNext = showNext, hideSomeday = hideSomeday }) rows ]
+                Html.map TableMsg (CatalogTable.tableView (tableConfig rowOpts) state.table rows)
     in
     section []
         [ h2 [] [ text "Catalog" ]
         , div [ class "flex flex-wrap items-end justify-between gap-4 mb-5 border-b border-rule" ]
             [ filterBar state.view (filteredCounts state)
-            , div [ class "flex flex-wrap items-center gap-4 pb-2" ]
-                [ Catalog.searchControl SetQuery af.query
-                , Catalog.projectControl SetProject af.project opts
-                , Catalog.tagControl SetTag af.tag tags
-                , Catalog.sortControl SetSort sortOptions af.sort
-                , resetButton (filtersActive af)
-                ]
+            , CatalogTable.filterControls filterMsgs af opts tags
             ]
         , body
         ]
 
 
-{-| Whether the active chip carries any non-default filter — gates the Reset
-button so it can't no-op. -}
-filtersActive : Filters -> Bool
-filtersActive f =
-    f /= defaultFilters
-
-
-{-| Reset the active chip's filters to defaults. Disabled while it would no-op. -}
-resetButton : Bool -> Html Msg
-resetButton enabled =
-    button
-        [ type_ "button"
-        , class "input w-auto text-ui py-2 px-3 disabled:opacity-40"
-        , onClick ResetFilters
-        , disabled (not enabled)
-        ]
-        [ text "Reset" ]
+filterMsgs : CatalogTable.FilterMsgs Msg
+filterMsgs =
+    { setQuery = SetQuery
+    , setProject = SetProject
+    , setTag = SetTag
+    , setSort = SetSort
+    , reset = ResetFilters
+    }
 
 
 filterBar : View -> Dict String Int -> Html Msg
@@ -914,247 +521,20 @@ filterBar v counts =
 stateChip : View -> Dict String Int -> String -> Html Msg
 stateChip v counts s =
     button
-        [ class ("tab-btn" ++ (if s == v.state then " active" else ""))
+        [ class
+            ("tab-btn"
+                ++ (if s == v.state then
+                        " active"
+
+                    else
+                        ""
+                   )
+            )
         , type_ "button"
         , onClick (SetState s)
         ]
         [ text (stateLabel s ++ " ")
         , span [ class "count" ] [ text (String.fromInt (Dict.get s counts |> Maybe.withDefault 0)) ]
-        ]
-
-
-type alias RowOpts =
-    { showNext : Bool, hideSomeday : Bool }
-
-
-{-| Whether a row sits in the waiting bucket. Keyed off the tag, never off
-`waitingOn` — the tag is what the buckets are built from, and the field is only
-kept in step with it (cleared when the tag comes off). -}
-isWaiting : DashTask -> Bool
-isWaiting t =
-    List.member "waiting" t.tags
-
-
-{-| The slice of `State` a row needs to render: which row is busy, which has the
-copy button mid-feedback, which of the three inline forms is open, and which row
-has its menu popped.
-
-An **extensible** record, so the row functions take `state` itself rather than
-six positional arguments or a hand-copied projection of it — adding a per-row UI
-field means naming it here only, with no copy function to keep in step. -}
-type alias RowState a =
-    { a
-        | busyId : Maybe String
-        , copyUi : Maybe ( String, CopyStage )
-        , annotUi : RowUi
-        , tickUi : RowUi
-        , waitingUi : RowUi
-        , menuUi : Maybe String
-    }
-
-
-taskRow : RowState a -> RowOpts -> DashTask -> Html Msg
-taskRow rs opts t =
-    let
-        busy =
-            rs.busyId == Just t.uuid
-
-        copyStage =
-            case rs.copyUi of
-                Just ( uuid, stage ) ->
-                    if uuid == t.uuid then
-                        Just stage
-
-                    else
-                        Nothing
-
-                Nothing ->
-                    Nothing
-    in
-    Html.tr [ class t.cardClass ]
-        [ td [ class "c-copyid" ]
-            [ Catalog.copyIdButton CopyUuid copyStage t ]
-        , td [ class "c-desc" ]
-            [ div [ class "desc-line" ] [ span [ class "desc font-semibold" ] [ text t.desc ] ]
-            , Catalog.notesView t.notes
-            , Catalog.pillsRow t.pills
-            , Catalog.annotationsView t.annotations
-            ]
-        , td [ class "c-meta" ] [ Catalog.rawHtml (String.join " · " t.metaBits) ]
-        , td [ class "c-default" ]
-            [ if t.isActive then
-                button [ class "btn", type_ "button", disabled busy, onClick (RunAction t.uuid "done") ] [ text "done" ]
-
-              else
-                button [ class "btn", type_ "button", disabled busy, onClick (RunAction t.uuid "start") ] [ text "start" ]
-            ]
-        , td [ class "c-actions" ]
-            [ div [ class "row-menu" ]
-                [ button
-                    [ class "btn ghost menu-toggle"
-                    , type_ "button"
-                    , A.attribute "aria-label" "actions"
-                    , disabled busy
-                    , onClick (ToggleMenu t.uuid)
-                    ]
-                    [ Ui.icon "dots" ]
-                , if rs.menuUi == Just t.uuid then
-                    div [ class "menu-pop" ] (menuItems busy opts t)
-
-                  else
-                    text ""
-                ]
-            , tickForm busy rs.tickUi t
-            , annotForm busy rs.annotUi t
-            , waitingForm busy rs.waitingUi t
-            ]
-        ]
-
-
-{-| The actions available inside a row's popover menu. Order mirrors the old
-inline layout: Next, Start/Stop, Someday, Waiting, then the two form-openers. -}
-menuItems : Bool -> RowOpts -> DashTask -> List (Html Msg)
-menuItems busy opts t =
-    List.concat
-        [ if opts.showNext then
-            -- Always "Next", never relabelled for the row's current bucket: the
-            -- menu reads the same on every screen, so the item does not move or
-            -- rename under you. On a waiting row this is also the way out of the
-            -- bucket — the server clears `waitingon` with the tag.
-            [ menuBtn busy "arrow-right" "" "Next" (RunAction t.uuid "next") ]
-
-          else
-            []
-        , if t.isActive then
-            -- Started task: default action (Done) is the direct button; the
-            -- menu carries Stop (un-start).
-            [ menuBtn busy "square" "" "Stop" (RunAction t.uuid "stop") ]
-
-          else
-            []
-        , if t.isActive || opts.hideSomeday then
-            []
-
-          else
-            [ menuBtn busy "moon" "" "Someday" (RunAction t.uuid "someday") ]
-        , -- Both barred for a started task: it can be neither blocked on someone
-          -- else nor deferred while it is actively being worked on.
-          if t.isActive then
-            []
-
-          else
-            [ menuBtn busy
-                "user"
-                "waiting-toggle"
-                (if isWaiting t then
-                    "Blocker…"
-
-                 else
-                    "Waiting…"
-                )
-                (ToggleWaiting t.uuid)
-            , menuBtn busy "clock" "tick-toggle" "Tickler…" (ToggleTick t.uuid)
-            ]
-        , [ menuBtn busy "edit" "annot-toggle" "Note…" (ToggleAnnot t.uuid) ]
-        , if t.isActive then
-            -- Non-started task: default action (Start) is the direct button;
-            -- Done lives in the menu.
-            []
-
-          else
-            [ menuBtn busy "check" "" "Done" (RunAction t.uuid "done") ]
-        , -- Last, and the only danger-styled item: the destructive action should
-          -- not sit adjacent to Done in the hit area.
-          [ menuBtn busy "trash" "danger" "Drop" (DropTask t.uuid) ]
-        ]
-
-
-menuBtn : Bool -> String -> String -> String -> Msg -> Html Msg
-menuBtn busy iconName extraClass label msg =
-    button
-        [ class
-            ("menu-item"
-                ++ (if extraClass == "" then
-                        ""
-
-                    else
-                        " " ++ extraClass
-                   )
-            )
-        , type_ "button"
-        , disabled busy
-        , onClick msg
-        ]
-        [ Ui.icon iconName, span [ class "menu-item-label" ] [ text label ] ]
-
-
-{-| The tickler date form. Opened from the row menu's "Tickler…" item; hidden
-until then. Kept as its own node (not inside the popover) so it stays visible
-after the menu closes. -}
-tickForm : Bool -> RowUi -> DashTask -> Html Msg
-tickForm busy tickUi t =
-    form
-        [ class "tick-form"
-        , hidden (rowUiValueFor tickUi t.uuid == Nothing)
-        , onSubmit (SubmitTick t.uuid)
-        ]
-        [ input
-            [ class "input tick-input"
-            , type_ "date"
-            , A.required True
-            , value (Maybe.withDefault "" (rowUiValueFor tickUi t.uuid))
-            , onInput (SetTickValue t.uuid)
-            ]
-            []
-        , button [ class "btn ghost tick-set", type_ "submit", disabled busy ] [ text "set" ]
-        ]
-
-
-{-| The "waiting on whom?" form. Opened from the row menu's Waiting…/Blocker…
-item, prefilled with the task's current blocker when it has one. Mirrors
-`TaskList`'s inline widget on the list pages, and like `tickForm` it lives
-outside the popover so it survives the menu closing.
-
-Submitting parks the task in the waiting bucket; the blocker is `required`
-because the server rejects a blank one. -}
-waitingForm : Bool -> RowUi -> DashTask -> Html Msg
-waitingForm busy waitingUi t =
-    form
-        [ class "waiting-form"
-        , hidden (rowUiValueFor waitingUi t.uuid == Nothing)
-        , onSubmit (SubmitWaiting t.uuid)
-        ]
-        [ input
-            [ class "input waiting-input"
-            -- Same copy as TaskList's widget on the list pages: one control, so
-            -- one wording.
-            , A.placeholder "Waiting on whom?"
-            , A.autocomplete False
-            , A.required True
-            , value (Maybe.withDefault "" (rowUiValueFor waitingUi t.uuid))
-            , onInput (SetWaitingValue t.uuid)
-            ]
-            []
-        , button [ class "btn ghost waiting-set", type_ "submit", disabled busy ] [ text "Set" ]
-        ]
-
-
-{-| The note form. Opened from the row menu's "Note…" item; hidden until then. -}
-annotForm : Bool -> RowUi -> DashTask -> Html Msg
-annotForm busy annotUi t =
-    form
-        [ class "annot-form"
-        , hidden (rowUiValueFor annotUi t.uuid == Nothing)
-        , onSubmit (SubmitAnnot t.uuid)
-        ]
-        [ input
-            [ class "input annot-input"
-            , A.placeholder "add a note…"
-            , A.autocomplete False
-            , value (Maybe.withDefault "" (rowUiValueFor annotUi t.uuid))
-            , onInput (SetAnnotValue t.uuid)
-            ]
-            []
         ]
 
 
@@ -1168,5 +548,5 @@ main =
         { init = init
         , update = update
         , view = view
-        , subscriptions = \_ -> copyDone CopyDone
+        , subscriptions = \_ -> Sub.map TableMsg CatalogTable.subscriptions
         }

@@ -9,10 +9,21 @@ import {
   assertTaskwarriorInstalled,
   describeStore,
 } from '@task-manager/mcp/config';
-import { TAG, TW_STATUS } from '@task-manager/shared/vocab';
+import { STATUS, TAG, TW_STATUS } from '@task-manager/shared/vocab';
 import { classifyState, isDeferredFutureTw, STATE } from '@task-manager/mcp/gtd-state';
-import { parseTwDate } from './gtd/serialize.mjs';
+import { parseTwDate, toTaskRecord } from './gtd/serialize.mjs';
 import { registerGtdApi } from './gtd/api.mjs';
+import {
+  applyCapacityFilters,
+  readyTasks,
+  overdueTasks,
+  inboxCount,
+  buildProject,
+  allProjectSlugs,
+  awakeRecords,
+  agingOf,
+  isOverdueForReview,
+} from './gtd/select.mjs';
 import { Sidecar } from './gtd/sidecar.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -399,6 +410,108 @@ async function buildDoneModel(tasks, days) {
   };
 }
 
+// ---------------------------------------------------------------------------
+// Page view models — Today / Ready / Project detail.
+//
+// These render the SAME decorated row as the dashboard, so those pages reuse
+// the catalog table. Selection, though, is expressed over task RECORDS (the
+// `toTaskRecord` shape the /api/v1/tasks/* endpoints return) — that's where the
+// GTD status, context, energy and estimate live. So each builder exports the
+// raw Taskwarrior tasks once, derives the records from them, and decorates the
+// raw counterpart of whatever the record-level filters selected. The filters
+// themselves live in gtd/select.mjs, shared with the record endpoints; nothing
+// here re-spells one.
+//
+// `rc.context=none` matches the record endpoints: an active Taskwarrior CLI
+// context must not silently narrow an API read.
+const TW_CONTEXT_NONE = 'rc.context=none';
+
+async function pendingSnapshot(tasks) {
+  const raw = await tasks.export([TW_CONTEXT_NONE, FILTER_PENDING]);
+  return { records: raw.map(toTaskRecord), byUuid: new Map(raw.map((t) => [t.uuid, t])) };
+}
+
+async function buildTodayModel(tasks, sidecar) {
+  const now = Date.now();
+  const todayISO = new Date(now).toISOString().slice(0, 10);
+  const settings = await sidecar.getSettings();
+  const { records, byUuid } = await pendingSnapshot(tasks);
+  const rows = (list) => list.map((t) => decorateTask(byUuid.get(t.id), todayISO));
+
+  return {
+    inboxCount: inboxCount(records, now),
+    ready: rows(readyTasks(records, now, settings.defaultContext || undefined)),
+    overdue: rows(overdueTasks(records, now)),
+  };
+}
+
+// Ready's rows carry their `record` as well: the page's edit modal writes
+// fields the decorated row doesn't carry (context, energy, estimate, notes…).
+// The boot lists Ready also needs (contexts, projects, settings) stay their own
+// GETs — they don't change per filter change, and this endpoint refetches on
+// every one.
+const withRecord = (row, record) => ({ ...row, record });
+
+async function buildReadyModel(tasks, query) {
+  const now = Date.now();
+  const todayISO = new Date(now).toISOString().slice(0, 10);
+  const { records, byUuid } = await pendingSnapshot(tasks);
+  const selected = applyCapacityFilters(
+    readyTasks(records, now, query.context || undefined),
+    query,
+  );
+  return { tasks: selected.map((r) => withRecord(decorateTask(byUuid.get(r.id), todayISO), r)) };
+}
+
+async function buildProjectModel(tasks, sidecar, slug) {
+  const now = Date.now();
+  const todayISO = new Date(now).toISOString().slice(0, 10);
+  const projectMeta = await sidecar.getProjects();
+  const { records, byUuid } = await pendingSnapshot(tasks);
+  const project = buildProject(slug, projectMeta, records, now);
+  return {
+    ...project,
+    tasks: project.tasks.map((r) => withRecord(decorateTask(byUuid.get(r.id), todayISO), r)),
+  };
+}
+
+// The weekly review's own view model. The record route beside it
+// (GET /api/v1/reviews/weekly, gtd/api.mjs) keeps returning task RECORDS for
+// callers that want the raw fields; this one returns the three aging lists as
+// decorated rows, so the review renders the shared catalog table and a reviewer
+// can process an item in place instead of only reading it. Both read the same
+// selection out of gtd/select.mjs (`agingOf`, `isOverdueForReview`), so the two
+// surfaces cannot disagree about what is aging.
+//
+// The two project lists are project rows — the shape GET /api/v1/projects
+// returns, which is what the shared ProjectTable decodes.
+async function buildWeeklyReviewModel(tasks, sidecar) {
+  const now = Date.now();
+  const todayISO = new Date(now).toISOString().slice(0, 10);
+  const [settings, projectMeta] = await Promise.all([sidecar.getSettings(), sidecar.getProjects()]);
+  const { records, byUuid } = await pendingSnapshot(tasks);
+  const awake = awakeRecords(records, now);
+  const aging = (status, thresholdDays) =>
+    agingOf(awake, status, thresholdDays, now).map((t) => decorateTask(byUuid.get(t.id), todayISO));
+
+  const projects = allProjectSlugs(projectMeta, records).map((slug) =>
+    projectRow(buildProject(slug, projectMeta, records, now)),
+  );
+
+  return {
+    inboxCount: inboxCount(records, now),
+    agingInbox: aging(STATUS.INBOX, settings.inboxAgeThresholdDays),
+    agingWaiting: aging(STATUS.WAITING, settings.waitingAgeThresholdDays),
+    agingSomeday: aging(STATUS.SOMEDAY, settings.somedayAgeThresholdDays),
+    stuckProjects: projects.filter((p) => p.stuck),
+    overdueProjects: projects.filter((p) => isOverdueForReview(p, now)),
+  };
+}
+
+// A project without its task list — the row ProjectTable renders. The tasks
+// belong to the project page, not to a review summary.
+const projectRow = ({ tasks: _omit, ...rest }) => rest;
+
 const errMessage = (err) => String(err?.message || err);
 
 // Build the Express app around an injected TaskService + Sidecar, and return
@@ -443,6 +556,50 @@ export function createApp({ tasks, sidecar }) {
   app.get('/api/v1/done', async (req, res) => {
     try {
       res.json(await buildDoneModel(view, doneWindowDays(req.query.days)));
+    } catch (err) {
+      console.error(err);
+      res.status(HTTP_SERVER_ERROR).json({ error: errMessage(err) });
+    }
+  });
+
+  // The Today / Ready / Project-detail view models: the same decorated row
+  // shape as /api/v1/dashboard, selected by gtd/select.mjs — so those pages
+  // render the shared catalog table instead of their own card list. Read-only;
+  // writes stay on /api/v1/tasks/* below.
+  app.get('/api/v1/today', async (_req, res) => {
+    try {
+      res.json(await buildTodayModel(view, sidecar));
+    } catch (err) {
+      console.error(err);
+      res.status(HTTP_SERVER_ERROR).json({ error: errMessage(err) });
+    }
+  });
+
+  app.get('/api/v1/ready', async (req, res) => {
+    try {
+      res.json(await buildReadyModel(view, req.query));
+    } catch (err) {
+      console.error(err);
+      res.status(HTTP_SERVER_ERROR).json({ error: errMessage(err) });
+    }
+  });
+
+  // Singular `/project/` — the plural tree is the record API (GET
+  // /api/v1/projects/:id), and this is the decorated view beside it.
+  app.get('/api/v1/project/:id', async (req, res) => {
+    try {
+      res.json(await buildProjectModel(view, sidecar, req.params.id));
+    } catch (err) {
+      console.error(err);
+      res.status(HTTP_SERVER_ERROR).json({ error: errMessage(err) });
+    }
+  });
+
+  // Singular `/review/` — the decorated weekly-review report, beside the record
+  // route GET /api/v1/reviews/weekly.
+  app.get('/api/v1/review/weekly', async (_req, res) => {
+    try {
+      res.json(await buildWeeklyReviewModel(view, sidecar));
     } catch (err) {
       console.error(err);
       res.status(HTTP_SERVER_ERROR).json({ error: errMessage(err) });

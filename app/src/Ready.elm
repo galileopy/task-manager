@@ -1,51 +1,41 @@
 module Ready exposing (main)
 
-{-| Elm spike: port of app/views/ready.js.
+{-| The Ready page: what is actionable right now, under a capacity filter
+(context / max energy / max minutes).
 
-A filter form (context / max energy / max minutes), the ready-task list
-embedded as a `TaskList` (extracted in E2.5) instance — each row has its own
-Complete/Edit/Drop buttons (TaskList's `primaryActions`) plus the
-ROW_ACTIONS.move preset (`moveActions`) — →Waiting/→Someday, since every row
-here is already status "next" so →Next never renders — and an edit modal.
+Rows come from `GET /api/v1/ready`, which returns them already decorated for the
+shared `CatalogTable` **plus** the raw task `record` — the decorated row carries
+what a row displays, the record carries what the edit modal writes (status,
+context, energy, estimate, defer, notes, priority, parent…). The two travel
+together so opening the modal needs no second request.
 
-This page keeps its filter bar and edit modal local (per the phase's
-guidance: behavior that exists on only one page stays on that page). The
-Edit button is wired through TaskList's `ExtraAction`/`Extra` escape hatch:
-TaskList fires `Extra task` and never interprets it itself — Ready
-intercepts that message in its own `update` (before delegating anything
-else to `TaskList.update`) to open the modal, since only Ready knows what
-"Edit" means.
+"Edit…" is a menu item the table does not own: it is passed in through
+`extraMenuItems` and comes back as `CatalogTable.Extra "edit" uuid`, which this
+page intercepts to open its modal. The table knows nothing about editing.
 
-Adaptations away from browser APIs Elm lacks (mirrors Inbox.elm's clarify
-modal and Today/Someday/Waiting's inline "waiting on whom?" widget,
-now living in TaskList):
+The boot lists (contexts, projects, default context) stay three separate GETs.
+They don't change per filter change, and the ready fetch re-runs on every one.
 
-1.  The JS "→ Waiting" row action uses `window.prompt("Waiting on whom?", …)`
-    — replaced by TaskList's inline input revealed on the row.
-2.  task-editor.js's Edit flow is a **sequence of `window.prompt()` calls**
-    (title, notes, status, project name, context label, energy, time
-    estimate, due date, defer date, waiting-on, priority, tags, parent id),
-    cancelling any one aborts the whole edit. Here it is a single modal form
-    (same shape as Inbox's clarify modal) with all fields visible at once;
-    project/context/status/energy/priority become selects (as Inbox already
-    does for project/context/energy) instead of free-text prompts anchored
-    to a printed "available: …" list.
+Adaptation away from a browser API Elm lacks: task-editor.js's Edit flow is a
+**sequence of `window.prompt()` calls** (title, notes, status, project, context,
+energy, estimate, due, defer, waiting-on, priority, tags, parent), where
+cancelling any one aborts the whole edit. Here it is a single modal form (same
+shape as Inbox's clarify modal) with every field visible at once, and the
+enumerated fields are selects rather than free text.
 
-Shared with the other list pages via Api.elm (Task/decoder/HTTP helpers),
-Ui.elm (meta tags, banner, empty state) and TaskList.elm (the list skeleton,
-busy-disable action row, and waiting-on widget).
 -}
 
-import Api exposing (Task)
+import Api
 import Browser
-import Html exposing (Html, button, div, form, input, label, option, section, select, text, textarea)
+import Catalog
+import CatalogTable
+import Html exposing (Html, button, div, form, input, label, option, select, text, textarea)
 import Html.Attributes as A exposing (class, for, hidden, id, placeholder, selected, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
 import Http
 import Json.Decode as D
 import Json.Encode as E
 import Task
-import TaskList
 import Ui
 
 
@@ -68,8 +58,16 @@ type alias Boot =
     }
 
 
-type alias Filters =
+{-| The capacity filter — the page's own controls, distinct from the table's
+project/tag/search toolbar. These are query params: changing them refetches. -}
+type alias Capacity =
     { context : String, maxEnergy : String, maxMinutes : String }
+
+
+{-| One ready task: the decorated row the table renders, plus the raw record the
+edit modal writes. -}
+type alias Row =
+    { row : Catalog.Task, record : Api.Task }
 
 
 type alias Edit =
@@ -94,8 +92,10 @@ type alias Edit =
 type alias State =
     { contexts : List Context
     , projects : List Project
-    , filters : Filters
-    , list : TaskList.Model
+    , capacity : Capacity
+    , rows : List Row
+    , filters : CatalogTable.Filters
+    , table : CatalogTable.Model
     , modal : Maybe Edit
     }
 
@@ -117,11 +117,17 @@ init _ =
 
 type Msg
     = GotBoot (Result Http.Error Boot)
+    | GotRows (Result Http.Error (List Row))
     | SetContextFilter String
     | SetEnergyFilter String
     | SetMinutesFilter String
-    | ApplyFilters
-    | ListMsg TaskList.Msg
+    | ApplyCapacity
+    | SetProject String
+    | SetTag String
+    | SetSort String
+    | SetQuery String
+    | ResetFilters
+    | TableMsg CatalogTable.Msg
       -- edit modal
     | CloseModal
     | SetEditTitle String
@@ -147,39 +153,29 @@ update msg model =
     case ( msg, model ) of
         ( GotBoot (Ok boot), Loading ) ->
             let
-                filters =
+                capacity =
                     { context = boot.defaultContext, maxEnergy = "", maxMinutes = "" }
-
-                state =
-                    { contexts = boot.contexts
-                    , projects = boot.projects
-                    , filters = filters
-                    , list = TaskList.init
-                    , modal = Nothing
-                    }
             in
-            ( Loaded state, Cmd.map ListMsg (fetchReady filters) )
+            ( Loaded
+                { contexts = boot.contexts
+                , projects = boot.projects
+                , capacity = capacity
+                , rows = []
+                , filters = CatalogTable.defaultFilters
+                , table = CatalogTable.init
+                , modal = Nothing
+                }
+            , fetchReady capacity
+            )
 
         ( GotBoot (Err err), _ ) ->
             ( Failed (Api.httpErrorLabel err), Cmd.none )
 
-        ( ListMsg (TaskList.Extra task), Loaded state ) ->
-            ( Loaded { state | modal = Just (openEditFor task) }, Cmd.none )
+        ( GotRows (Ok rows), Loaded state ) ->
+            ( Loaded { state | rows = rows, table = CatalogTable.settle state.table }, Cmd.none )
 
-        ( ListMsg sub, Loaded state ) ->
-            let
-                ( newList, cmd, out ) =
-                    TaskList.update config sub state.list
-
-                reloadCmd =
-                    case out of
-                        TaskList.Reload ->
-                            Cmd.map ListMsg (fetchReady state.filters)
-
-                        TaskList.None ->
-                            Cmd.none
-            in
-            ( Loaded { state | list = newList }, Cmd.batch [ Cmd.map ListMsg cmd, reloadCmd ] )
+        ( GotRows (Err err), Loaded state ) ->
+            ( Loaded (withTableBanner state (Api.httpErrorLabel err)), Cmd.none )
 
         ( _, Loaded state ) ->
             updateLoaded msg state
@@ -190,27 +186,67 @@ update msg model =
 
 updateLoaded : Msg -> State -> ( Model, Cmd Msg )
 updateLoaded msg state =
+    let
+        mapFilters f =
+            ( Loaded { state | filters = f state.filters }, Cmd.none )
+
+        mapCapacity f =
+            ( Loaded { state | capacity = f state.capacity }, Cmd.none )
+    in
     case msg of
         SetContextFilter v ->
-            ( Loaded (mapFilters (\f -> { f | context = v }) state), Cmd.none )
+            mapCapacity (\f -> { f | context = v })
 
         SetEnergyFilter v ->
-            ( Loaded (mapFilters (\f -> { f | maxEnergy = v }) state), Cmd.none )
+            mapCapacity (\f -> { f | maxEnergy = v })
 
         SetMinutesFilter v ->
-            ( Loaded (mapFilters (\f -> { f | maxMinutes = v }) state), Cmd.none )
+            mapCapacity (\f -> { f | maxMinutes = v })
 
-        ApplyFilters ->
-            ( Loaded state, Cmd.map ListMsg (fetchReady state.filters) )
+        ApplyCapacity ->
+            ( Loaded state, fetchReady state.capacity )
+
+        SetProject raw ->
+            mapFilters (\f -> { f | project = nonEmpty raw })
+
+        SetTag raw ->
+            mapFilters (\f -> { f | tag = nonEmpty raw })
+
+        SetSort raw ->
+            mapFilters (\f -> { f | sort = raw })
+
+        SetQuery raw ->
+            mapFilters (\f -> { f | query = raw })
+
+        ResetFilters ->
+            mapFilters (\_ -> CatalogTable.defaultFilters)
+
+        TableMsg sub ->
+            let
+                ( table, cmd, out ) =
+                    CatalogTable.update sub state.table
+
+                next =
+                    { state | table = table }
+            in
+            case out of
+                CatalogTable.Extra _ uuid ->
+                    ( Loaded { next | modal = openEditFor next uuid }, Cmd.map TableMsg cmd )
+
+                CatalogTable.Reload ->
+                    ( Loaded next, Cmd.batch [ Cmd.map TableMsg cmd, fetchReady state.capacity ] )
+
+                CatalogTable.None ->
+                    ( Loaded next, Cmd.map TableMsg cmd )
 
         CloseModal ->
             ( Loaded { state | modal = Nothing }, Cmd.none )
 
         ModalWrote (Ok ()) ->
-            ( Loaded { state | modal = Nothing }, Cmd.map ListMsg (fetchReady state.filters) )
+            ( Loaded { state | modal = Nothing }, fetchReady state.capacity )
 
         ModalWrote (Err err) ->
-            ( Loaded (setBanner state (Ui.warn (Api.httpErrorLabel err))), Cmd.none )
+            ( Loaded (setModalBanner state (Ui.warn (Api.httpErrorLabel err))), Cmd.none )
 
         _ ->
             case state.modal of
@@ -278,23 +314,41 @@ updateModal msg state edit =
 -- STATE HELPERS
 
 
-mapFilters : (Filters -> Filters) -> State -> State
-mapFilters f state =
-    { state | filters = f state.filters }
+nonEmpty : String -> Maybe String
+nonEmpty raw =
+    if raw == "" then
+        Nothing
+
+    else
+        Just raw
 
 
-setBanner : State -> Ui.Banner -> State
-setBanner state banner =
-    case state.modal of
-        Just edit ->
-            { state | modal = Just { edit | banner = Just banner } }
+withTableBanner : State -> String -> State
+withTableBanner state message =
+    let
+        t =
+            state.table
+    in
+    { state | table = { t | busyId = Nothing, banner = Just (Ui.warn message) } }
 
-        Nothing ->
-            { state | modal = state.modal }
+
+setModalBanner : State -> Ui.Banner -> State
+setModalBanner state banner =
+    { state | modal = Maybe.map (\edit -> { edit | banner = Just banner }) state.modal }
 
 
-openEditFor : Task -> Edit
-openEditFor task =
+{-| Seed the modal from the row's raw record. A uuid with no row (the list moved
+under the click) simply opens nothing. -}
+openEditFor : State -> String -> Maybe Edit
+openEditFor state uuid =
+    state.rows
+        |> List.filter (\r -> r.row.uuid == uuid)
+        |> List.head
+        |> Maybe.map (\r -> editFromTask r.record)
+
+
+editFromTask : Api.Task -> Edit
+editFromTask task =
     { taskId = task.id
     , title = task.title
     , notes = Maybe.withDefault "" task.notes
@@ -313,9 +367,8 @@ openEditFor task =
     }
 
 
-{-| Mirrors buildPayload() in task-editor.js — "leave empty to clear" per
-field, except title (falls back to itself, never cleared) and status
-(likewise). -}
+{-| Mirrors buildPayload() in task-editor.js — "leave empty to clear" per field,
+except title and status (which fall back to themselves, never cleared). -}
 editPayload : Edit -> E.Value
 editPayload edit =
     let
@@ -430,37 +483,37 @@ contextDecoder =
         (D.field "archivedAt" (D.nullable D.string))
 
 
-fetchReady : Filters -> Cmd TaskList.Msg
-fetchReady filters =
-    Api.getTasks toListMsg (D.list Api.taskDecoder) (readyUrl filters)
+rowDecoder : D.Decoder Row
+rowDecoder =
+    D.map2 Row
+        Catalog.taskDecoder
+        (D.field "record" Api.taskDecoder)
 
 
-toListMsg : Result Http.Error (List Task) -> TaskList.Msg
-toListMsg result =
-    case result of
-        Ok tasks ->
-            TaskList.SetTasks tasks
-
-        Err err ->
-            TaskList.SetFailed (Api.httpErrorLabel err)
+fetchReady : Capacity -> Cmd Msg
+fetchReady capacity =
+    Http.get
+        { url = readyUrl capacity
+        , expect = Http.expectJson GotRows (D.field "tasks" (D.list rowDecoder))
+        }
 
 
-readyUrl : Filters -> String
-readyUrl filters =
-    case queryParams filters of
+readyUrl : Capacity -> String
+readyUrl capacity =
+    case queryParams capacity of
         [] ->
-            "/api/v1/tasks/ready"
+            "/api/v1/ready"
 
         params ->
-            "/api/v1/tasks/ready?" ++ String.join "&" params
+            "/api/v1/ready?" ++ String.join "&" params
 
 
-queryParams : Filters -> List String
-queryParams filters =
+queryParams : Capacity -> List String
+queryParams capacity =
     List.filterMap identity
-        [ nonBlankParam "context" filters.context
-        , nonBlankParam "max_energy" filters.maxEnergy
-        , nonBlankParam "max_minutes" filters.maxMinutes
+        [ nonBlankParam "context" capacity.context
+        , nonBlankParam "max_energy" capacity.maxEnergy
+        , nonBlankParam "max_minutes" capacity.maxMinutes
         ]
 
 
@@ -471,56 +524,6 @@ nonBlankParam key v =
 
     else
         Just (key ++ "=" ++ String.trim v)
-
-
-
--- LIST CONFIG
-
-
-{-| ROW_ACTIONS.move: →Next/→Waiting/→Someday, skipping whichever matches the
-row's current status (every row here is "next", so only →Waiting/→Someday
-ever render — matches base.js's rowActions filter). -}
-moveActions : Task -> List TaskList.RowAction
-moveActions task =
-    List.filterMap identity
-        [ if task.status /= "next" then
-            Just (TaskList.MoveAction { label = "→ Next", danger = False, status = "next" })
-
-          else
-            Nothing
-        , if task.status /= "waiting" then
-            Just (TaskList.ToggleWaitingRow { label = "→ Waiting" })
-
-          else
-            Nothing
-        , if task.status /= "someday" then
-            Just (TaskList.MoveAction { label = "→ Someday", danger = False, status = "someday" })
-
-          else
-            Nothing
-        ]
-
-
-primaryActions : Task -> List TaskList.RowAction
-primaryActions _ =
-    [ TaskList.CompleteAction { label = "Complete", danger = False }
-    , TaskList.ExtraAction { label = "Edit", danger = False }
-    , TaskList.DropAction { label = "Drop" }
-    ]
-
-
-config : TaskList.Config
-config =
-    { loadingView = div [ class "toolbar" ] [ Html.strong [] [ text "Loading…" ] ]
-    , emptyMessage = "No ready tasks match these filters."
-    , compactRow = False
-    , rightLabel = \task -> task.status
-    , extraMeta = \_ -> []
-    , notesText = \task -> task.notes
-    , primaryActions = primaryActions
-    , moveActions = moveActions
-    , waitingPrefill = \_ -> ""
-    }
 
 
 
@@ -537,49 +540,88 @@ view model =
             Ui.bannerView (Ui.warn message)
 
         Loaded state ->
+            let
+                source =
+                    List.map .row state.rows
+
+                opts =
+                    Catalog.projectOptions source
+
+                tags =
+                    Catalog.tagOptions source
+
+                rows =
+                    CatalogTable.selectRows state.filters opts tags source
+            in
             div [ class "stack" ]
-                [ viewFilters state
-                , viewBanner state.modal
-                , Html.map ListMsg (TaskList.view config state.list)
+                [ viewCapacity state
+                , case state.table.banner of
+                    Just b ->
+                        Ui.bannerView b
+
+                    Nothing ->
+                        Ui.hiddenBannerView
+                , div [ class "flex flex-wrap items-end justify-end gap-4 mb-5 border-b border-rule" ]
+                    [ CatalogTable.filterControls filterMsgs state.filters opts tags ]
+                , if List.isEmpty rows then
+                    div [ class "tab-empty" ] [ text "No ready tasks match these filters." ]
+
+                  else
+                    Html.map TableMsg
+                        (CatalogTable.tableView
+                            -- Every row here is already `next`, so the menu's
+                            -- Next item would be a no-op.
+                            { rowOpts = { showNext = False, hideSomeday = False }
+                            , extraMenuItems = editMenuItem
+                            }
+                            state.table
+                            rows
+                        )
                 , viewModal state
                 ]
 
 
-viewBanner : Maybe Edit -> Html Msg
-viewBanner modal =
-    case modal of
-        Just _ ->
-            text ""
-
-        Nothing ->
-            Ui.hiddenBannerView
+{-| The one menu item the table doesn't own — see the module doc. -}
+editMenuItem : Catalog.Task -> List CatalogTable.MenuItem
+editMenuItem _ =
+    [ { icon = "edit", cls = "edit-toggle", label = "Edit…", action = "edit" } ]
 
 
-viewFilters : State -> Html Msg
-viewFilters state =
-    form [ class "toolbar", onSubmit ApplyFilters ]
+filterMsgs : CatalogTable.FilterMsgs Msg
+filterMsgs =
+    { setQuery = SetQuery
+    , setProject = SetProject
+    , setTag = SetTag
+    , setSort = SetSort
+    , reset = ResetFilters
+    }
+
+
+viewCapacity : State -> Html Msg
+viewCapacity state =
+    form [ class "toolbar", onSubmit ApplyCapacity ]
         [ select [ class "input", onInput SetContextFilter ]
-            (option [ value "", selected (state.filters.context == "") ] [ text "Any context" ]
+            (option [ value "", selected (state.capacity.context == "") ] [ text "Any context" ]
                 :: (state.contexts
                         |> List.filter (\c -> c.archivedAt == Nothing)
                         |> List.map
                             (\c ->
-                                option [ value c.label, selected (c.label == state.filters.context) ] [ text c.label ]
+                                option [ value c.label, selected (c.label == state.capacity.context) ] [ text c.label ]
                             )
                    )
             )
         , select [ class "input", onInput SetEnergyFilter ]
-            [ option [ value "", selected (state.filters.maxEnergy == "") ] [ text "Any energy" ]
-            , option [ value "low", selected (state.filters.maxEnergy == "low") ] [ text "Low" ]
-            , option [ value "medium", selected (state.filters.maxEnergy == "medium") ] [ text "Medium" ]
-            , option [ value "high", selected (state.filters.maxEnergy == "high") ] [ text "High" ]
+            [ option [ value "", selected (state.capacity.maxEnergy == "") ] [ text "Any energy" ]
+            , option [ value "low", selected (state.capacity.maxEnergy == "low") ] [ text "Low" ]
+            , option [ value "medium", selected (state.capacity.maxEnergy == "medium") ] [ text "Medium" ]
+            , option [ value "high", selected (state.capacity.maxEnergy == "high") ] [ text "High" ]
             ]
         , input
             [ class "input"
             , type_ "number"
             , A.min "1"
             , placeholder "Max minutes"
-            , value state.filters.maxMinutes
+            , value state.capacity.maxMinutes
             , onInput SetMinutesFilter
             ]
             []
@@ -708,5 +750,5 @@ main =
         { init = init
         , update = update
         , view = view
-        , subscriptions = \_ -> Sub.none
+        , subscriptions = \_ -> Sub.map TableMsg CatalogTable.subscriptions
         }
