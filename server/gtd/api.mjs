@@ -324,6 +324,17 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.json(items);
   }));
 
+  // GET one task by uuid (full or leading prefix). Registered after the literal
+  // /tasks/* GETs above so it can't shadow them. Goes through the validated
+  // TaskService.get (not the unguarded export) so a `:id` like `project:demo`
+  // matches nothing rather than being lexed as a filter. A prefix that resolves
+  // to more than one returns the first; nothing matched is a 404.
+  r.get('/tasks/:id', asyncRoute(async (req, res) => {
+    const [tw] = await tasks.get(req.params.id);
+    if (!tw) throw httpError(HTTP_NOT_FOUND, 'task not found');
+    res.json(toTaskRecord(tw));
+  }));
+
   r.post('/tasks', json, asyncRoute(async (req, res) => {
     const title = (req.body?.title || '').trim();
     if (!title) throw httpError(HTTP_BAD_REQUEST, 'title is required');

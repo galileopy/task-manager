@@ -42,6 +42,11 @@ const GTD_STATE_TAGS = [GTD_TAG.IN, GTD_TAG.NEXT, GTD_TAG.WAITING, GTD_TAG.SOMED
 const CLARIFY_BUCKETS = new Set([GTD_TAG.NEXT, GTD_TAG.WAITING, GTD_TAG.SOMEDAY]);
 // A tickler date is a bare calendar day from the picker.
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+// A uuid or a leading uuid prefix: hex and dashes only, at least two chars so a
+// single character can't sweep the store. Input failing this is not passed to
+// the CLI as a filter (where `project:x` would be lexed as an attribute) — it
+// simply matches nothing.
+const UUID_PREFIX = /^[0-9a-fA-F][0-9a-fA-F-]{1,35}$/;
 
 // Project a task down to a chosen set of fields (compact listing). `uuid` is
 // always retained so the trimmed row is still actionable; unknown/absent keys
@@ -314,6 +319,22 @@ export class TaskService {
 
     if (fields && fields.length) tasks = tasks.map((t) => projectFields(t, fields));
     return tasks;
+  }
+
+  /**
+   * Fetch tasks by uuid — the lookup `list` can't serve (it filters by
+   * status/project/tag/search only). `uuid` is a full uuid or a leading prefix
+   * (Taskwarrior matches the start of the uuid); a prefix may match more than
+   * one, so this always answers with an array. `rc.context=none` so an exact-id
+   * fetch is never hidden by an active Taskwarrior context. Input that is not
+   * uuid-shaped matches nothing rather than being lexed as a filter. `fields`
+   * projects each hit down as in `list`.
+   */
+  async get(uuid, { fields } = {}) {
+    const id = String(uuid ?? '').trim();
+    if (!UUID_PREFIX.test(id)) return [];
+    const tasks = await this.export([RC_CONTEXT_NONE, id]);
+    return fields && fields.length ? tasks.map((t) => projectFields(t, fields)) : tasks;
   }
 
   /**
@@ -719,6 +740,7 @@ export class TaskService {
     return Object.freeze({
       export: (filter) => this.export(filter),
       list: (opts) => this.list(opts),
+      get: (uuid, opts) => this.get(uuid, opts),
       inbox: (opts) => this.inbox(opts),
       tickler: (opts) => this.tickler(opts),
       projects: () => this.projects(),
