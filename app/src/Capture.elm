@@ -5,7 +5,7 @@ module Capture exposing (main)
 The quick-capture form: one text input, POST `/api/v1/tasks` with just a
 `title`, then clear+refocus the input, show a success banner, refresh the
 inbox count, and auto-hide the banner after ~2.2s. This is the simplest of
-the E3 pages — no task list, no TaskList.elm involvement (form-centric, per
+the E3 pages — no task list, no catalog table involvement (form-centric, per
 the phase note).
 
 **POST is implemented but never exercised** — per the phase's ground rule,

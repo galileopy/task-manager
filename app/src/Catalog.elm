@@ -3,7 +3,7 @@ module Catalog exposing
     , ProjectOpts, projectOptions, tagOptions, effectiveProject, effectiveTag, noProject, noProjectLabel
     , Filters, applyFilters, filterByQuery, filterLabel
     , sortByDue, sortByProject, sortByUrgency, sortByDoneDesc
-    , searchControl, projectControl, tagControl, sortControl
+    , searchControl, searchControlWith, projectControl, tagControl, sortControl, selectControl
     , CopyStage(..), copyIdButton, keyedRows, pillsRow, notesView, annotationsView, rawHtml
     )
 
@@ -422,13 +422,21 @@ controlLabel name body =
 
 
 searchControl : (String -> msg) -> String -> Html msg
-searchControl toMsg query =
+searchControl =
+    searchControlWith "desc or notes…"
+
+
+{-| The same search box under a caller-supplied placeholder — the project table
+searches names and outcomes, not descriptions and notes, and the box should say
+so. -}
+searchControlWith : String -> (String -> msg) -> String -> Html msg
+searchControlWith placeholder toMsg query =
     controlLabel "search"
         [ div [ class "relative" ]
             [ input
                 [ class "input w-56 text-ui py-2 pl-3 pr-8"
                 , type_ "text"
-                , A.placeholder "desc or notes…"
+                , A.placeholder placeholder
                 , A.autocomplete False
                 , value query
                 , onInput toMsg
@@ -483,8 +491,15 @@ tagControl toMsg current tags =
 sort keys (the Done page leads with "Completed", which the dashboard has no use
 for). -}
 sortControl : (String -> msg) -> List ( String, String ) -> String -> Html msg
-sortControl toMsg options current =
-    controlLabel "sort"
+sortControl =
+    selectControl "sort"
+
+
+{-| A labelled dropdown over `(value, label)` pairs — the shape `sortControl` and
+the project table's status filter share, so the two toolbars read identically. -}
+selectControl : String -> (String -> msg) -> List ( String, String ) -> String -> Html msg
+selectControl name toMsg options current =
+    controlLabel name
         [ selectInput toMsg
             (List.map (\( v, l ) -> option [ value v, selected (v == current) ] [ text l ]) options)
         ]

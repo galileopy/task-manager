@@ -8,7 +8,7 @@ and the context list (create/rename/archive/reorder, all PATCH/POST against
 WeeklyReview's step persistence) — settings.js reads/writes only through the
 `api` helper, so this port has no flags-in/port-out to document.
 
-Form-centric page (per the phase note) — no TaskList involvement.
+Form-centric page (per the phase note) — no task table involvement.
 -}
 
 import Api

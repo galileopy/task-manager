@@ -1,17 +1,32 @@
+// Every navigable destination, in one list: the command palette searches it
+// flat, and the sidebar "Go to" nav renders it grouped by `group` (see
+// GROUPS below and mountAsideNav in base.js).
+//
+// `catalog` names the pages built on the shared catalog table — the dashboard's
+// filterable row/menu control (app/src/Catalog.elm + CatalogTable.elm). They sit
+// together, dashboard first, because they are one surface reached at different
+// scopes; the rest of the nav is workflow steps and setup, which behave
+// differently and read as their own group.
+export const GROUPS = [
+  { id: 'catalog', label: 'Catalog' },
+  { id: 'workflow', label: 'Workflow' },
+  { id: 'setup', label: 'Setup' },
+];
+
 export const commands = [
-  { label: 'Dashboard', href: '/', keywords: ['home', 'dashboard', 'current tasks', 'back'] },
-  { label: 'Capture', href: '/capture.html', keywords: ['capture', 'inbox count'] },
-  { label: 'Clarify next inbox item', href: '/inbox.html?autoclarify=1', keywords: ['clarify', 'inbox'] },
-  { label: 'Inbox', href: '/inbox.html', keywords: ['inbox', 'process'] },
-  { label: 'Today', href: '/today.html', keywords: ['today', 'daily check-in', 'overdue'] },
-  { label: 'Ready', href: '/ready.html', keywords: ['engage', 'ready', 'context'] },
-  { label: 'Projects', href: '/projects.html', keywords: ['projects', 'stuck'] },
-  { label: 'Waiting on', href: '/waiting.html', keywords: ['waiting', 'blocked'] },
-  { label: 'Someday / Maybe', href: '/someday.html', keywords: ['someday', 'maybe'] },
-  { label: 'Tickler', href: '/tickler.html', keywords: ['deferred', 'tickler'] },
-  { label: 'Done', href: '/done.html', keywords: ['done', 'completed', 'archive', 'finished'] },
-  { label: 'Weekly review', href: '/weekly-review.html', keywords: ['review', 'weekly', 'wizard'] },
-  { label: 'Settings', href: '/settings.html', keywords: ['settings', 'contexts', 'thresholds'] },
+  { group: 'catalog', label: 'Dashboard', href: '/', keywords: ['home', 'dashboard', 'current tasks', 'back'] },
+  { group: 'catalog', label: 'Today', href: '/today.html', keywords: ['today', 'daily check-in', 'overdue'] },
+  { group: 'catalog', label: 'Ready', href: '/ready.html', keywords: ['engage', 'ready', 'context'] },
+  { group: 'catalog', label: 'Waiting on', href: '/waiting.html', keywords: ['waiting', 'blocked'] },
+  { group: 'catalog', label: 'Someday / Maybe', href: '/someday.html', keywords: ['someday', 'maybe'] },
+  { group: 'catalog', label: 'Tickler', href: '/tickler.html', keywords: ['deferred', 'tickler'] },
+  { group: 'catalog', label: 'Done', href: '/done.html', keywords: ['done', 'completed', 'archive', 'finished'] },
+  { group: 'workflow', label: 'Capture', href: '/capture.html', keywords: ['capture', 'inbox count'] },
+  { group: 'workflow', label: 'Clarify next inbox item', href: '/inbox.html?autoclarify=1', keywords: ['clarify', 'inbox'] },
+  { group: 'workflow', label: 'Inbox', href: '/inbox.html', keywords: ['inbox', 'process'] },
+  { group: 'workflow', label: 'Projects', href: '/projects.html', keywords: ['projects', 'stuck'] },
+  { group: 'workflow', label: 'Weekly review', href: '/weekly-review.html', keywords: ['review', 'weekly', 'wizard'] },
+  { group: 'setup', label: 'Settings', href: '/settings.html', keywords: ['settings', 'contexts', 'thresholds'] },
 ];
 
 export function hotkeyLabel() {

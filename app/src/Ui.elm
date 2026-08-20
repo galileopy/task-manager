@@ -7,8 +7,6 @@ module Ui exposing
     , emptyState
     , metaTag
     , metaFragments
-    , actionButton
-    , ageLabel
     , ModalConfig
     , modal
     , TextFieldConfig
@@ -103,42 +101,6 @@ metaFragments task =
         , Maybe.map (\date -> "deferred until " ++ Dates.format date) task.deferUntil
         ]
 
-
-
--- AGE LABEL
-
-
-{-| Mirrors ageLabel() in base.js. -}
-ageLabel : Int -> String
-ageLabel days =
-    if days <= 0 then
-        "Today"
-
-    else if days == 1 then
-        "1 day old"
-
-    else
-        String.fromInt days ++ " days old"
-
-
-
--- ACTION BUTTON (busy-disable pattern)
-
-
-actionButton : Bool -> String -> Bool -> msg -> Html msg
-actionButton busy label danger msg =
-    button
-        [ class
-            (if danger then
-                "btn ghost danger"
-
-             else
-                "btn ghost"
-            )
-        , disabled busy
-        , onClick msg
-        ]
-        [ text label ]
 
 
 

@@ -38,9 +38,33 @@
       initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the settings form + task list
       // Adaptation: pass ?project=<id> in as a flag instead of reading
       // window.location.search inside Elm (mirrors Inbox.elm's autoclarify flag).
-      Elm.ProjectDetail.init({
+      // Elm 0.19's XSS guard rewrites property "innerHTML" to data-innerHTML, so
+      // Elm's rawHtml hands the fragment to this element via a plain attribute
+      // and we assign innerHTML ourselves. Source is our own server (escaped
+      // upstream), same trust boundary the old JS innerHTML splice had.
+      if (!customElements.get('inner-html')) {
+        customElements.define('inner-html', class extends HTMLElement {
+          static get observedAttributes() { return ['content']; }
+          connectedCallback() { this._render(); }
+          attributeChangedCallback() { this._render(); }
+          _render() { this.innerHTML = this.getAttribute('content') || ''; }
+        });
+      }
+
+      const app = Elm.ProjectDetail.init({
         node: document.getElementById('elm-project'),
         flags: { search: window.location.search },
+      });
+
+      // port out — Elm has no direct clipboard access; copy the uuid here.
+      // Only signal success (copyDone) once the write actually resolves, so
+      // the "copied" feedback is gated on the real clipboard result; on
+      // failure we stay silent and the button returns to its resting state.
+      app.ports.copyUuid.subscribe((uuid) => {
+        navigator.clipboard.writeText(uuid).then(
+          () => app.ports.copyDone.send(uuid),
+          () => {}
+        );
       });
     </script>
   </body>

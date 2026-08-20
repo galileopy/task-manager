@@ -1,14 +1,15 @@
-// Someday / Maybe page (Elm.Someday embedding TaskList). A flat list of tasks
-// parked in someday/maybe with the ROW_ACTIONS.full preset — here only
-// → Next / → Waiting / Done / Drop render (→ Someday is skipped because every
-// row is already someday). Dual assertion: UI (row leaves the list) AND store
-// (via the list GETs). Plus the empty-state text when nothing is parked.
+// Someday / Maybe page (Elm.Someday over BucketPage + CatalogTable). Reads the
+// `someday` bucket of the dashboard view model and renders it as the shared
+// catalog table: rows are `tr` in `table.task-table`, and the row actions live
+// behind the per-row "⋯" popover. "Someday" is absent from that menu here —
+// every row on this page is already there (hideSomeday).
+//
+// Dual assertion: UI (row leaves the list) AND store (via the list GETs). Plus
+// the empty-state text when nothing is parked.
 
 import { test, expect } from '@playwright/test';
 import { seed, resetStore, expectInList, expectNotInList, byTitle } from '../helpers/store.mjs';
-
-// Someday uses the non-compact row: article.comment, title in header span.who.
-const row = (page, title) => page.locator('article.comment', { hasText: title });
+import { row, menuAction } from '../helpers/table.mjs';
 
 test.beforeEach(async ({ request }) => {
   await resetStore(request);
@@ -26,12 +27,22 @@ test('lists seeded someday items', async ({ page, request }) => {
   await expect(row(page, b)).toBeVisible();
 });
 
-test('→ Next promotes a someday item into the next/ready list', async ({ page, request }) => {
+test('the menu offers no Someday item — every row is already there', async ({ page, request }) => {
+  const title = `someday no-op ${Date.now()}`;
+  await seed.someday(request, title);
+
+  await page.goto('/someday.html');
+  await row(page, title).locator('button.menu-toggle').click();
+
+  await expect(row(page, title).getByRole('button', { name: 'Someday' })).toHaveCount(0);
+});
+
+test('Next promotes a someday item into the next/ready list', async ({ page, request }) => {
   const title = `someday promote ${Date.now()}`;
   await seed.someday(request, title);
 
   await page.goto('/someday.html');
-  await row(page, title).getByRole('button', { name: '→ Next' }).click();
+  await menuAction(page, title, 'Next');
 
   await expect(row(page, title)).toHaveCount(0);
   await expectInList(request, 'next', byTitle(title));
@@ -43,7 +54,7 @@ test('Done completes a someday item', async ({ page, request }) => {
   await seed.someday(request, title);
 
   await page.goto('/someday.html');
-  await row(page, title).getByRole('button', { name: 'Done' }).click();
+  await menuAction(page, title, 'Done');
 
   await expect(row(page, title)).toHaveCount(0);
   await expectNotInList(request, 'someday', byTitle(title));
@@ -55,7 +66,7 @@ test('Drop deletes a someday item', async ({ page, request }) => {
   await seed.someday(request, title);
 
   await page.goto('/someday.html');
-  await row(page, title).getByRole('button', { name: 'Drop' }).click();
+  await menuAction(page, title, 'Drop');
 
   await expect(row(page, title)).toHaveCount(0);
   await expectNotInList(request, 'someday', byTitle(title));

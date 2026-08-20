@@ -1,51 +1,35 @@
 module Today exposing (main)
 
-{-| Elm spike: port of app/views/today.js.
+{-| The Today page: three count tiles (inbox / ready / overdue) over two panels,
+"Ready in the default context" and "Overdue".
 
-Three count tiles (inbox/ready/overdue), then two panels ("Ready in the
-default context", "Overdue") each embedding a `TaskList` (extracted in
-E2.5) instance sharing the ROW_ACTIONS.full preset (→ Next / → Waiting /
-→ Someday / Done / Drop, skipping whichever move matches the row's current
-status). Overdue rows additionally show an age pill when the API sends
-`ageDays` (ready rows never do — see `today.js`'s
-`if (task.ageDays !== undefined)`), expressed here via TaskList's
-`extraMeta` config hook, shared by both panels' config since it is a no-op
-when `ageDays` is absent.
+Both panels render the shared `CatalogTable` — the same rows, row menu and inline
+forms as the dashboard — over `GET /api/v1/today`, which returns those two lists
+already decorated (the selection rules are `server/gtd/select.mjs`, shared with
+the record endpoint `GET /api/v1/tasks/today`). A write in either panel refetches
+the whole page, counts included, as it always did.
 
-This page owns the combined `{inboxCount, ready, overdue}` fetch (TaskList
-does not — its endpoint doesn't return a bare task list) and the two-panel
-layout/count tiles; each panel forwards writes into its own TaskList
-instance and refetches the whole page (both panels + counts) afterwards,
-same as the pre-extraction version did.
+Each panel keeps its **own** `CatalogTable.Model`, because the two lists are not
+disjoint: a `next` task past its due date is both ready and overdue, so it
+renders in both panels. The table's row state is keyed by uuid, so one shared
+model would open that task's menu (and its inline forms) in both panels at once.
+Per-panel state is also what the pre-catalog card version did — one `TaskList`
+per panel.
+
+They do share one `Filters`, so search/project/tag/sort narrow both lists at
+once, and a write in either panel refetches the page for both.
+
 -}
 
-import Api exposing (Task)
+import Api
 import Browser
+import Catalog
+import CatalogTable
 import Html exposing (Html, article, div, header, section, span, strong, text)
 import Html.Attributes exposing (class)
 import Http
 import Json.Decode as D
-import TaskList
 import Ui
-
-
-
--- CONSTANTS (mirror shared/vocab.js STATUS)
-
-
-statusNext : String
-statusNext =
-    "next"
-
-
-statusWaiting : String
-statusWaiting =
-    "waiting"
-
-
-statusSomeday : String
-statusSomeday =
-    "someday"
 
 
 
@@ -54,18 +38,46 @@ statusSomeday =
 
 type alias TodayData =
     { inboxCount : Int
-    , ready : List Task
-    , overdue : List Task
+    , ready : List Catalog.Task
+    , overdue : List Catalog.Task
     }
+
+
+{-| Which panel a row action came from — the two panels hold separate table
+state (see the module doc), so every table message carries its origin. -}
+type Panel
+    = ReadyPanel
+    | OverduePanel
 
 
 type alias State =
-    { inboxCount : Int
-    , readyCount : Int
-    , overdueCount : Int
-    , ready : TaskList.Model
-    , overdue : TaskList.Model
+    { data : TodayData
+    , filters : CatalogTable.Filters
+    , readyTable : CatalogTable.Model
+    , overdueTable : CatalogTable.Model
     }
+
+
+{-| Read/replace one panel's table state, so the update and view paths name the
+panel once instead of branching on it repeatedly. -}
+tableOf : Panel -> State -> CatalogTable.Model
+tableOf panel state =
+    case panel of
+        ReadyPanel ->
+            state.readyTable
+
+        OverduePanel ->
+            state.overdueTable
+
+
+setTable : Panel -> CatalogTable.Model -> State -> State
+setTable panel table state =
+    case panel of
+        ReadyPanel ->
+            { state | readyTable = table }
+
+        OverduePanel ->
+            { state | overdueTable = table }
 
 
 type Model
@@ -85,60 +97,117 @@ init _ =
 
 type Msg
     = GotToday (Result Http.Error TodayData)
-    | ReadyMsg TaskList.Msg
-    | OverdueMsg TaskList.Msg
+    | SetProject String
+    | SetTag String
+    | SetSort String
+    | SetQuery String
+    | ResetFilters
+    | TableMsg Panel CatalogTable.Msg
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
-    case msg of
-        GotToday (Ok data) ->
+    case ( msg, model ) of
+        ( GotToday (Ok data), Loaded state ) ->
             ( Loaded
-                { inboxCount = data.inboxCount
-                , readyCount = List.length data.ready
-                , overdueCount = List.length data.overdue
-                , ready = TaskList.setTasks data.ready
-                , overdue = TaskList.setTasks data.overdue
+                { state
+                    | data = data
+                    , readyTable = CatalogTable.settle state.readyTable
+                    , overdueTable = CatalogTable.settle state.overdueTable
                 }
             , Cmd.none
             )
 
-        GotToday (Err err) ->
+        ( GotToday (Ok data), _ ) ->
+            ( Loaded
+                { data = data
+                , filters = CatalogTable.defaultFilters
+                , readyTable = CatalogTable.init
+                , overdueTable = CatalogTable.init
+                }
+            , Cmd.none
+            )
+
+        ( GotToday (Err err), Loaded state ) ->
+            ( Loaded (withBanner state (Api.httpErrorLabel err)), Cmd.none )
+
+        ( GotToday (Err err), _ ) ->
             ( Failed (Api.httpErrorLabel err), Cmd.none )
 
-        ReadyMsg sub ->
-            case model of
-                Loaded state ->
-                    let
-                        ( newList, cmd, out ) =
-                            TaskList.update readyConfig sub state.ready
-                    in
-                    ( Loaded { state | ready = newList }, Cmd.batch [ Cmd.map ReadyMsg cmd, reloadCmd out ] )
+        ( _, Loaded state ) ->
+            updateLoaded msg state
 
-                _ ->
-                    ( model, Cmd.none )
-
-        OverdueMsg sub ->
-            case model of
-                Loaded state ->
-                    let
-                        ( newList, cmd, out ) =
-                            TaskList.update overdueConfig sub state.overdue
-                    in
-                    ( Loaded { state | overdue = newList }, Cmd.batch [ Cmd.map OverdueMsg cmd, reloadCmd out ] )
-
-                _ ->
-                    ( model, Cmd.none )
+        _ ->
+            ( model, Cmd.none )
 
 
-reloadCmd : TaskList.OutMsg -> Cmd Msg
-reloadCmd out =
-    case out of
-        TaskList.Reload ->
-            fetchToday
+updateLoaded : Msg -> State -> ( Model, Cmd Msg )
+updateLoaded msg state =
+    let
+        mapFilters f =
+            ( Loaded { state | filters = f state.filters }, Cmd.none )
+    in
+    case msg of
+        SetProject raw ->
+            mapFilters (\f -> { f | project = nonEmpty raw })
 
-        TaskList.None ->
-            Cmd.none
+        SetTag raw ->
+            mapFilters (\f -> { f | tag = nonEmpty raw })
+
+        SetSort raw ->
+            mapFilters (\f -> { f | sort = raw })
+
+        SetQuery raw ->
+            mapFilters (\f -> { f | query = raw })
+
+        ResetFilters ->
+            mapFilters (\_ -> CatalogTable.defaultFilters)
+
+        TableMsg panel sub ->
+            let
+                ( table, cmd, out ) =
+                    CatalogTable.update sub (tableOf panel state)
+            in
+            ( Loaded (setTable panel table state)
+            , Cmd.batch
+                [ Cmd.map (TableMsg panel) cmd
+                , if out == CatalogTable.Reload then
+                    fetchToday
+
+                  else
+                    Cmd.none
+                ]
+            )
+
+        GotToday _ ->
+            ( Loaded state, Cmd.none )
+
+
+{-| A failed refetch is page-level, not panel-level: it clears the busy row in
+both panels and raises one banner, carried on the ready table since that is the
+one the view renders the page banner from. -}
+withBanner : State -> String -> State
+withBanner state message =
+    let
+        ready =
+            state.readyTable
+
+        overdue =
+            state.overdueTable
+    in
+    { state
+        | readyTable = { ready | busyId = Nothing, banner = Just (Ui.warn message) }
+        , overdueTable = { overdue | busyId = Nothing }
+    }
+
+
+nonEmpty : String -> Maybe String
+nonEmpty raw =
+    if raw == "" then
+        Nothing
+
+    else
+        Just raw
 
 
 
@@ -147,78 +216,15 @@ reloadCmd out =
 
 fetchToday : Cmd Msg
 fetchToday =
-    Http.get { url = "/api/v1/tasks/today", expect = Http.expectJson GotToday todayDecoder }
+    Http.get { url = "/api/v1/today", expect = Http.expectJson GotToday todayDecoder }
 
 
 todayDecoder : D.Decoder TodayData
 todayDecoder =
     D.map3 TodayData
         (D.field "inboxCount" D.int)
-        (D.field "ready" (D.list Api.taskDecoder))
-        (D.field "overdue" (D.list Api.taskDecoder))
-
-
-
--- CONFIG
-
-
-moveActions : Task -> List TaskList.RowAction
-moveActions task =
-    List.filterMap identity
-        [ if task.status /= statusNext then
-            Just (TaskList.MoveAction { label = "→ Next", danger = False, status = statusNext })
-
-          else
-            Nothing
-        , if task.status /= statusWaiting then
-            Just (TaskList.ToggleWaitingRow { label = "→ Waiting" })
-
-          else
-            Nothing
-        , if task.status /= statusSomeday then
-            Just (TaskList.MoveAction { label = "→ Someday", danger = False, status = statusSomeday })
-
-          else
-            Nothing
-        , Just (TaskList.CompleteAction { label = "Done", danger = False })
-        , Just (TaskList.DropAction { label = "Drop" })
-        ]
-
-
-{-| Shared by both panels: a no-op unless the API sent `ageDays` (only
-overdue rows do). -}
-ageMeta : Task -> List (Html TaskList.Msg)
-ageMeta task =
-    case task.ageDays of
-        Just days ->
-            [ span [ class "pill warning" ] [ text (String.fromInt days ++ "d") ] ]
-
-        Nothing ->
-            []
-
-
-baseConfig : String -> TaskList.Config
-baseConfig emptyMessage =
-    { loadingView = text ""
-    , emptyMessage = emptyMessage
-    , compactRow = True
-    , rightLabel = \_ -> ""
-    , extraMeta = ageMeta
-    , notesText = \_ -> Nothing
-    , primaryActions = \_ -> []
-    , moveActions = moveActions
-    , waitingPrefill = \_ -> ""
-    }
-
-
-readyConfig : TaskList.Config
-readyConfig =
-    baseConfig "Nothing to show here."
-
-
-overdueConfig : TaskList.Config
-overdueConfig =
-    baseConfig "Nothing to show here."
+        (D.field "ready" (D.list Catalog.taskDecoder))
+        (D.field "overdue" (D.list Catalog.taskDecoder))
 
 
 
@@ -235,21 +241,51 @@ view model =
             Ui.bannerView (Ui.warn message)
 
         Loaded state ->
+            let
+                everyRow =
+                    state.data.ready ++ state.data.overdue
+
+                opts =
+                    Catalog.projectOptions everyRow
+
+                tags =
+                    Catalog.tagOptions everyRow
+            in
             div [ class "stack" ]
-                [ viewCounts state
+                [ case pageBanner state of
+                    Just b ->
+                        Ui.bannerView b
+
+                    Nothing ->
+                        Ui.hiddenBannerView
+                , viewCounts state.data
+                , div [ class "flex flex-wrap items-end justify-end gap-4 mb-5 border-b border-rule" ]
+                    [ CatalogTable.filterControls filterMsgs state.filters opts tags ]
                 , section [ class "stack" ]
-                    [ viewPanel "Ready in the default context" ReadyMsg readyConfig state.ready
-                    , viewPanel "Overdue" OverdueMsg overdueConfig state.overdue
+                    [ viewPanel state ReadyPanel opts tags "Ready in the default context" state.data.ready
+                    , viewPanel state OverduePanel opts tags "Overdue" state.data.overdue
                     ]
                 ]
 
 
-viewCounts : State -> Html Msg
-viewCounts state =
+{-| One banner for the page: either panel's write can raise one, and only one is
+shown (a second failure while the first is up would be the same message). -}
+pageBanner : State -> Maybe Ui.Banner
+pageBanner state =
+    case state.readyTable.banner of
+        Just b ->
+            Just b
+
+        Nothing ->
+            state.overdueTable.banner
+
+
+viewCounts : TodayData -> Html Msg
+viewCounts data =
     section [ class "grid gap-4 grid-cols-[repeat(auto-fit,minmax(180px,1fr))]" ]
-        [ countTile "Inbox" state.inboxCount
-        , countTile "Ready" state.readyCount
-        , countTile "Overdue" state.overdueCount
+        [ countTile "Inbox" data.inboxCount
+        , countTile "Ready" (List.length data.ready)
+        , countTile "Overdue" (List.length data.overdue)
         ]
 
 
@@ -261,12 +297,37 @@ countTile label count =
         ]
 
 
-viewPanel : String -> (TaskList.Msg -> Msg) -> TaskList.Config -> TaskList.Model -> Html Msg
-viewPanel title toMsg cfg model =
+viewPanel : State -> Panel -> Catalog.ProjectOpts -> List String -> String -> List Catalog.Task -> Html Msg
+viewPanel state panel opts tags title source =
+    let
+        rows =
+            CatalogTable.selectRows state.filters opts tags source
+    in
     div [ class "panel" ]
         [ header [] [ span [ class "who" ] [ text title ] ]
-        , div [ class "body list" ] [ Html.map toMsg (TaskList.view cfg model) ]
+        , div [ class "body list" ]
+            [ if List.isEmpty rows then
+                div [ class "tab-empty" ] [ text "Nothing to show here." ]
+
+              else
+                Html.map (TableMsg panel)
+                    (CatalogTable.tableView
+                        { rowOpts = CatalogTable.defaultRowOpts, extraMenuItems = CatalogTable.noExtras }
+                        (tableOf panel state)
+                        rows
+                    )
+            ]
         ]
+
+
+filterMsgs : CatalogTable.FilterMsgs Msg
+filterMsgs =
+    { setQuery = SetQuery
+    , setProject = SetProject
+    , setTag = SetTag
+    , setSort = SetSort
+    , reset = ResetFilters
+    }
 
 
 main : Program () Model Msg
@@ -275,5 +336,16 @@ main =
         { init = init
         , update = update
         , view = view
-        , subscriptions = \_ -> Sub.none
+        , subscriptions = \_ -> subscriptions
         }
+
+
+{-| Both panels listen on the inbound clipboard port. Only the panel whose row
+is mid-copy reacts (CatalogTable ignores a uuid that isn't its active copy), so
+the duplicate delivery is harmless and a copy in either panel gets its feedback. -}
+subscriptions : Sub Msg
+subscriptions =
+    Sub.batch
+        [ Sub.map (TableMsg ReadyPanel) CatalogTable.subscriptions
+        , Sub.map (TableMsg OverduePanel) CatalogTable.subscriptions
+        ]

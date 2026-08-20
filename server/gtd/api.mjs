@@ -9,11 +9,20 @@ import {
   ERR_ANNOTATION_UNRESOLVED,
 } from '@task-manager/mcp/service';
 import {
-  PROJECT_STATUS_ACTIVE,
-  DEFAULT_REVIEW_CADENCE_DAYS,
   ERR_CONTEXT_EXISTS,
   ERR_CONTEXT_NOT_FOUND,
 } from './sidecar.mjs';
+import {
+  applyCapacityFilters,
+  readyTasks,
+  overdueTasks,
+  inboxCount,
+  buildProject,
+  allProjectSlugs,
+  awakeRecords,
+  agingOf,
+  isOverdueForReview,
+} from './select.mjs';
 import {
   toTaskRecord,
   withAgeDays,
@@ -57,10 +66,6 @@ const EVENT_TASK_EDITED = 'task_edited';
 const EVENT_STARTED = 'started';
 const EVENT_STOPPED = 'stopped';
 
-// Project metadata defaults (PROJECT_STATUS_ACTIVE, DEFAULT_REVIEW_CADENCE_DAYS)
-// come from the sidecar — it owns the project model. This is view-only math.
-const MS_PER_DAY = 86400000;
-
 // HTTP status codes.
 const HTTP_CREATED = 201;
 const HTTP_BAD_REQUEST = 400;
@@ -83,20 +88,6 @@ function httpError(status, message) {
   const err = new Error(message);
   err.status = status;
   return err;
-}
-
-// ---------------------------------------------------------------------------
-// Capacity filters shared by /tasks and /tasks/ready: cap by time estimate
-// (tasks without an estimate are excluded when the cap is set) and by energy
-// (tasks without an energy always pass).
-function applyCapacityFilters(items, q) {
-  if (q.max_minutes) items = items.filter((t) => t.timeEstimateMinutes != null && t.timeEstimateMinutes <= Number(q.max_minutes));
-  if (q.max_energy) {
-    const rank = { low: 1, medium: 2, high: 3 };
-    const cap = rank[q.max_energy];
-    if (cap) items = items.filter((t) => !t.energy || rank[t.energy] <= cap);
-  }
-  return items;
 }
 
 // ---------------------------------------------------------------------------
@@ -226,14 +217,6 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.json({ count: items.length, items });
   }));
 
-  const readyTasks = (records, now, context) =>
-    records.filter(
-      (t) =>
-        t.status === STATUS.NEXT &&
-        !isDeferredFuture(t, now) &&
-        (!context || t.context === context),
-    );
-
   r.get('/tasks/ready', asyncRoute(async (req, res) => {
     const now = Date.now();
     const context = req.query.context || undefined;
@@ -244,18 +227,11 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     const now = Date.now();
     const settings = await sidecar.getSettings();
     const records = await pendingRecords();
-    const inboxCount = records.filter((t) => t.status === STATUS.INBOX && !isDeferredFuture(t, now)).length;
-    const ready = readyTasks(records, now, settings.defaultContext || undefined);
-    const overdue = records
-      .filter(
-        (t) =>
-          t.status !== STATUS.INBOX &&
-          !isDeferredFuture(t, now) &&
-          t.dueAt &&
-          new Date(t.dueAt).getTime() < now,
-      )
-      .map((t) => withAgeDays(t, now));
-    res.json({ inboxCount, ready, overdue });
+    res.json({
+      inboxCount: inboxCount(records, now),
+      ready: readyTasks(records, now, settings.defaultContext || undefined),
+      overdue: overdueTasks(records, now),
+    });
   }));
 
   r.get('/tasks/waiting', asyncRoute(async (_req, res) => {
@@ -473,30 +449,6 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   // =========================================================================
   // PROJECTS — id == slug == the TW `project:` string
   // =========================================================================
-  const buildProject = (slug, projects, records, now) => {
-    const meta = projects[slug] || {};
-    const projectTasks = records.filter((t) => t.projectId === slug && !isDeferredFuture(t, now));
-    const next = projectTasks.find((t) => t.status === STATUS.NEXT) || null;
-    const status = meta.status || PROJECT_STATUS_ACTIVE;
-    return {
-      id: slug,
-      name: meta.name || slug,
-      outcome: meta.outcome ?? null,
-      status,
-      reviewCadenceDays: meta.reviewCadenceDays ?? DEFAULT_REVIEW_CADENCE_DAYS,
-      lastReviewedAt: meta.lastReviewedAt ?? null,
-      stuck: status === PROJECT_STATUS_ACTIVE && !next,
-      nextAction: next ? { id: next.id, title: next.title } : null,
-      tasks: projectTasks,
-    };
-  };
-
-  const allProjectSlugs = (projects, records) => {
-    const slugs = new Set(Object.keys(projects));
-    for (const t of records) if (t.projectId) slugs.add(t.projectId);
-    return [...slugs].sort((a, b) => a.localeCompare(b));
-  };
-
   r.get('/projects', asyncRoute(async (_req, res) => {
     const now = Date.now();
     const projectMeta = await sidecar.getProjects();
@@ -592,29 +544,17 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     const now = Date.now();
     const [s, projectMeta] = await Promise.all([sidecar.getSettings(), sidecar.getProjects()]);
     const records = await pendingRecords();
-    const visible = records.filter((t) => !isDeferredFuture(t, now));
-
-    const agingOf = (status, thresholdDays) =>
-      visible
-        .filter((t) => t.status === status)
-        .map((t) => withAgeDays(t, now))
-        .filter((t) => t.ageDays >= thresholdDays);
+    const visible = awakeRecords(records, now);
 
     const inbox = visible.filter((t) => t.status === STATUS.INBOX);
-    const agingInbox = agingOf(STATUS.INBOX, s.inboxAgeThresholdDays);
-    const agingWaiting = agingOf(STATUS.WAITING, s.waitingAgeThresholdDays);
-    const agingSomeday = agingOf(STATUS.SOMEDAY, s.somedayAgeThresholdDays);
+    const agingInbox = agingOf(visible, STATUS.INBOX, s.inboxAgeThresholdDays, now);
+    const agingWaiting = agingOf(visible, STATUS.WAITING, s.waitingAgeThresholdDays, now);
+    const agingSomeday = agingOf(visible, STATUS.SOMEDAY, s.somedayAgeThresholdDays, now);
 
     const projects = allProjectSlugs(projectMeta, records).map((slug) => buildProject(slug, projectMeta, records, now));
     const projectView = (p) => ({ id: p.id, name: p.name, status: p.status, outcome: p.outcome });
     const stuckProjects = projects.filter((p) => p.stuck).map(projectView);
-    const overdueProjects = projects
-      .filter((p) => {
-        if (p.status !== PROJECT_STATUS_ACTIVE || !p.reviewCadenceDays) return false;
-        if (!p.lastReviewedAt) return true;
-        return new Date(p.lastReviewedAt).getTime() + p.reviewCadenceDays * MS_PER_DAY < now;
-      })
-      .map(projectView);
+    const overdueProjects = projects.filter((p) => isOverdueForReview(p, now)).map(projectView);
 
     const nextActions = visible.filter((t) => t.status === STATUS.NEXT);
     const waiting = visible.filter((t) => t.status === STATUS.WAITING);
