@@ -3,10 +3,16 @@
 // clear the field too, or the task keeps a stale "waiting on X" chip after it
 // has left the waiting bucket (the UI reads waitingon, not the tag).
 //
+// The clear is implicit: it fires when the tag comes off and the write says
+// nothing about the blocker. A write that NAMES a blocker while the task ends up
+// outside the bucket is a different thing — a contradiction the caller wrote —
+// and is rejected rather than silently trimmed, because an explicit value that
+// vanishes without a word looks exactly like a dropped parameter.
+//
 // The rule lives in TaskService.modify — the one place the final tag set is
 // resolved — so every caller inherits it. These specs pin it on BOTH transports
 // and through each verb that re-buckets: modify, clarify, tickle, and the
-// /api/v1 PATCH + legacy dashboard routes.
+// /api/v1 PATCH.
 
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -48,9 +54,6 @@ describe('waiting blocker is cleared when the waiting tag comes off', () => {
     assert.ok(!done.waitingon, 'waitingon cleared');
   });
 
-  // An explicit blocker only wins while the task stays in the bucket. Asking to
-  // leave waiting *and* name a blocker is contradictory, and honouring the field
-  // would rebuild exactly the stale state this rule exists to prevent.
   it('MCP modify: an explicit waitingon is kept when the task stays waiting', async () => {
     const t = await waitingTask('mcp explicit blocker kept');
     const done = await ctx.mcp.modifyTask({ uuid: t.uuid, waitingon: 'Finance', addTags: ['focus'] });
@@ -58,27 +61,80 @@ describe('waiting blocker is cleared when the waiting tag comes off', () => {
     assert.equal(done.waitingon, 'Finance', 'caller intent respected');
   });
 
-  it('MCP modify: an explicit waitingon loses when the waiting tag comes off', async () => {
-    const t = await waitingTask('mcp explicit blocker dropped');
-    const done = await ctx.mcp.modifyTask({
+  // Naming a blocker while leaving the bucket is contradictory. Silently
+  // dropping the field made the call read as success with one param lost, so it
+  // is rejected — and the task is left exactly as it was.
+  it('MCP modify: an explicit waitingon with the waiting tag removed is rejected', async () => {
+    const t = await waitingTask('mcp explicit blocker vs removeTags');
+    const res = await ctx.mcp.modifyTaskExpectingError({
       uuid: t.uuid,
       removeTags: ['waiting'],
       waitingon: 'Finance',
     });
-    // `waiting` was the only tag, so Taskwarrior omits `tags` entirely rather
-    // than reporting an empty array.
-    assert.equal((done.tags ?? []).includes('waiting'), false, 'tag removed');
-    assert.ok(!done.waitingon, `invariant wins, got ${JSON.stringify(done.waitingon)}`);
+    assert.equal(res.isError, true, 'rejected');
+    assert.match(res.text, /waitingon/, 'names the field');
+    assert.match(res.text, /waiting/, 'names the bucket');
+    const [after] = await ctx.mcp.getTask({ uuid: t.uuid });
+    assert.ok(after.tags.includes('waiting'), 'task untouched');
+    assert.equal(after.waitingon, 'Legal', 'blocker untouched');
   });
 
-  // The /api/v1 contract lets these two fields be set independently, so the
-  // combination is reachable even though no client currently sends it.
-  it('REST PATCH: a blocker sent alongside a non-waiting status is dropped', async () => {
+  it('MCP modify: an explicit waitingon with a replacement tag set lacking waiting is rejected', async () => {
+    const t = await waitingTask('mcp explicit blocker vs tags');
+    const res = await ctx.mcp.modifyTaskExpectingError({
+      uuid: t.uuid,
+      tags: ['next', 'focus'],
+      waitingon: 'Finance',
+    });
+    assert.equal(res.isError, true, 'rejected');
+    const [after] = await ctx.mcp.getTask({ uuid: t.uuid });
+    assert.deepEqual([...after.tags].sort(), ['waiting'], 'tags untouched');
+    assert.equal(after.waitingon, 'Legal', 'blocker untouched');
+  });
+
+  // The same contradiction without any tag change: the task is not waiting and
+  // the write does not make it so. Accepting it would create the very stale
+  // state the clear exists to prevent.
+  it('MCP modify: an explicit waitingon on a task outside the bucket is rejected', async () => {
+    const t = await ctx.mcp.capture('mcp blocker on inbox item');
+    const res = await ctx.mcp.modifyTaskExpectingError({ uuid: t.uuid, waitingon: 'Finance' });
+    assert.equal(res.isError, true, 'rejected');
+    const [after] = await ctx.mcp.getTask({ uuid: t.uuid });
+    assert.ok(!after.waitingon, 'no blocker written');
+  });
+
+  // The tag can come on in the same write, on either transport.
+  it('MCP modify: waitingon alongside a replacement tag set that adds waiting is kept', async () => {
+    const t = await ctx.mcp.capture('mcp tags into waiting');
+    const done = await ctx.mcp.modifyTask({ uuid: t.uuid, tags: ['waiting'], waitingon: 'Finance' });
+    assert.deepEqual([...done.tags].sort(), ['waiting']);
+    assert.equal(done.waitingon, 'Finance');
+  });
+
+  it('REST PATCH: a blocker sent alongside a non-waiting status is a 400', async () => {
     const t = await waitingTask('rest contradictory patch');
     const res = await ctx.api.patchTask(t.uuid, { status: 'next', waitingOn: 'Erin' });
+    assert.equal(res.status, 400);
+    const [after] = await ctx.mcp.getTask({ uuid: t.uuid });
+    assert.ok(after.tags.includes('waiting'), 'task untouched');
+    assert.equal(after.waitingon, 'Legal', 'blocker untouched');
+  });
+
+  it('REST PATCH: a blocker alone on a task outside the bucket is a 400', async () => {
+    const t = await ctx.mcp.capture('rest blocker on inbox item');
+    const res = await ctx.api.patchTask(t.uuid, { waitingOn: 'Erin' });
+    assert.equal(res.status, 400);
+  });
+
+  // The edit forms send every field on save, so leaving the bucket arrives as
+  // `status: next` plus an explicit `waitingOn: null`. That is a clear, not a
+  // contradiction, and must keep working.
+  it('REST PATCH: status off waiting with waitingOn null clears the blocker', async () => {
+    const t = await waitingTask('rest patch explicit null');
+    const res = await ctx.api.patchTask(t.uuid, { status: 'next', waitingOn: null });
     assert.equal(res.status, 200);
     assert.equal(res.body.status, 'next');
-    assert.ok(!res.body.waitingOn, `waitingOn dropped, got ${JSON.stringify(res.body.waitingOn)}`);
+    assert.ok(!res.body.waitingOn, 'waitingOn cleared');
   });
 
   // The guard rail: a write that touches no tags must not wipe the blocker.

@@ -7177,6 +7177,13 @@ var $author$project$CatalogTable$update = F2(
 var $author$project$Ready$ModalWrote = function (a) {
 	return {$: 27, a: a};
 };
+var $elm$core$Basics$neq = _Utils_notEqual;
+var $elm$json$Json$Encode$null = _Json_encodeNull;
+var $author$project$Ready$blockerFor = F2(
+	function (status, who) {
+		return ((status === 'waiting') && ($elm$core$String$trim(who) !== '')) ? $elm$json$Json$Encode$string(
+			$elm$core$String$trim(who)) : $elm$json$Json$Encode$null;
+	});
 var $elm$json$Json$Encode$int = _Json_wrap;
 var $elm$json$Json$Encode$list = F2(
 	function (func, entries) {
@@ -7187,12 +7194,10 @@ var $elm$json$Json$Encode$list = F2(
 				_Json_emptyArray(0),
 				entries));
 	});
-var $elm$core$Basics$neq = _Utils_notEqual;
 var $author$project$Ready$nonEmptyOr = F2(
 	function (fallback, v) {
 		return ($elm$core$String$trim(v) === '') ? fallback : $elm$core$String$trim(v);
 	});
-var $elm$json$Json$Encode$null = _Json_encodeNull;
 var $author$project$Ready$editPayload = function (edit) {
 	var tagList = A2(
 		$elm$core$List$filter,
@@ -7248,7 +7253,7 @@ var $author$project$Ready$editPayload = function (edit) {
 				nullable(edit.bB)),
 				_Utils_Tuple2(
 				'waitingOn',
-				nullable(edit.cf)),
+				A2($author$project$Ready$blockerFor, edit.b4, edit.cf)),
 				_Utils_Tuple2(
 				'priority',
 				nullable(edit.b_)),

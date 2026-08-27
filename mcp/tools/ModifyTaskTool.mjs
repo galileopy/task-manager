@@ -35,7 +35,7 @@ The GTD user-defined attributes, named exactly as list_tasks reports them. Pass 
   - energy: Energy required — one of ${quoted(ENERGY_VALUES)}.
   - brainpower: Brainpower required — one of ${quoted(BRAINPOWER_VALUES)}.
   - estimate: Time estimate in minutes (a number).
-  - waitingon: Who the task is blocked on.
+  - waitingon: Who the task is blocked on. Only valid on a task that ends the call tagged "waiting" — pass the tag in the same call if it isn't already there; a call that names a blocker while the task is (or ends up) outside that bucket is rejected. Leaving the bucket clears it automatically.
   - gtdnote: A free-text note.
   - gtdparent: The uuid of a parent task (NOT "parent", which is a reserved Taskwarrior attribute).
 
@@ -109,7 +109,7 @@ Returns:
       .string()
       .nullable()
       .optional()
-      .describe('Who the task is blocked on; null clears it.'),
+      .describe('Who the task is blocked on; requires the task to end up tagged "waiting"; null clears it.'),
     gtdnote: z
       .string()
       .nullable()

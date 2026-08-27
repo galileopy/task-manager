@@ -7225,6 +7225,12 @@ var $author$project$CatalogTable$update = F2(
 var $author$project$ProjectDetail$ModalWrote = function (a) {
 	return {$: 29, a: a};
 };
+var $elm$core$Basics$neq = _Utils_notEqual;
+var $author$project$ProjectDetail$blockerFor = F2(
+	function (status, who) {
+		return ((status === 'waiting') && ($elm$core$String$trim(who) !== '')) ? $elm$json$Json$Encode$string(
+			$elm$core$String$trim(who)) : $elm$json$Json$Encode$null;
+	});
 var $elm$json$Json$Encode$list = F2(
 	function (func, entries) {
 		return _Json_wrap(
@@ -7234,7 +7240,6 @@ var $elm$json$Json$Encode$list = F2(
 				_Json_emptyArray(0),
 				entries));
 	});
-var $elm$core$Basics$neq = _Utils_notEqual;
 var $author$project$ProjectDetail$nonEmptyOr = F2(
 	function (fallback, v) {
 		return ($elm$core$String$trim(v) === '') ? fallback : $elm$core$String$trim(v);
@@ -7294,7 +7299,7 @@ var $author$project$ProjectDetail$editPayload = function (edit) {
 				nullable(edit.bD)),
 				_Utils_Tuple2(
 				'waitingOn',
-				nullable(edit.ch)),
+				A2($author$project$ProjectDetail$blockerFor, edit.b6, edit.ch)),
 				_Utils_Tuple2(
 				'priority',
 				nullable(edit.b0)),
