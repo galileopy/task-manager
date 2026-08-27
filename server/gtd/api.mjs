@@ -4,6 +4,7 @@ import {
   bucketMoveSpec,
   ERR_TASK_NOT_FOUND,
   ERR_WAITING_NEEDS_BLOCKER,
+  ERR_BLOCKER_NEEDS_WAITING,
   ERR_TASK_STARTED,
   ERR_TICK_NEEDS_DEFER,
   ERR_ANNOTATION_UNRESOLVED,
@@ -77,6 +78,7 @@ const HTTP_SERVER_ERROR = 500;
 const SERVICE_ERROR_STATUS = {
   [ERR_TASK_NOT_FOUND]: HTTP_NOT_FOUND,
   [ERR_WAITING_NEEDS_BLOCKER]: HTTP_BAD_REQUEST,
+  [ERR_BLOCKER_NEEDS_WAITING]: HTTP_BAD_REQUEST,
   [ERR_TASK_STARTED]: HTTP_BAD_REQUEST,
   [ERR_TICK_NEEDS_DEFER]: HTTP_BAD_REQUEST,
   [ERR_ANNOTATION_UNRESOLVED]: HTTP_BAD_REQUEST,
@@ -109,7 +111,9 @@ function buildModifySpec(body) {
     // Two clears are deliberately NOT spelled out here: `waitingon` (dropped by
     // TaskService's #withBlockerInvariant off the resolved tag set) and the
     // mirrored tickle `due` (#withTicklerDueInvariant). Both are service-level so
-    // every caller inherits them — don't re-add them locally.
+    // every caller inherits them — don't re-add them locally. Note the clear is
+    // only implicit: a body that names `waitingOn` while `status` leaves waiting
+    // is refused by the service (ERR_BLOCKER_NEEDS_WAITING → 400), not trimmed.
     const move = bucketMoveSpec(STATUS_TO_TAG[body.status]);
     addTags.push(...move.addTags);
     removeTags.push(...move.removeTags);

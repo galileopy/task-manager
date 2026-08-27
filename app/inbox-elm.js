@@ -6840,6 +6840,12 @@ var $author$project$Inbox$WroteThenComplete = F2(
 	function (a, b) {
 		return {$: 28, a: a, b: b};
 	});
+var $author$project$Inbox$statusWaiting = 'waiting';
+var $author$project$Inbox$blockerFor = F2(
+	function (status, who) {
+		return (_Utils_eq(status, $author$project$Inbox$statusWaiting) && ($elm$core$String$trim(who) !== '')) ? $elm$json$Json$Encode$string(
+			$elm$core$String$trim(who)) : $elm$json$Json$Encode$null;
+	});
 var $elm$json$Json$Encode$int = _Json_wrap;
 var $author$project$Inbox$clarifyPayload = F3(
 	function (clarify, status, defaultMinutes) {
@@ -6879,7 +6885,7 @@ var $author$project$Inbox$clarifyPayload = F3(
 					_Utils_Tuple2('timeEstimateMinutes', minutes),
 					_Utils_Tuple2(
 					'waitingOn',
-					nullable(clarify.bG)),
+					A2($author$project$Inbox$blockerFor, status, clarify.bG)),
 					_Utils_Tuple2(
 					'notes',
 					nullable(clarify.bj))
@@ -6898,7 +6904,6 @@ var $elm$core$Maybe$map = F2(
 	});
 var $author$project$Inbox$statusDropped = 'dropped';
 var $author$project$Inbox$statusSomeday = 'someday';
-var $author$project$Inbox$statusWaiting = 'waiting';
 var $author$project$Inbox$statusOptionsFor = function (actionable) {
 	return (actionable === 'yes') ? _List_fromArray(
 		[

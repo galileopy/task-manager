@@ -119,6 +119,32 @@ test('Edit… opens the modal seeded from the task record, and Save persists', a
   await expectInList(request, 'next', (t) => t.title === title && t.notes === note);
 });
 
+// The modal sends every field on Save, and the "Waiting on" input is only
+// hidden — not emptied — when the status leaves waiting. The form must not turn
+// that into a write that names a blocker on a non-waiting task (the server
+// rejects the contradiction); leaving the bucket clears the blocker.
+test('Edit… moving a waiting task to Next clears its blocker', async ({ page, request }) => {
+  // Arrange
+  const stamp = Date.now();
+  const project = `detail-unblock-${stamp}`;
+  const title = `detail unblock task ${stamp}`;
+  await createProject(request, project, 'outcome');
+  await seed.projectWaiting(request, title, project, 'Legal');
+
+  // Act
+  await page.goto(`/project.html?project=${project}`);
+  await openRowForm(page, title, 'edit-toggle');
+  const modal = page.locator('.modal-backdrop');
+  await expect(modal.locator('#editWaitingOn')).toHaveValue('Legal');
+  await modal.locator('select').first().selectOption('next');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+
+  // Assert
+  await expect(modal).toBeHidden();
+  await expect(row(page, title)).toBeVisible();
+  await expectInList(request, 'next', (t) => t.title === title && !t.waitingOn);
+});
+
 test('the project settings form saves the outcome', async ({ page, request }) => {
   const stamp = Date.now();
   const project = `detail-settings-${stamp}`;

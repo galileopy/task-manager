@@ -121,6 +121,21 @@ function waitingNeedsBlocker() {
   return err;
 }
 
+// Marks a rejection caused by a write naming a blocker (`waitingon`) on a task
+// that does not end up in the `waiting` bucket — the field means nothing there.
+// The opposite direction of ERR_WAITING_NEEDS_BLOCKER; a bad request, so a
+// transport answers 400.
+export const ERR_BLOCKER_NEEDS_WAITING = 'BLOCKER_NEEDS_WAITING';
+
+function blockerNeedsWaiting() {
+  const err = new Error(
+    `waitingon names who a task is blocked on, so it can only be set on a task in the ` +
+      `${GTD_TAG.WAITING} bucket — add the ${GTD_TAG.WAITING} tag in the same call, or drop waitingon`,
+  );
+  err.code = ERR_BLOCKER_NEEDS_WAITING;
+  return err;
+}
+
 // Marks a rejection caused by a raw tag edit trying to ADD the tickler tag
 // (`tick`) with no defer date. `tick` means "parked until a return date", so it
 // is well-formed only alongside a `wait` — which set_tickler / add_tickler (and
@@ -558,6 +573,7 @@ export class TaskService {
     await this.#assertNotParkingStarted(uuid, { tags, addTags, attrs });
     await this.#assertBlockerNamed(uuid, { tags, addTags, attrs });
     const desiredTags = await this.#resolveTags(uuid, { tags, addTags, removeTags });
+    await this.#assertBlockerInWaiting(uuid, attrs, desiredTags);
     const withDue = await this.#withTicklerDueInvariant(uuid, attrs);
     const extra = this.#attrArgs(this.#withBlockerInvariant(withDue, desiredTags));
     if (desiredTags) extra.push(`tags:${[...desiredTags].join(',')}`);
@@ -573,19 +589,15 @@ export class TaskService {
    * tag off must clear the field in the same call, or the task keeps a stale
    * blocker that the UI still renders ("waiting on Legal" on a task that is now
    * `next`). Enforced here, on the resolved tag set, so every caller inherits
-   * it — clarify/tickle, the /api/v1 PATCH, the legacy dashboard routes, and
-   * modify_task on both transports.
+   * it — clarify/tickle, the /api/v1 PATCH, and modify_task on both transports.
    *
    * One case is deliberately left alone: `desiredTags === null`, meaning the
    * caller asked for no tag change at all, so an unrelated write must not wipe
    * the blocker.
    *
-   * An explicit `waitingon` in the spec does NOT exempt the write. It only
-   * survives because the task is staying in the bucket — asking to leave
-   * waiting *and* naming a blocker in the same call is contradictory, and
-   * honouring the field there would rebuild the very state this rule prevents.
-   * The /api/v1 PATCH accepts `status` and `waitingOn` independently, so that
-   * combination is reachable and has to resolve one way or the other.
+   * This is the IMPLICIT clear — the spec said nothing about the blocker. A
+   * spec that names one while the task ends up outside the bucket is refused by
+   * #assertBlockerInWaiting before this runs, so the two never meet.
    */
   /**
    * The mirror of #withBlockerInvariant: that one clears `waitingon` when the
@@ -674,6 +686,26 @@ export class TaskService {
     if (desiredTags === null) return attrs;
     if (desiredTags.has(GTD_TAG.WAITING)) return attrs;
     return { ...attrs, waitingon: null };
+  }
+
+  /**
+   * A non-empty `waitingon` is accepted only when the task ends the write tagged
+   * `waiting` — by the resolved tag set when the spec touches tags, by the
+   * current tags when it doesn't. Anything else is a contradiction the caller
+   * wrote (leave the bucket AND name a blocker; name a blocker on an inbox
+   * item), and it used to be resolved by silently dropping the field. An
+   * explicit value vanishing without a word is indistinguishable from a dropped
+   * parameter, so the write is refused whole and the task left untouched.
+   *
+   * A `null`/`''` waitingon is a clear, never a contradiction: the edit forms
+   * send every field on save, so "leave waiting" arrives as `status: next` plus
+   * `waitingOn: null`.
+   */
+  async #assertBlockerInWaiting(uuid, attrs, desiredTags) {
+    if (!attrs.waitingon) return;
+    const tags = desiredTags ?? new Set((await this.#readTask(uuid))?.tags || []);
+    if (tags.has(GTD_TAG.WAITING)) return;
+    throw blockerNeedsWaiting();
   }
 
   // `key:value` tokens for the MODIFY_ATTRS-recognized keys; `key:` (empty)

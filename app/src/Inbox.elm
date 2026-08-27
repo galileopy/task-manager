@@ -635,9 +635,22 @@ clarifyPayload clarify status defaultMinutes =
         , ( "context", nullable clarify.context )
         , ( "energy", nullable clarify.energy )
         , ( "timeEstimateMinutes", minutes )
-        , ( "waitingOn", nullable clarify.waitingOn )
+        , ( "waitingOn", blockerFor status clarify.waitingOn )
         , ( "notes", nullable clarify.notes )
         ]
+
+
+{-| The "Waiting on" input is only hidden — not emptied — when the status leaves
+waiting, so the stale value must not go out with the write: the server rejects a
+blocker on a task outside the waiting bucket. Anything else is an explicit clear.
+-}
+blockerFor : String -> String -> E.Value
+blockerFor status who =
+    if status == statusWaiting && String.trim who /= "" then
+        E.string (String.trim who)
+
+    else
+        E.null
 
 
 
