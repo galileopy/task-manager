@@ -403,11 +403,24 @@ editPayload edit =
         , ( "timeEstimateMinutes", minutes )
         , ( "dueAt", nullable edit.dueAt )
         , ( "deferUntil", nullable edit.deferUntil )
-        , ( "waitingOn", nullable edit.waitingOn )
+        , ( "waitingOn", blockerFor edit.status edit.waitingOn )
         , ( "priority", nullable edit.priority )
         , ( "tags", E.list E.string tagList )
         , ( "parentTaskId", nullable edit.parentTaskId )
         ]
+
+
+{-| The "Waiting on" input is only hidden — not emptied — when the status leaves
+waiting, so the stale value must not go out with the write: the server rejects a
+blocker on a task outside the waiting bucket. Anything else is an explicit clear.
+-}
+blockerFor : String -> String -> E.Value
+blockerFor status who =
+    if status == "waiting" && String.trim who /= "" then
+        E.string (String.trim who)
+
+    else
+        E.null
 
 
 nonEmptyOr : String -> String -> String

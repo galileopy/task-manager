@@ -112,6 +112,12 @@ export const seed = {
     const t = await createInbox(request, title);
     return postJson(request, `/api/v1/tasks/${t.id}/tickler`, { date });
   },
+  // A waiting-on item scoped to a project (the project page is the one list
+  // whose edit modal can hold a waiting task).
+  async projectWaiting(request, title, projectId, waitingOn = 'someone') {
+    const t = await createInbox(request, title);
+    return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'waiting', projectId, waitingOn });
+  },
   // A next action scoped to a project.
   async projectTask(request, title, projectId) {
     const t = await createInbox(request, title);

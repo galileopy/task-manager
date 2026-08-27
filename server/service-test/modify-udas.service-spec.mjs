@@ -49,8 +49,10 @@ describe('modify UDAs', () => {
     const { uuid } = await ctx.mcp.addTask({ description: 'set the string udas' });
     const { uuid: parentUuid } = await ctx.mcp.addTask({ description: 'the parent' });
 
+    // waitingon is only accepted on a task that ends up tagged waiting.
     const modified = await ctx.mcp.modifyTask({
       uuid,
+      tags: ['waiting'],
       context: '@computer',
       waitingon: 'the reviewer',
       gtdnote: 'a note worth keeping',
