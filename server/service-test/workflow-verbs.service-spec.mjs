@@ -43,8 +43,10 @@ describe('workflow verbs (capture / clarify / tickle)', () => {
     const t = await ctx.mcp.capture('renew the license');
     const done = await ctx.mcp.setTickler(t.uuid, '2099-01-01');
     assert.ok([...done.tags].includes('tick'), 'carries +tick');
-    assert.ok(!['in', 'next', 'waiting', 'someday'].some((g) => done.tags.includes(g)),
-      'GTD-state tags cleared');
+    // The bucket tag rides along: `+tick` marks a deferral on top of a state
+    // rather than replacing it, so this captured item is still `+in` and comes
+    // back to the inbox — not to a bucket nothing filed it in.
+    assert.ok([...done.tags].includes('in'), 'bucket kept');
     // A future wait parks the task out of the active set; the raw TW row carries
     // the wait date it will return on.
     assert.ok(done.wait, 'wait date set');

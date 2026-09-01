@@ -8,6 +8,7 @@ import {
   ERR_TASK_STARTED,
   ERR_TICK_NEEDS_DEFER,
   ERR_ANNOTATION_UNRESOLVED,
+  ERR_COMMAND_REFUSED,
 } from '@task-manager/mcp/service';
 import {
   ERR_CONTEXT_EXISTS,
@@ -82,6 +83,7 @@ const SERVICE_ERROR_STATUS = {
   [ERR_TASK_STARTED]: HTTP_BAD_REQUEST,
   [ERR_TICK_NEEDS_DEFER]: HTTP_BAD_REQUEST,
   [ERR_ANNOTATION_UNRESOLVED]: HTTP_BAD_REQUEST,
+  [ERR_COMMAND_REFUSED]: HTTP_BAD_REQUEST,
   [ERR_CONTEXT_EXISTS]: HTTP_CONFLICT,
   [ERR_CONTEXT_NOT_FOUND]: HTTP_NOT_FOUND,
 };
@@ -401,10 +403,12 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.json(toTaskRecord(tw));
   }));
 
-  // Move a task to the Tickler: tag `tick`, set wait+due to the picked date, and
-  // clear the GTD-state tags. A future `wait` parks the task out of the pending
-  // set until the date, so it drops off every list until then. Distinct from
-  // Someday (dateless). A date (YYYY-MM-DD) is required.
+  // Move a task to the Tickler: tag `tick` and set wait+due to the picked date.
+  // A future `wait` parks the task out of the pending set until the date, so it
+  // drops off every list until then. The task's bucket tag is left in place —
+  // `tick` defers a state rather than replacing it, so the task returns to the
+  // bucket it came from. Distinct from Someday (dateless). A date (YYYY-MM-DD)
+  // is required.
   //
   // Parity for the set_tickler tool. This is the ONLY route for the operation —
   // a second copy lived at POST /gtd/tickle (same service call, same event, uuid

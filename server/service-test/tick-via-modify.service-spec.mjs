@@ -73,4 +73,39 @@ describe('the tickler tag is set by set_tickler, not a bare modify', () => {
     assert.ok([...edited.tags].includes('tick'), 'still deferred');
     assert.equal(edited.gtdnote, 'a note', 'edit applied');
   });
+
+  // "Adds tick" and "keeps the tick it already has" are different writes, and
+  // only the first is what this guard is for. A replacement `tags` set that
+  // RETAINS tick on a task already deferred carries no new dateless tick — the
+  // wait that made it well-formed is still on the task and untouched. Reading
+  // the spec alone cannot tell the two apart, so the repair for a task whose
+  // bucket had been dropped was refused, leaving addTags as the only way back.
+  it('modify_task may restore a bucket tag alongside an existing tick (MCP)', async () => {
+    const t = await ctx.mcp.capture('restore the bucket over mcp');
+    await ctx.mcp.setTickler(t.uuid, FUTURE);
+
+    const edited = await ctx.mcp.modifyTask({ uuid: t.uuid, tags: ['someday', 'tick'] });
+    assert.deepEqual([...edited.tags].sort(), ['someday', 'tick'], 'bucket restored, still deferred');
+    assert.ok(edited.wait, 'and the return date is still there');
+  });
+
+  it('REST PATCH may restore a bucket tag alongside an existing tick', async () => {
+    const t = await ctx.mcp.capture('restore the bucket over rest');
+    await ctx.mcp.setTickler(t.uuid, FUTURE);
+
+    const res = await ctx.api.patchTask(t.uuid, { tags: ['someday', 'tick'] });
+    assert.equal(res.status, 200, `expected 200, got ${res.status}: ${JSON.stringify(res.body)}`);
+    assert.deepEqual([...(await tagsOf(t.uuid, 'restore the bucket over rest'))].sort(),
+      ['someday', 'tick']);
+  });
+
+  // The mirror of the above: a task that reached the dateless state before any
+  // of this existed must stay repairable, so a write that leaves its tick in
+  // place while fixing the bucket is not the moment to start refusing it.
+  it('a dateless tick can still be repaired rather than locked in place', async () => {
+    const { uuid } = await ctx.mcp.addTask({ description: 'dateless tick', tags: ['tick'] });
+
+    const repaired = await ctx.mcp.modifyTask({ uuid, addTags: ['someday'] });
+    assert.ok([...repaired.tags].includes('someday'), 'bucket added back');
+  });
 });

@@ -73,6 +73,10 @@ export class TestMcpClient {
   completeTask(uuid) {
     return this.#call('complete_task', { uuid });
   }
+  // Same call, for the cases where the store cannot reach `completed`.
+  completeTaskExpectingError(uuid) {
+    return this.#callExpectingError('complete_task', { uuid });
+  }
   startTask(uuid) {
     return this.#call('start_task', { uuid });
   }
