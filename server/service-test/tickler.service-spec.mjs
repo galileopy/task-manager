@@ -15,7 +15,7 @@ import assert from 'node:assert/strict';
 import { createTestContext } from './test-context.mjs';
 
 const FUTURE = '2099-01-01';
-const STATE_TAGS = ['in', 'next', 'waiting', 'someday'];
+const PAST_WAKE = '2020-01-01';
 
 describe('tickler: add a new one / set one on an existing task', () => {
   let ctx;
@@ -31,8 +31,20 @@ describe('tickler: add a new one / set one on an existing task', () => {
 
   const assertIsTickler = (tw) => {
     assert.ok([...tw.tags].includes('tick'), 'carries +tick');
-    assert.ok(!STATE_TAGS.some((g) => tw.tags.includes(g)), 'no GTD-state tag');
     assert.ok(tw.wait, 'wait date set');
+  };
+
+  const tagsOf = async (uuid) => {
+    const rows = await ctx.mcp.listTasks({ status: 'all' });
+    return rows.find((r) => r.uuid === uuid)?.tags || [];
+  };
+
+  // Where the dashboard would show a task, or nowhere.
+  const bucketsOn = async (uuid) => {
+    const dash = (await ctx.api.dashboard()).body;
+    return Object.entries(dash.states)
+      .filter(([, rows]) => rows.some((r) => r.uuid === uuid))
+      .map(([bucket]) => bucket);
   };
 
   // --- add_tickler: a new task, deferred in one call --------------------------
@@ -75,13 +87,52 @@ describe('tickler: add a new one / set one on an existing task', () => {
 
   // --- set_tickler: defer an existing task (the renamed verb) -----------------
 
-  it('set_tickler defers an existing task, clearing GTD-state tags (MCP)', async () => {
+  it('set_tickler defers an existing task, out of the inbox (MCP)', async () => {
     const cap = await ctx.mcp.capture('file taxes'); // arrives +in
     const done = await ctx.mcp.setTickler(cap.uuid, FUTURE);
     assertIsTickler(done);
 
     assert.ok((await ticklerIds()).includes(cap.uuid), 'moved into the tickler');
     assert.equal((await inboxUuidsMcp()).includes(cap.uuid), false, 'left the inbox');
+  });
+
+  // `+tick` is a deferral marker layered ON TOP of a bucket, not a competing
+  // bucket of its own — the taskrc contract spells it that way, and
+  // classifyState has no `tick` case at all. So a defer must leave the state tag
+  // alone. Collapsing `+someday +tick` down to `[tick]` loses the only record of
+  // which bucket the task came from, and the loss is silent until the date
+  // arrives and the task wakes up somewhere it was never filed.
+  it('set_tickler keeps the task’s bucket tag (MCP)', async () => {
+    const cap = await ctx.mcp.capture('deferred someday item');
+    await ctx.mcp.clarify({ uuid: cap.uuid, bucket: 'someday' });
+
+    const done = await ctx.mcp.setTickler(cap.uuid, FUTURE);
+    assertIsTickler(done);
+    assert.ok([...done.tags].includes('someday'), `bucket kept, got ${JSON.stringify(done.tags)}`);
+  });
+
+  it('POST /tasks/:id/tickler keeps the task’s bucket tag (REST)', async () => {
+    const cap = await ctx.mcp.capture('deferred someday item over rest');
+    await ctx.mcp.clarify({ uuid: cap.uuid, bucket: 'someday' });
+
+    const res = await ctx.api.setTickler(cap.uuid, FUTURE);
+    assert.equal(res.status, 200);
+
+    const tags = await tagsOf(cap.uuid);
+    assert.ok(tags.includes('someday'), `bucket kept, got ${JSON.stringify(tags)}`);
+    assert.ok(tags.includes('tick'), 'and deferred');
+  });
+
+  // The same rule stated as the symptom it prevents: this is what the user
+  // actually sees when the bucket is dropped. PATCH deferUntil — the third
+  // spelling of the same operation — already behaves this way, so a set_tickler
+  // that differs is also a parity break between two routes of one service.
+  it('a deferred someday task wakes back into someday, not the inbox', async () => {
+    const cap = await ctx.mcp.capture('someday item that wakes up');
+    await ctx.mcp.clarify({ uuid: cap.uuid, bucket: 'someday' });
+    await ctx.mcp.setTickler(cap.uuid, PAST_WAKE);
+
+    assert.deepEqual(await bucketsOn(cap.uuid), ['someday'], 'woke where it was filed');
   });
 });
 
