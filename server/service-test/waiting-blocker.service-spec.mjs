@@ -165,10 +165,16 @@ describe('waiting blocker is cleared when the waiting tag comes off', () => {
     assert.equal(done.waitingon, 'Ops');
   });
 
-  it('MCP tickle: deferring clears waitingon', async () => {
+  // Deferring is not leaving the bucket: a task blocked on Legal is still
+  // blocked on Legal while it sleeps, so `+tick` layers on and the blocker
+  // stays. The invariant the clear protects — waitingon only ever on a task
+  // tagged waiting — holds either way, and holds more plainly this way.
+  it('MCP tickle: deferring keeps the waiting bucket and its blocker', async () => {
     const t = await waitingTask('mcp tickle away');
     const done = await ctx.mcp.setTickler(t.uuid, '2099-01-01');
-    assert.ok(!done.waitingon, 'waitingon cleared');
+    assert.ok(done.tags.includes('waiting'), 'still waiting');
+    assert.ok(done.tags.includes('tick'), 'and now deferred');
+    assert.equal(done.waitingon, 'Legal', 'blocker kept');
   });
 
   it('REST PATCH: status off waiting clears the blocker', async () => {

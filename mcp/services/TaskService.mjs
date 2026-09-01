@@ -26,10 +26,17 @@ const MODIFY_ATTRS = new Set([
   'gtdparent',
 ]);
 
-// Taskwarrior `status:` values used as filters across queries. Kept local for
-// the same reason as GTD_TAG below — mirrors @task-manager/shared/vocab
-// TW_STATUS, keep the two in sync.
-const STATUS = { PENDING: 'pending', ALL: 'all', WAITING: 'waiting' };
+// Taskwarrior `status:` values used as filters across queries, and as the end
+// state a mutation is checked against (COMMAND_GOAL). Kept local for the same
+// reason as GTD_TAG below — mirrors @task-manager/shared/vocab TW_STATUS, keep
+// the two in sync.
+const STATUS = {
+  PENDING: 'pending',
+  ALL: 'all',
+  WAITING: 'waiting',
+  COMPLETED: 'completed',
+  DELETED: 'deleted',
+};
 
 // GTD vocabulary the workflow verbs (capture/clarify/tickle) operate on. Kept
 // local rather than importing @task-manager/shared so this service stays a
@@ -80,12 +87,61 @@ export const ERR_TASK_NOT_FOUND = 'TASK_NOT_FOUND';
 export const ERR_TASKWARRIOR_MISSING = 'TASKWARRIOR_MISSING';
 
 // Taskwarrior's own wording when a filter matches nothing on a write command.
+// This one really is on stderr; the per-task refusals below are not.
 const TW_NO_MATCH = 'No tasks specified.';
 
 function taskNotFound(uuid) {
   const err = new Error(`no task matches ${uuid}`);
   err.code = ERR_TASK_NOT_FOUND;
   return err;
+}
+
+// Marks a rejection caused by Taskwarrior refusing a command for the state the
+// task is in — completing a dropped task, and the like. The task resolved and
+// the store does not show what the verb asked for, so it is the caller's
+// mistake and a transport answers 400.
+export const ERR_COMMAND_REFUSED = 'COMMAND_REFUSED';
+
+/**
+ * The end state each mutation asks the store to hold — the verb's contract, and
+ * the only sound verdict on whether that verb landed.
+ *
+ * The exit code answers a different question: Taskwarrior exits non-zero when
+ * ANY task the filter matched was refused, while still committing the ones that
+ * succeeded. So a write can land and exit 1 in the same breath.
+ *
+ * Verbs absent here (annotate, denotate, modify) have no single end state to
+ * read back, so for them a non-zero exit stands as the failure it looks like.
+ */
+const COMMAND_GOAL = {
+  done: (task) => task?.status === STATUS.COMPLETED,
+  delete: (task) => task?.status === STATUS.DELETED,
+  start: (task) => Boolean(task?.start),
+  stop: (task) => task != null && !task.start,
+};
+
+/**
+ * Taskwarrior reports a per-task refusal on STDOUT — "Task 1 'x' is neither
+ * pending nor waiting.", "Task 1 'x' not started." — one line per task followed
+ * by a count summary, and leaves stderr empty. Reading only stderr therefore
+ * found nothing and the raw execFile rejection was rethrown: a bare "Command
+ * failed" naming the whole argv and no reason at all.
+ *
+ * So the reason comes off stdout, and off nothing else. Neither the execFile
+ * message nor stderr is reused — the first embeds the argv and the second the
+ * resolved taskrc path, and neither belongs in a response body. The original is
+ * kept as `cause` so a server log still has it.
+ */
+function commandRefused(command, err) {
+  const [reason] = String(err?.stdout || '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const refused = new Error(reason || `taskwarrior failed on \`${command}\``, { cause: err });
+  // No reason on stdout means this is not a refusal but an unexpected failure,
+  // so it stays uncoded and a transport answers 500.
+  if (reason) refused.code = ERR_COMMAND_REFUSED;
+  return refused;
 }
 
 // Marks a rejection caused by a write putting a task into the `waiting` bucket
@@ -426,10 +482,32 @@ export class TaskService {
     try {
       await this.#run([uuid, command, ...extra]);
     } catch (err) {
-      if (String(err?.stderr || '').includes(TW_NO_MATCH)) throw taskNotFound(uuid);
-      throw err;
+      await this.#assertCommandLanded(uuid, command, err);
     }
     return this.#readTask(uuid);
+  }
+
+  /**
+   * Whether a non-zero `task` exit actually means the write didn't happen —
+   * because often it doesn't. Taskwarrior refuses per task and still commits the
+   * rest, so the exit code is a verdict on the whole filter, not on this uuid.
+   * The store is the only thing that knows, so ask it.
+   *
+   * That makes these verbs idempotent, which is the honest reading: a task that
+   * is already completed IS completed, and reporting failure only sent callers
+   * into a retry that returned a second, different-looking error for the same
+   * settled state.
+   *
+   * The two genuine failures keep their own answers: an unresolvable uuid (the
+   * one refusal Taskwarrior does put on stderr) stays a not-found, and a task
+   * that resolved but never reached the asked-for state is refused with
+   * Taskwarrior's own reason.
+   */
+  async #assertCommandLanded(uuid, command, err) {
+    if (String(err?.stderr || '').includes(TW_NO_MATCH)) throw taskNotFound(uuid);
+    const reached = COMMAND_GOAL[command];
+    if (reached && reached(await this.#readTask(uuid))) return;
+    throw commandRefused(command, err);
   }
 
   // Every mutation answers with the stored task, so callers see what actually
@@ -532,18 +610,20 @@ export class TaskService {
   }
 
   /**
-   * GTD tickle — defer a task into the tickler in one call: tag `+tick`, set
-   * `wait`+`due` to the date (a future `wait` parks the task out of the pending
-   * set until then), and clear the GTD-state tags. `date` is YYYY-MM-DD.
+   * GTD tickle — defer a task into the tickler in one call: tag `+tick` and set
+   * `wait`+`due` to the date, a future `wait` parking the task out of the
+   * pending set until then. `date` is YYYY-MM-DD.
+   *
+   * The GTD-state tag is deliberately left alone. `+tick` is a deferral marker
+   * layered ON TOP of a bucket, not a bucket of its own — the taskrc contract
+   * says so and `classifyState` has no `tick` case, so a task stripped down to
+   * `[tick]` reads as inbox the moment its date arrives, and clarified work
+   * comes back unclarified with nothing recording where it had been filed.
+   * Ending the deferral is what bucketMoveSpec is for; deferring is not a move.
    */
   async tickle(uuid, { date } = {}) {
     if (!ISO_DATE.test(date || '')) throw new Error('tickle: date must be YYYY-MM-DD');
-    return this.modify(uuid, {
-      wait: date,
-      due: date,
-      addTags: [GTD_TAG.TICK],
-      removeTags: GTD_STATE_TAGS,
-    });
+    return this.modify(uuid, { wait: date, due: date, addTags: [GTD_TAG.TICK] });
   }
 
   /**
@@ -569,7 +649,7 @@ export class TaskService {
    */
   async modify(uuid, spec = {}) {
     const { tags, addTags = [], removeTags = [], ...attrs } = spec;
-    this.#assertTickHasDefer({ tags, addTags, attrs });
+    await this.#assertTickHasDefer(uuid, { tags, addTags, attrs });
     await this.#assertNotParkingStarted(uuid, { tags, addTags, attrs });
     await this.#assertBlockerNamed(uuid, { tags, addTags, attrs });
     const desiredTags = await this.#resolveTags(uuid, { tags, addTags, removeTags });
@@ -652,13 +732,26 @@ export class TaskService {
    *
    * Like the other guards, it fires only when a write ASKS to add the tag (via
    * `addTags` or a replacement `tags` set), never when a deferred task is merely
-   * carried along or the tag is being removed. Synchronous: the spec alone
-   * decides, no read of the task needed.
+   * carried along or the tag is being removed.
+   *
+   * "Adds tick" and "keeps the tick it already has" are different writes, and
+   * the spec alone cannot tell them apart — a replacement `tags` set naming
+   * `tick` looks identical either way. So the task's current tags decide:
+   * retaining a tick introduces no dateless tick, because the `wait` that made
+   * it well-formed is already on the task and this write does not touch it.
+   * Reading only the spec refused the repair for a task whose bucket tag had
+   * been dropped, leaving `addTags` as the one way back in.
+   *
+   * A task that reached the dateless state before any of this existed is left
+   * repairable for the same reason: fixing its bucket doesn't ask for the tick
+   * it is already wearing.
    */
-  #assertTickHasDefer({ tags, addTags, attrs }) {
+  async #assertTickHasDefer(uuid, { tags, addTags, attrs }) {
     const requested = [...addTags, ...(Array.isArray(tags) ? tags : [])];
     if (!requested.includes(GTD_TAG.TICK)) return;
     if (attrs.wait) return;
+    const current = await this.#readTask(uuid);
+    if ((current?.tags || []).includes(GTD_TAG.TICK)) return;
     throw tickNeedsDefer();
   }
 
