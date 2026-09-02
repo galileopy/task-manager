@@ -14,7 +14,8 @@
   "scripts": {
     "start": "node bin.mjs",
     "setup": "node setup.mjs",
-    "setup:default": "node setup.mjs --default"
+    "setup:default": "node setup.mjs --default",
+    "teardown": "node teardown.mjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",

@@ -26,7 +26,7 @@ import { promisify } from 'node:util';
 import { readFile, writeFile, copyFile, mkdir, access } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { resolveStore, TASKWARRIOR_INSTALL_HINT } from './config.mjs';
+import { resolveStore, DEFAULT_ENTRYPOINT_MARKERS, TASKWARRIOR_INSTALL_HINT } from './config.mjs';
 import { TaskService } from './services/TaskService.mjs';
 import {
   CONTRACT_BLOCK,
@@ -56,8 +56,7 @@ const {
 const LINK_DEFAULT = process.argv.includes('--default') || process.argv.includes('--link-default');
 const FORCE = process.argv.includes('--force');
 
-const DEFAULT_MARKER_START = '# === tasks-app default entrypoint — added by setup.mjs ===';
-const DEFAULT_MARKER_END = '# === end tasks-app default entrypoint ===';
+const { start: DEFAULT_MARKER_START, end: DEFAULT_MARKER_END } = DEFAULT_ENTRYPOINT_MARKERS;
 
 // How each source reads in the report. The store is shared, so "who configured
 // this" is a real question with more than one right answer.

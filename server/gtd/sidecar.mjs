@@ -61,7 +61,7 @@ const SCHEMA = `
 // A .db lives beside where the JSON sidecar did. Callers still pass the historic
 // sidecar path (config's sidecarPath); the DB is its sibling, and the JSON file
 // itself becomes an import source (see #importOnce).
-function deriveDbPath(p) {
+export function deriveDbPath(p) {
   if (p.endsWith('.db')) return p;
   if (p.endsWith('.json')) return `${p.slice(0, -'.json'.length)}.db`;
   return `${p}.db`;
