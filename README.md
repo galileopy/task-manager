@@ -25,22 +25,54 @@ pnpm run setup            # provisions both data homes (see below); idempotent
 pnpm dev              # runs the app on http://localhost:4173  (dashboard at /, MCP at /mcp)
 ```
 
+Run in the foreground it defaults to port **4173** (`PORT` overrides); the background
+service below sets `PORT=1024`, so the two modes never collide.
+
 `pnpm run setup` checks Taskwarrior is installed, installs the `.taskrc` **contract** the write
 path needs (7 UDAs + urgency coefficients), and creates the app data dir with an empty
 sidecar. It writes nothing that is already there, so it is safe to re-run.
 
+If something's off, run `pnpm doctor` — it reports Node, Taskwarrior, which store resolved,
+the contract, the app data dir, the background service and whether the server answers, in one
+pass. It exits non-zero only on a real fault; a service that isn't installed and a server
+that isn't running are reported as legitimate states.
+
 To run it continuously instead of in a terminal, install it as a background service:
 
 ```bash
-pnpm service install  # launchd (macOS) / systemd --user (Linux); serves http://localhost:1024
+pnpm service print    # render the unit to stdout, writes nothing — check it before installing
+pnpm service install  # launchd (macOS) / systemd --user (Linux); sets PORT=1024, so http://localhost:1024
 pnpm service status
 pnpm service uninstall
 ```
 
-Register the MCP with Claude Code (the stdio transport):
+The unit bakes in the environment it was rendered from. On the default store nothing is
+needed. A non-default store must be passed inline — `TASKS_ROOT=/path/to/store pnpm service
+install` (add `TASKS_APP_DATA=…` if that is non-default too) — since a plain shell exports
+neither, and the unit would otherwise pin Taskwarrior's own defaults (`~/.taskrc` +
+`~/.task`). Changing either later means reinstalling.
+
+Register the MCP with Claude Code. `--scope user` registers it for every project — without
+it the entry lands in whatever directory you ran the command from, which is rarely what a
+personal task manager wants.
 
 ```bash
-claude mcp add tasks -- node "$(pwd)/mcp/bin.mjs"
+claude mcp add --scope user tasks -- node "$(pwd)/mcp/bin.mjs"
+```
+
+Or over Streamable HTTP, against the running app (the service on 1024, or `pnpm dev` on 4173):
+
+```bash
+claude mcp add --scope user --transport http tasks http://localhost:1024/mcp
+```
+
+Stdio spawns its own process per session and needs no server running; HTTP shares the
+instance already serving the dashboard, and fails when nothing is listening.
+
+To unregister:
+
+```bash
+claude mcp remove tasks
 ```
 
 ## The two data homes
@@ -65,9 +97,10 @@ pnpm run setup:default
 
 ## The gtd plugin — a companion
 
-The store is shared with the **`gtd` Claude Code plugin** (marketplace `galileo-sf/skills`,
-plugin `gtd`). They are **two independently published artifacts**: either can be installed
-first, and neither requires the other.
+The store is shared with the **`gtd` Claude Code plugin** (marketplace `galileopy-skills`,
+published from the GitHub repo `galileopy/skills`, plugin `gtd`). They are **two
+independently published artifacts**: either can be installed first, and neither
+requires the other.
 
 - **This app** owns the `.taskrc` contract it writes and ranks by (the UDAs + urgency
   coefficients). `pnpm run setup` installs it, and defers to a store the plugin already configured.
@@ -80,14 +113,40 @@ skills are three inputs to one source of truth.
 ## Commands
 
 ```bash
-pnpm dev        # app in watch mode (http://localhost:4173)
-pnpm start      # app once
+pnpm dev        # app in watch mode (http://localhost:4173; PORT overrides)
+pnpm start      # app once (same default port)
 pnpm mcp        # stdio MCP server
 pnpm run setup      # install the Taskwarrior contract + provision app data (idempotent)
-pnpm service …  # print | install | status | uninstall the background service
+pnpm run teardown   # remove what setup wrote (see Uninstall; --dry-run to preview)
+pnpm doctor     # one health report: node, Taskwarrior, store, contract, app data, service, liveness
+pnpm service …  # print | install | status | uninstall the background service (PORT=1024)
 pnpm test       # service tests (node --test) — both transports, disposable store
 pnpm test:e2e   # Playwright E2E — real app on a disposable store
+pnpm run check:artifacts  # the committed frontend build artifacts match their sources
 ```
+
+## Uninstall
+
+Nothing here deletes data. Teardown removes only the two marker-delimited config blocks
+setup appended, and only when *we* wrote them — a contract block installed by the gtd
+plugin is left alone and reported, since removing it would break the plugin. Each file is
+backed up before it is written.
+
+```bash
+pnpm service uninstall     # stop and remove the background service unit
+pnpm run teardown --dry-run   # preview; read-only
+pnpm run teardown          # remove the .taskrc contract block + the ~/.taskrc default entrypoint
+claude mcp remove tasks    # drop the stdio MCP registration
+```
+
+Then, by hand, if you mean to:
+
+```bash
+rm -rf ~/.local/state/task-manager   # our app data: sidecar DB + logs (path from `pnpm doctor`)
+rm -rf ~/.task ~/.taskrc             # the Taskwarrior store — Taskwarrior's, not ours; it holds your tasks
+```
+
+`pnpm run teardown` prints both lines with your resolved paths already filled in.
 
 ## Testing
 
@@ -99,8 +158,16 @@ Two suites, both against a **disposable** store that can never touch the real on
 - **E2E** (`pnpm test:e2e`) — Playwright drives the real app on a fresh store, asserting each
   write twice (UI outcome and store outcome). See `e2e/README.md`.
 
+The frontend's `app/*-elm.js` and `app/app.css` are **committed build artifacts**, so editing
+`app/src/*.elm` or `app/tailwind.src.css` without rebuilding ships a stale page silently.
+`pnpm run check:artifacts` rebuilds every page and the CSS to a temp dir and byte-compares
+(a few seconds, off elm's cache); `pnpm --filter @task-manager/app build` regenerates them.
+It is deliberately *not* part of `pnpm test` — that suite is the store-backed service tests,
+and a frontend build check has no business failing it.
+
 ## Where to look
 
 - Architecture, the store/app-data model, the implementation loop → **`CLAUDE.md`**
 - The service, dashboard data/write pipeline, launchd lifecycle → **`server/CLAUDE.md`**
 - The MCP tools + registration → **`mcp/tools/`**, **`mcp/server.mjs`**
+- A throwaway Monomer/Haskell spike on the app shell — unbuilt, its own toolchain → **`app-hs/README.md`**

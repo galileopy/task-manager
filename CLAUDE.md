@@ -13,7 +13,8 @@ store, never the real one): `node --test` **service tests** and a **Playwright**
 see Commands and Testing below.
 
 The app runs continuously as a launchd service on **`http://localhost:1024`** (dashboard at
-`/`, MCP at `/mcp`). See `server/CLAUDE.md` for the service, its render/data pipeline, and
+`/`, MCP at `/mcp`) — the unit sets `PORT=1024`; run by hand (`pnpm dev`/`pnpm start`) it
+defaults to `4173`. See `server/CLAUDE.md` for the service, its render/data pipeline, and
 launchd lifecycle.
 
 **We are a layer around Taskwarrior — not a replacement for it, and not a distributor of
@@ -47,9 +48,10 @@ it.** Decided 2026-08-06, and it settles two questions that keep coming back:
 | Dir | Package | Role |
 |-----|---------|------|
 | `server/` | `@task-manager/server` | Express app. Hosts the static SPA (`GET /` → `app/dashboard.html`), the `GET /api/v1/dashboard` and `GET /api/v1/done` view models, the task **write** routes (`POST /tasks…`), the GTD REST API (`server/gtd/api.mjs`, `/api/v1/*` PATCH etc.), and mounts the MCP at `/mcp` via `registerMcp`. **Has its own `CLAUDE.md`**. |
-| `app/` | `@task-manager/app` | The static frontend, **written in Elm**. Sources live in `app/src/` (one module per page + shared `Api`/`Ui`/`Dates`/`Catalog`/`CatalogTable`/`ProjectTable`/`BucketPage` — `Catalog` is the pure catalog-table half every list page and the Done page share (row shape, filters, sorters, row cells); `CatalogTable` adds the writable half (row actions, popover menu, inline note/tickler/blocker forms, the copy-id port, the filter toolbar) and is embedded by the dashboard, Today, Ready, Someday, Tickler, Waiting, Project detail and the Weekly review's three aging lists; `ProjectTable` is its **sibling** for project rows (a project is not a `Catalog.Task`) — same visual language and same toolbar idiom, no state of its own, every row action supplied by the host — shared by the Projects page ("Open project") and the Weekly review's stuck/overdue panels ("Mark reviewed"); `BucketPage` is the program factory the three single-bucket pages share. The pre-catalog card list `TaskList.elm` is gone); each page compiles to a committed `app/<page>-elm.js` mounted by its `app/<page>.html` (`Elm.<Module>.init({node, flags})`). Multi-page (dashboard, done, inbox, waiting, someday, today, project(s), ready, tickler, weekly-review, settings, capture); `base.js` keeps only the page shell (nav, theme, command palette). CSS is built by the Tailwind CLI from `tailwind.src.css` (which `@source`-scans the `.elm` sources) into the committed `app.css` (`pnpm --filter @task-manager/app css` / `css:build`) — edit `tailwind.src.css`, never `app.css`. Served by `@task-manager/server`. Compile: `ELM=$(find ../node_modules/.pnpm/elm* -name elm -type f -path '*bin*' | head -1); "$ELM" make src/<Module>.elm --optimize --output=<page>-elm.js` from `app/` (npx does not work). |
+| `app/` | `@task-manager/app` | The static frontend, **written in Elm**. Sources live in `app/src/` (one module per page + shared `Api`/`Ui`/`Dates`/`Catalog`/`CatalogTable`/`ProjectTable`/`BucketPage` — `Catalog` is the pure catalog-table half every list page and the Done page share (row shape, filters, sorters, row cells); `CatalogTable` adds the writable half (row actions, popover menu, inline note/tickler/blocker forms, the copy-id port, the filter toolbar) and is embedded by the dashboard, Today, Ready, Someday, Tickler, Waiting, Project detail and the Weekly review's three aging lists; `ProjectTable` is its **sibling** for project rows (a project is not a `Catalog.Task`) — same visual language and same toolbar idiom, no state of its own, every row action supplied by the host — shared by the Projects page ("Open project") and the Weekly review's stuck/overdue panels ("Mark reviewed"); `BucketPage` is the program factory the three single-bucket pages share. The pre-catalog card list `TaskList.elm` is gone); each page compiles to a committed `app/<page>-elm.js` mounted by its `app/<page>.html` (`Elm.<Module>.init({node, flags})`). Multi-page (dashboard, done, inbox, waiting, someday, today, project(s), ready, tickler, weekly-review, settings, capture); `base.js` keeps only the page shell (nav, theme, command palette). CSS is built by the Tailwind CLI from `tailwind.src.css` (which `@source`-scans the `.elm` sources) into the committed `app.css` (`pnpm --filter @task-manager/app css` / `css:build`) — edit `tailwind.src.css`, never `app.css`. Served by `@task-manager/server`. Compile one page: `ELM=$(find ../node_modules/.pnpm/elm* -name elm -type f -path '*bin*' | head -1); "$ELM" make src/<Module>.elm --optimize --output=<page>-elm.js` from `app/` (npx does not work); all pages + the CSS: `pnpm --filter @task-manager/app build` (`app/build.mjs`, which reads the page→module map out of each `<page>.html`'s `Elm.<Module>.init`). Both artifacts are **committed**, so a source edit without a rebuild ships a stale page — `pnpm run check:artifacts` (`app/check-fresh.mjs`) catches it. |
 | `mcp/` | `@task-manager/mcp` | The Taskwarrior MCP core. `config.mjs` (`@task-manager/mcp/config`) resolves **two data homes** — the Taskwarrior store (`TASKS_ROOT` → `$XDG_DATA_HOME/tasks` → `$HOME`, the last giving Taskwarrior's own defaults `~/.taskrc` + `~/.task`) and our own app data dir (`TASKS_APP_DATA` → `$XDG_STATE_HOME/task-manager` → `~/.local/state/task-manager`, holding the sidecar + logs — our state, never inside `~/.task`); `resolveStore` is a pure function of the env it is handed, and `assertStoreReady` refuses a root that holds no store. `services/TaskService.mjs` is the single wrapper around the `task` CLI (async `execFile`; the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags + JSON parsing live here). `tools/` are the MCP tools; `server.mjs`/`registerMcp` mount them; `bin.mjs` is the standalone stdio MCP (`claude mcp` server `tasks`); `contract.mjs` (`@task-manager/mcp/contract`) defines the versioned `.taskrc` contract and reads a store's status against it, from the single spelling in `taskrc.contract-snippet`; `setup.mjs` installs that contract (idempotent, defers to a store the gtd plugin already configured) and, with `--default`, makes the store the machine default (`~/.taskrc`) so a bare `task` resolves to it. |
 | `shared/` | `@task-manager/shared` | Cross-package constants — `vocab.js` exports `TAG`, `TW_STATUS`/`STATUS` (the GTD tag + status vocabulary). Imported by both server and app (`@task-manager/shared/vocab`). |
+| `app-hs/` | — | **Spike, not a surface** (`README.md`, `setup.sh`, `cabal.project`): a Monomer/Haskell reproduction of the app shell (collapsible rail + theme toggle only — no HTTP, no task data), asking whether Monomer could carry a desktop client. Its own GHC/SDL2 toolchain, and the Haskell has never been compiled. Read `app-hs/README.md` first; the work is tracked under `project:tasks-app.haskell`. |
 | `orchestrator/` | — | **Design-stage only** (`DESIGN.md`, no code yet): a queue-driven system for dispatching coding work to autonomous Claude workers in tmux panes via the `tasks` MCP. Read `DESIGN.md` before assuming anything here is implemented. |
 
 ## How the pieces connect
@@ -98,9 +100,10 @@ it.** Decided 2026-08-06, and it settles two questions that keep coming back:
   import in a `meta` row so it never re-seeds. It's the second store behind the GTD REST
   API (`server/gtd/api.mjs`), distinct from the `task` store `TaskService` owns.
 - **The Taskwarrior config is a versioned contract, and we own what we use.** The store
-  is shared with the **`gtd` Claude Code plugin** (published at `galileo-sf/skills`,
-  plugin `gtd`) — two independently published artifacts, either installable first,
-  neither requiring the other. `mcp/taskrc.contract-snippet` is our half, spelled once:
+  is shared with the **`gtd` Claude Code plugin** (marketplace `galileopy-skills`,
+  published from the GitHub repo `galileopy/skills`, plugin `gtd`) — two
+  independently published artifacts, either installable first, neither requiring
+  the other. `mcp/taskrc.contract-snippet` is our half, spelled once:
   the seven UDAs `TaskService.modify()` / the PATCH path write, and the urgency
   coefficients `TaskService.list()` and the dashboard rank by. The plugin's reports,
   contexts, aliases and theme are **not** ours — only its skills read them.
@@ -124,7 +127,7 @@ it.** Decided 2026-08-06, and it settles two questions that keep coming back:
     contract-wrapped portion out and installs only what is *its* — reports, contexts,
     settings, theme, aliases. So *plugin-then-app* and *app-then-plugin* both end with
     exactly one contract block. (This was a real gap until gtd 0.13.0 / `a60281d` in
-    the plugin repo, `galileopy/skills`.) The dependency runs both ways: if the app's
+    the plugin's GitHub repo, `galileopy/skills`.) The dependency runs both ways: if the app's
     `contract-version` moves past 1, the plugin's snippet needs the same bump.
 
 - **We own the operations, so we don't brand them.** Every MCP tool is `verb_noun`
@@ -153,6 +156,7 @@ pnpm run setup     # @task-manager/mcp — install the required Taskwarrior UDAs
 pnpm run setup:default  # …and make this store the machine default (~/.taskrc)
 pnpm test     # @task-manager/server service tests (node --test, NODE_ENV=test enforced)
 pnpm test:e2e # Playwright E2E suite (real app on a disposable store, :4199) — see e2e/README.md
+pnpm run check:artifacts  # committed app/*-elm.js + app/app.css match a fresh build of their sources
 ```
 
 **`run` is required on setup, and only on setup.** `setup` is a *built-in pnpm
@@ -206,6 +210,13 @@ pnpm --filter @task-manager/app css:build  # one-shot minified build of app.css
 ```
 
 Edit `app/tailwind.src.css` (the source), never `app/app.css` (the built, committed output).
+
+Because both `app/*-elm.js` and `app/app.css` are committed, freshness is checked by
+rebuilding, not by trusting mtimes: `pnpm run check:artifacts` compiles every page and the
+CSS into a temp dir with the workspace's own pinned elm / Tailwind CLI and byte-compares
+against the committed files (~3s; elm's output is byte-stable for a given compiler). It is a
+separate root script rather than part of `pnpm test`, which is the store-backed service
+suite. `pnpm --filter @task-manager/app build` regenerates every artifact.
 
 Normally you don't run these — the server is a launchd service (`server/CLAUDE.md`).
 
