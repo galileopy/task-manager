@@ -163,6 +163,17 @@ export async function assertTaskwarriorInstalled(tasks) {
   }
 }
 
+/**
+ * The block `setup.mjs --default` writes into `~/.taskrc` to make a store the
+ * machine default, and `teardown.mjs` takes back out. Spelled here, once, so the
+ * writer and the remover cannot drift apart — a renamed marker on one side would
+ * otherwise leave the block stranded in the file forever.
+ */
+export const DEFAULT_ENTRYPOINT_MARKERS = Object.freeze({
+  start: '# === tasks-app default entrypoint — added by setup.mjs ===',
+  end: '# === end tasks-app default entrypoint ===',
+});
+
 /** One-line summary for startup logs and the installer's doctor output. */
 export function describeStore(store) {
   return (

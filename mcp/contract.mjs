@@ -157,6 +157,40 @@ function isSet(show, key) {
   return new RegExp(`^${key.replace(/\./g, '\\.')}=`, 'm').test(show);
 }
 
+/**
+ * Cut every marker-delimited block out of a config file's text — the inverse of
+ * the append `setup.mjs` does, and the one piece of teardown worth having as a
+ * pure function: it is all of the file surgery, and it is testable without a
+ * store, a HOME, or the `task` binary.
+ *
+ * Whole lines only, and the blank line the append put in front of the block goes
+ * with it, so removing a block that was appended by setup restores the file
+ * byte-for-byte. A start marker with no matching end is left alone and reported
+ * — a truncated or hand-edited file is not something to guess at.
+ *
+ * @param {string} text - the file's contents.
+ * @param {{start: string, end: string}} markers - the block's delimiter lines.
+ * @returns {{text: string, removed: number, unterminated: boolean}}
+ */
+export function removeMarkedBlocks(text, { start, end }) {
+  let out = text;
+  let removed = 0;
+  for (;;) {
+    const from = out.indexOf(start);
+    if (from === -1) return { text: out, removed, unterminated: false };
+    const endAt = out.indexOf(end, from);
+    if (endAt === -1) return { text: out, removed, unterminated: true };
+    const lineStart = out.lastIndexOf('\n', from) + 1;
+    const lineEnd = out.indexOf('\n', endAt + end.length);
+    const after = lineEnd === -1 ? out.length : lineEnd + 1;
+    out = `${out.slice(0, lineStart).replace(/\n{2,}$/, '\n')}${out.slice(after)}`;
+    removed += 1;
+  }
+}
+
+/** The contract block's own markers, for `removeMarkedBlocks`. */
+export const CONTRACT_MARKERS = Object.freeze({ start: MARKER_START, end: MARKER_END });
+
 function parseVersion(text) {
   const match = new RegExp(`^${VERSION_KEY}(\\d+)`, 'm').exec(text);
   return match ? Number(match[1]) : null;
