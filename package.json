@@ -10,11 +10,14 @@
     "dev": "pnpm --filter @task-manager/server dev",
     "start": "pnpm --filter @task-manager/server start",
     "mcp": "pnpm --filter @task-manager/mcp start",
+    "doctor": "node doctor.mjs",
     "setup": "pnpm --filter @task-manager/mcp run setup",
     "setup:default": "pnpm --filter @task-manager/mcp run setup:default",
+    "teardown": "pnpm --filter @task-manager/mcp run teardown",
     "service": "pnpm --filter @task-manager/server service",
     "test": "pnpm --filter @task-manager/server test",
-    "test:e2e": "playwright test --config e2e/playwright.config.mjs"
+    "test:e2e": "playwright test --config e2e/playwright.config.mjs",
+    "check:artifacts": "pnpm --filter @task-manager/app run check:fresh"
   },
   "devDependencies": {
     "@playwright/test": "^1.61.1",
