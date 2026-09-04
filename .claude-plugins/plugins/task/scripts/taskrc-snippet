@@ -1,0 +1,147 @@
+# GTD Configuration for Taskwarrior
+#
+# Appended to the user's .taskrc by `/task:setup`. The init skill is responsible
+# for resolving naming conflicts (e.g. an existing `report.next`) before this
+# snippet lands — see skills/init/SKILL.md.
+#
+# Tag vocabulary used by these reports:
+#   +in        inbox (unprocessed)
+#   +next      next action (clarified, ready to do)
+#   +waiting   delegated / waiting on someone
+#   +someday   someday/maybe
+#   +tick      tickler (re-surfaces on `wait` date)
+#   +legacy    pre-GTD task left untriaged (see /task:import / /task:review)
+#   +@<ctx>    context (computer, office, home, phone, online, errands, anywhere)
+
+# ============================================================================
+# INBOX REPORT — items captured but not yet clarified
+# ============================================================================
+
+report.in.columns=id,description
+report.in.description=Inbox
+report.in.filter=status:pending limit:page (+in)
+report.in.labels=ID,Description
+
+# ============================================================================
+# NEXT ACTIONS REPORT — clarified, ready to do, sorted by urgency
+# ============================================================================
+
+report.next.columns=id,start.age,entry.age,depends,priority,project,tags,recur,scheduled.countdown,due.relative,until.remaining,description,urgency
+report.next.description=Most urgent tasks
+report.next.filter=status:pending limit:page (+next)
+report.next.labels=ID,Active,Age,Deps,P,Project,Tag,Recur,S,Due,Until,Description,Urg
+report.next.sort=urgency-
+
+# ============================================================================
+# WAITING REPORT — delegated, with annotation of who/what
+# ============================================================================
+
+report.waiting.columns=id,description,annotations
+report.waiting.description=Waiting items
+report.waiting.filter=status:pending limit:page (+waiting or +@waiting_for)
+report.waiting.labels=ID,Description,Waiting For
+
+# ============================================================================
+# SOMEDAY/MAYBE REPORT
+# ============================================================================
+
+report.someday.columns=id,description,tags
+report.someday.description=Someday/Maybe
+report.someday.filter=status:pending limit:page (+someday)
+report.someday.labels=ID,Description,Tags
+
+# ============================================================================
+# READY REPORT — what you can actually do right now (respects context)
+# ============================================================================
+
+report.ready.columns=id,start.age,priority,project,tags,recur.indicator,scheduled.countdown,due,until.remaining,description.count,urgency
+report.ready.description=Tasks that are ready to work on
+report.ready.filter=+READY -COMPLETED -DELETED limit:page
+report.ready.labels=ID,Active,P,Project,Tags,R,Sched,Due,Until,Description,Urg
+report.ready.sort=urgency-
+
+# ============================================================================
+# CONTEXTS — where/how a task can be done
+# ============================================================================
+
+context.work=+@work or +@office or +@computer
+context.home=+@home
+context.errands=+@errands
+context.phone=+@phone
+context.online=+@online
+
+# ============================================================================
+# CUSTOM ATTRIBUTES (UDAs)
+# ============================================================================
+
+# The UDA + urgency block below is a versioned contract shared with the
+# Taskwarrior web-app (`~/repos/tasks/workspace`). Both installers write these
+# same keys with these same values; the marker + version let either side detect
+# the other's block and avoid duplicating it. If the app's contract-version
+# moves past 1, bump the `# contract-version=` line here to match.
+# === gtd-taskrc-contract ===
+# contract-version=1
+
+# Brain power required (High/Medium/Low)
+uda.brainpower.type=string
+uda.brainpower.label=BrainPower
+uda.brainpower.values=H,M,L
+uda.brainpower.default=M
+
+# Time estimate (in minutes)
+uda.estimate.type=numeric
+uda.estimate.label=Estimate
+uda.estimate.default=30
+
+# Energy level required
+uda.energy.type=string
+uda.energy.label=Energy
+uda.energy.values=high,medium,low
+uda.energy.default=medium
+
+# === Web-app UDAs (tasks-server /api/v1 + TaskService.modify) ===
+# No uda.context.values: the managed-contexts list is dynamic, validated in
+# the API layer — a fixed enum would make Taskwarrior reject new contexts.
+# Note: gtdparent, NOT parent — `parent` is a reserved core attribute.
+uda.context.type=string
+uda.context.label=Context
+uda.waitingon.type=string
+uda.waitingon.label=WaitingOn
+uda.gtdnote.type=string
+uda.gtdnote.label=Notes
+uda.gtdparent.type=string
+uda.gtdparent.label=ParentTask
+
+# ============================================================================
+# URGENCY COEFFICIENTS — keep inbox/waiting/someday out of main views,
+# push +next to the top.
+# ============================================================================
+
+urgency.user.tag.in.coefficient=-10.0
+urgency.user.tag.next.coefficient=15.0
+urgency.user.tag.waiting.coefficient=-5.0
+urgency.user.tag.someday.coefficient=-10.0
+
+urgency.uda.priority.H.coefficient=6.0
+urgency.uda.priority.M.coefficient=3.0
+urgency.uda.priority.L.coefficient=1.0
+# === end gtd-taskrc-contract ===
+
+# ============================================================================
+# GENERAL SETTINGS
+# ============================================================================
+
+confirmation=no
+rc.defaultwidth=0
+
+# Optional dark theme — adjust path or remove if not present on your system.
+include /usr/local/share/doc/task/rc/dark-256.theme
+
+# ============================================================================
+# ALIASES
+# ============================================================================
+
+alias.burndown=burndown.daily
+alias.ghistory=ghistory.monthly
+alias.history=history.monthly
+alias.rm=delete

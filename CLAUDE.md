@@ -122,12 +122,17 @@ names in this table are the workspace's, for `pnpm --filter`.
   import in a `meta` row so it never re-seeds. It's the second store behind the GTD REST
   API (`server/gtd/api.mjs`), distinct from the `task` store `TaskService` owns.
 - **The Taskwarrior config is a versioned contract, and we own what we use.** The store
-  is shared with the **`task` Claude Code plugin** (v1.0.0, the rename of the former
-  `gtd` plugin; skills `/task:capture|check|clarify|engage|review|import|setup`). It is
-  published from the GitHub repo `galileopy/skills` (marketplace `galileopy-skills`) and
-  **also bundled in this package** under `.claude-plugins/` (its own marketplace,
-  `task-manager`, copied in at release) — install one copy or the other. App and plugin are
-  independently installable, either first, neither requiring the other. `mcp/taskrc.contract-snippet` is our half, spelled once:
+  is shared with the **`task` Claude Code plugin** (skills
+  `/task:capture|check|clarify|engage|review|import|setup`), whose **only home is this
+  repo**: `.claude-plugins/plugins/task/`, served by the bundled marketplace
+  `.claude-plugins/.claude-plugin/marketplace.json` (name `task-manager`) and shipped in
+  the npm tarball. The plugin (`plugin.json`, mirrored into the marketplace entry) and the
+  package (`package.json`) version independently — do not sync them. App and plugin are
+  independently installable, either first, neither requiring the other. **Store resolution
+  is duplicated on purpose and must move together:** `plugins/task/scripts/task-env.sh`
+  mirrors `mcp/config.mjs`'s precedence (`TASKS_ROOT` → `XDG_DATA_HOME` → `HOME`, with
+  `TASKRC`/`TASKDATA` overriding); edit one, edit the other, or a skill and the dashboard
+  read different stores. `task-manager doctor` shows what each resolved. `mcp/taskrc.contract-snippet` is our half, spelled once:
   the seven UDAs `TaskService.modify()` / the PATCH path write, and the urgency
   coefficients `TaskService.list()` and the dashboard rank by. The plugin's reports,
   contexts, aliases and theme are **not** ours — only its skills read them.
@@ -150,9 +155,9 @@ names in this table are the workspace's, for `pnpm --filter`.
     greps for them before appending: seeing the app's block, it splices the
     contract-wrapped portion out and installs only what is *its* — reports, contexts,
     settings, theme, aliases. So *plugin-then-app* and *app-then-plugin* both end with
-    exactly one contract block. (This was a real gap until gtd 0.13.0 / `a60281d`, before the rename, in
-    the plugin's GitHub repo, `galileopy/skills`.) The dependency runs both ways: if the app's
-    `contract-version` moves past 1, the plugin's snippet needs the same bump.
+    exactly one contract block. The dependency runs both ways: if the app's
+    `contract-version` moves past 1, the plugin's `scripts/taskrc-snippet` needs the same
+    bump — same repo now, same commit.
 
 - **We own the operations, so we don't brand them.** Every MCP tool is `verb_noun`
   (`add_task`, `capture_task`, `clarify_task`, `list_tickler`, `set_tickler`) and every
