@@ -1,9 +1,14 @@
 name: release
 
 # A `v*` tag publishes @galileopy/task-manager to npm. The tag must match the
-# version in package.json — bump, commit, tag, push the tag. Needs the NPM_TOKEN
-# repository secret (an npm granular access token with publish rights on the
-# @galileopy scope).
+# version in package.json — bump, commit, tag, push the tag.
+#
+# Auth is npm Trusted Publishing (OIDC): no token, no secret. On npmjs.com the
+# package's Settings → Publishing access lists this repo + this workflow file
+# (release.yml) as a trusted publisher; `id-token: write` below is what lets the
+# job prove it is that workflow. The FIRST release of the package is published
+# by hand from a maintainer's machine (`npm publish`), because npm only lets a
+# trusted publisher be attached to a package that already exists.
 on:
   push:
     tags: ['v*']
@@ -36,10 +41,10 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check:artifacts
       - run: pnpm test
-      - name: Publish to npm
+      # Trusted Publishing needs npm ≥ 11.5.1; Node 22 ships an older one.
+      - run: npm install -g npm@latest
+      - name: Publish to npm (trusted publishing, with provenance)
         run: npm publish --provenance --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
       - name: GitHub release with the tarball
         run: |
           npm pack
