@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { stripId } from './present.mjs';
+import { present, stripId } from './present.mjs';
+import { TITLE_RULE, UNIT_RULE } from '../services/title.mjs';
 
 /** @implements {import('../types/IServerTool.mjs').IServerTool} */
 export class AddTicklerTool {
@@ -12,8 +13,12 @@ leaves the pending set until then and shows only in the tickler (never the
 inbox). Use this for "remind me about X on <date>" without a separate clarify
 step. To defer a task that already exists, use set_tickler instead.
 
+${TITLE_RULE}
+
+${UNIT_RULE}
+
 Parameters:
-  - description: The task text. (required)
+  - description: The task title. (required)
   - date: The return date, YYYY-MM-DD (required).
 
 Returns:
@@ -21,7 +26,7 @@ Returns:
   `.trim();
 
   inputSchema = z.object({
-    description: z.string().min(1).describe('The task text.'),
+    description: z.string().min(1).describe('The task title — one short line; context goes in annotations.'),
     date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('Return date, YYYY-MM-DD.'),
   });
 
@@ -31,6 +36,6 @@ Returns:
 
   async execute({ description, date }) {
     const task = await this.tasks.addTickler(description, { date });
-    return { content: [{ type: 'text', text: JSON.stringify(stripId(task), null, 2) }] };
+    return present(this.tasks.titleAdvisory(stripId(task), description));
   }
 }

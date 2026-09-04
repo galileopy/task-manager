@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { stripId } from './present.mjs';
+import { present, stripId } from './present.mjs';
 
 /** @implements {import('../types/IServerTool.mjs').IServerTool} */
 export class CompleteTaskTool {
@@ -28,6 +28,6 @@ Returns:
 
   async execute({ uuid }) {
     const task = await this.tasks.done(uuid);
-    return { content: [{ type: 'text', text: JSON.stringify(stripId(task), null, 2) }] };
+    return present(stripId(task));
   }
 }

@@ -274,7 +274,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     const record = toTaskRecord(await tasks.addTickler(description, { date }));
     await appendEvent(record.id, null, EVENT_CREATED, { title: description });
     await appendEvent(record.id, null, EVENT_DEFERRED, { deferUntil: date });
-    res.status(HTTP_CREATED).json(record);
+    res.status(HTTP_CREATED).json(tasks.titleAdvisory(record, description));
   }));
 
   // Capture: a decision-free inbox drop (+in, no project). Parity for the
@@ -286,7 +286,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     const tw = await tasks.capture(description);
     const record = toTaskRecord(tw);
     await appendEvent(record.id, null, EVENT_CREATED, { title: description });
-    res.status(HTTP_CREATED).json(record);
+    res.status(HTTP_CREATED).json(tasks.titleAdvisory(record, description));
   }));
 
   // Clarify: sort an inbox task into a bucket (next/waiting/someday). Parity
@@ -347,7 +347,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     const tw = await tasks.add(title, { tags: ['in'] });
     const record = toTaskRecord(tw);
     await appendEvent(record.id, null, EVENT_CREATED, { title });
-    res.status(HTTP_CREATED).json(record);
+    res.status(HTTP_CREATED).json(tasks.titleAdvisory(record, title));
   }));
 
   // Record the event that best describes a PATCH: a completion, a re-bucket
@@ -386,7 +386,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     let tw = await tasks.modify(id, buildModifySpec(body));
     if (body.status === STATUS.DONE) tw = await tasks.done(id);
     await recordPatchEvent(id, body, current);
-    res.json(toTaskRecord(tw));
+    res.json(tasks.titleAdvisory(toTaskRecord(tw), body.title));
   }));
 
   r.post('/tasks/:id/complete', json, asyncRoute(async (req, res) => {

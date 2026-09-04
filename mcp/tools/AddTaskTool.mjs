@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { stripId } from './present.mjs';
+import { present, stripId } from './present.mjs';
+import { TITLE_RULE, UNIT_RULE } from '../services/title.mjs';
 
 /** @implements {import('../types/IServerTool.mjs').IServerTool} */
 export class AddTaskTool {
@@ -8,8 +9,12 @@ export class AddTaskTool {
   description = `
 Create a new Taskwarrior task.
 
+${TITLE_RULE}
+
+${UNIT_RULE}
+
 Parameters:
-  - description: The task description (required).
+  - description: The task title (required).
   - project: Project name to file it under.
   - tags: Array of tags to attach (without leading "+").
   - priority: One of "H", "M", "L".
@@ -20,7 +25,7 @@ Returns:
   `.trim();
 
   inputSchema = z.object({
-    description: z.string().min(1).describe('The task description.'),
+    description: z.string().min(1).describe('The task title — one short line; context goes in annotations.'),
     project: z.string().optional().describe('Project name to file the task under.'),
     tags: z
       .array(z.string())
@@ -40,6 +45,6 @@ Returns:
   async execute(input) {
     const { description, ...opts } = input;
     const task = await this.tasks.add(description, opts);
-    return { content: [{ type: 'text', text: JSON.stringify(stripId(task), null, 2) }] };
+    return present(this.tasks.titleAdvisory(stripId(task), description));
   }
 }

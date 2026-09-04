@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { present } from './present.mjs';
 
 /** @implements {import('../types/IServerTool.mjs').IServerTool} */
 export class StoreContractTool {
@@ -28,6 +29,6 @@ Returns a JSON object:
 
   async execute() {
     const status = await this.tasks.contractStatus();
-    return { content: [{ type: 'text', text: JSON.stringify(status, null, 2) }] };
+    return present(status);
   }
 }
