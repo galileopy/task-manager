@@ -17,8 +17,8 @@ import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TaskService } from '@task-manager/mcp/service';
-import { MARKER_START, SOURCE } from '@task-manager/mcp/contract';
+import { TaskService } from '../../mcp/services/TaskService.mjs';
+import { MARKER_START, SOURCE } from '../../mcp/contract.mjs';
 import { loadConfig } from './service-test.config.mjs';
 
 const execFileAsync = promisify(execFile);

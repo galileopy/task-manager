@@ -3,13 +3,8 @@
   "private": true,
   "type": "module",
   "version": "0.1.0",
-  "bin": { "tasks-mcp": "./bin.mjs" },
-  "exports": {
-    ".": "./server.mjs",
-    "./service": "./services/TaskService.mjs",
-    "./gtd-state": "./services/gtd-state.mjs",
-    "./config": "./config.mjs",
-    "./contract": "./contract.mjs"
+  "bin": {
+    "tasks-mcp": "./bin.mjs"
   },
   "scripts": {
     "start": "node bin.mjs",
@@ -17,9 +12,11 @@
     "setup:default": "node setup.mjs --default",
     "teardown": "node teardown.mjs"
   },
-  "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
-    "express": "^4.21.0",
-    "zod": "^4.4.3"
+  "exports": {
+    ".": "./server.mjs",
+    "./service": "./services/TaskService.mjs",
+    "./gtd-state": "./services/gtd-state.mjs",
+    "./config": "./config.mjs",
+    "./contract": "./contract.mjs"
   }
 }

@@ -8,13 +8,5 @@
     "dev": "node --watch server.mjs",
     "service": "node service/service.mjs",
     "test": "node service-test/run.mjs"
-  },
-  "dependencies": {
-    "@task-manager/mcp": "workspace:*",
-    "@task-manager/shared": "workspace:*",
-    "@modelcontextprotocol/sdk": "^1.29.0",
-    "express": "^4.21.0",
-    "express-handlebars": "^8.0.1",
-    "zod": "^4.4.3"
   }
 }
