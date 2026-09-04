@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The .taskrc contract — the block of Taskwarrior config this app owns, and
 // what happens when a store does not carry it.
 //

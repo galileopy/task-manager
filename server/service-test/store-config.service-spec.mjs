@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Where the app finds its data — resolved from configuration, never from where
 // the repo happens to sit on disk.
 //

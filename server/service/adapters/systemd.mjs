@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Linux systemd adapter — renders the ServiceSpec into a user unit and drives it
 // through `systemctl --user`. A user unit (not system) keeps it in the same
 // permission domain as the launchd LaunchAgent: no root, per-user.

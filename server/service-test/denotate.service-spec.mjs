@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Removing and replacing an annotation, over BOTH transports.
 //
 // Gap: nothing could remove an annotation — only add one — so reformatting

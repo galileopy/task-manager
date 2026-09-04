@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // A fresh install, rehearsed end to end, with NO gtd plugin present. This is the
 // quickstart path from the README: point the two data homes at temp dirs, run
 // `pnpm run setup`, then boot the real app on the store setup just created and drive

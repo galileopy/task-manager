@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 import express from 'express';
 import { STATUS, TAG, TW_STATUS } from '../../shared/vocab.js';
 import {

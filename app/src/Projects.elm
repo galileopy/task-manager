@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- Copyright (c) 2026 Galileo Sanchez
+
 module Projects exposing (main)
 
 {-| The project list: a "New project" form over the shared `ProjectTable`.

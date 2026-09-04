@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Shared assertion for the decorated row contract Catalog.taskDecoder
 // requires on every row. Used by every spec that asserts on a decorated view
 // model (view-models, review-view-model) so the contract is pinned once.

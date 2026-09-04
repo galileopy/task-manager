@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Today page (Elm.Today). Three count tiles over two panels ("Ready in the
 // default context", "Overdue"), both rendering the shared catalog table over
 // `GET /api/v1/today`. We seed `next` actions with no context — the test store's

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The decorated view models behind the Today / Ready / Project-detail pages:
 // GET /api/v1/today, GET /api/v1/ready and GET /api/v1/project/:id return rows
 // in the same decorated shape as /api/v1/dashboard (pills/metaBits/searchText/

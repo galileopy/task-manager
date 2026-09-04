@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The Playwright webServer entrypoint. Boots ONE real instance of the app
 // (createApp — the same Express app the production service runs) against a
 // disposable Taskwarrior store, on a high test port. This is the structural

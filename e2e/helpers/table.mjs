@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Locators for the shared catalog table (`CatalogTable.elm`), which every list
 // page now renders: the dashboard, Today, Ready, Someday, Tickler, Waiting and
 // Project detail. Rows are `tr` inside `table.task-table`; the row's actions sit

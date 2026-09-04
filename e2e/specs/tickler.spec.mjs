@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Tickler page (Elm.Tickler over BucketPage + CatalogTable). Reads the `tickler`
 // bucket of the dashboard view model and renders it as the shared catalog table.
 //

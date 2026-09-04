@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The one-time JSON -> SQLite import. Our GTD state used to be a JSON document
 // (first inside the Taskwarrior data dir at ~/.task/gtd-sidecar.json, later in
 // our own app data dir). It now lives in a SQLite DB beside the historic JSON

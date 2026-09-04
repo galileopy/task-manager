@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Harness config for the service tests. Read through here, never from
 // process.env in a spec. The schema hard-fails unless NODE_ENV=test, so neither
 // the test process nor the served instance it boots can run against dev/prod

@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- Copyright (c) 2026 Galileo Sanchez
+
 module Dashboard exposing (main)
 
 {-| The homepage: one filterable catalog of every pending task, plus the pinned

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Fetch a single task by uuid — the lookup path list_tasks can't serve (it
 // filters by status/project/tag/search only). One TaskService.get behind both
 // transports: the get_task MCP tool and GET /api/v1/tasks/:id.

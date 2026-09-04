@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Every navigable destination, in one list: the command palette searches it
 // flat, and the sidebar "Go to" nav renders it grouped by `group` (see
 // GROUPS below and mountAsideNav in base.js).

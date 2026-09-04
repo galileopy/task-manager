@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Dashboard search + the All chip (Elm.Dashboard). The search box (`label`
 // "search" → `input`) filters the visible list by a free-text query over the
 // row's `searchText` (server-built: description + annotation text, lowercased).

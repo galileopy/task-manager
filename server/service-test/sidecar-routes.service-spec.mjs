@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The /api/v1 surfaces backed by the sidecar (events / settings / contexts /
 // projects), driven through the real app. These routes are REST-only — the
 // sidecar is not in the MCP core — so there is no MCP parity leg here. They had

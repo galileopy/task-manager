@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- Copyright (c) 2026 Galileo Sanchez
+
 module Capture exposing (main)
 
 {-| Elm spike: port of app/views/capture.js.

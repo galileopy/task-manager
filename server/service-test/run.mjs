@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The service-test entrypoint (`pnpm test`), wrapping `node --test` to close a
 // false-green hole in it.
 //

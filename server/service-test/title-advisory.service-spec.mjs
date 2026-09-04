@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The description is the task's TITLE; context belongs in annotations. Every
 // tool/route that creates or rewrites a description says so in its contract and,
 // as a soft check, still writes a long one but answers with a `warnings` entry

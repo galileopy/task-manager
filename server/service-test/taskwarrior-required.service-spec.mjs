@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // We require Taskwarrior rather than shipping it (decision on 9af05d6c: the app
 // is a layer around Taskwarrior, not a distributor of it). That makes a missing
 // binary an install error, and it has to read like one.

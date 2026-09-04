@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // `+tick` is the tickler tag: it means "parked until a return date", so it is
 // only well-formed alongside a `wait`. set_tickler / add_tickler (and the REST
 // PATCH deferUntil) set the two together; a bare tag edit that adds `tick`

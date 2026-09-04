@@ -23,6 +23,7 @@
     "task-manager": "./bin/task-manager.mjs"
   },
   "files": [
+    "NOTICE",
     "bin/",
     "server/",
     "!server/service-test/",

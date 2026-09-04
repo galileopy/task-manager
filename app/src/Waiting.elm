@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- Copyright (c) 2026 Galileo Sanchez
+
 module Waiting exposing (main)
 
 {-| The Waiting page: everything blocked on somebody else.

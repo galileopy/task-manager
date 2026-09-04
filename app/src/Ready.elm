@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- Copyright (c) 2026 Galileo Sanchez
+
 module Ready exposing (main)
 
 {-| The Ready page: what is actionable right now, under a capacity filter

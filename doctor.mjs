@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // `pnpm doctor` — one health report for an install, instead of inferring it from
 // four separate commands (setup, service status, curl, task --version).
 //
