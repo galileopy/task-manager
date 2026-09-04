@@ -12,7 +12,7 @@
 // mutating the process. The runtime entrypoints pass `process.env`.
 
 import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 // Two data homes, resolved independently. Taskwarrior is a dependency we WRAP:
 // we point at its store, but our own state lives in our own directory, never
@@ -145,6 +145,38 @@ export function assertStoreReady(store) {
 export const TASKWARRIOR_INSTALL_HINT =
   'Install it:  brew install task  |  apt install taskwarrior  |  dnf install task\n' +
   'Or set TASK_BIN to its path.';
+
+// How each package manager installs Taskwarrior, in the order we prefer them:
+// brew is the one that also works on Linux and needs no sudo. The package is
+// `taskwarrior` on Debian/Ubuntu and `task` everywhere else.
+const TASKWARRIOR_INSTALLERS = [
+  ['brew', ['brew', 'install', 'task']],
+  ['apt-get', ['sudo', 'apt-get', 'install', '-y', 'taskwarrior']],
+  ['dnf', ['sudo', 'dnf', 'install', '-y', 'task']],
+];
+
+/**
+ * Pick the argv that installs Taskwarrior, given which package managers are
+ * available (by name). Pure, so the choice is testable without a machine that
+ * lacks Taskwarrior; `installedManagers()` supplies the real list. Null when
+ * none of the managers we know is present.
+ *
+ * @param {string[]} available
+ * @returns {string[] | null}
+ */
+export function pickTaskwarriorInstaller(available) {
+  const present = new Set(available);
+  const match = TASKWARRIOR_INSTALLERS.find(([manager]) => present.has(manager));
+  return match ? match[1] : null;
+}
+
+/** The known package managers found on this PATH, for pickTaskwarriorInstaller. */
+export function installedManagers(env = process.env) {
+  const dirs = (env.PATH || '').split(delimiter).filter(Boolean);
+  return TASKWARRIOR_INSTALLERS
+    .map(([manager]) => manager)
+    .filter((manager) => dirs.some((dir) => existsSync(join(dir, manager))));
+}
 
 /**
  * Assert the `task` binary exists and runs, returning its version.
