@@ -43,10 +43,10 @@ const PROBE_TIMEOUT_MS = 800;
 const ADAPTERS = { darwin: launchd, linux: systemd, win32: windows };
 
 // Same labels setup.mjs prints for "who configured this store" — the store is
-// shared with the gtd plugin, so the answer has more than one right value.
+// shared with the task plugin, so the answer has more than one right value.
 const SOURCE_LABEL = {
   [SOURCE.APP]: 'this app (contract block in the taskrc)',
-  [SOURCE.PLUGIN]: 'the gtd plugin (/gtd:init)',
+  [SOURCE.PLUGIN]: 'the task plugin (/task:setup)',
   [SOURCE.EXTERNAL]: 'something else (keys set by config we do not recognise)',
   [SOURCE.NONE]: 'nothing yet',
 };
@@ -109,6 +109,7 @@ function checkStore() {
 //    missing one prints the hint config.mjs already owns rather than a second
 //    spelling of the same install advice.
 async function checkTaskwarrior(store) {
+  reportSkillCommand(store);
   const tasks = new TaskService({ taskBin: store.taskBin, taskrc: store.taskrc });
   let version;
   try {
@@ -120,6 +121,17 @@ async function checkTaskwarrior(store) {
   // 2.6 (Ubuntu 22.04/24.04 apt) and 3.x both pass the suite — CI runs against both.
   report('pass', 'taskwarrior', `${version}  (${store.taskBin})`);
   return tasks;
+}
+
+// The `task` plugin's skills pick their Taskwarrior command as GTD_TASK_CMD →
+// TASK_BIN → `claude-tasks` on PATH → `task`; the app uses TASK_BIN alone. Say
+// which one each side will run, so a divergence is visible here and not in a
+// skill that writes to a different store than the dashboard shows.
+function reportSkillCommand(store) {
+  const { GTD_TASK_CMD, TASK_BIN } = process.env;
+  const skills = GTD_TASK_CMD || TASK_BIN || 'claude-tasks on PATH, else task';
+  const source = GTD_TASK_CMD ? 'GTD_TASK_CMD' : TASK_BIN ? 'TASK_BIN' : 'unset';
+  report('info', 'task command', `app: ${store.taskBin}  ·  /task:* skills: ${skills} (${source})`);
 }
 
 // 5. The .taskrc contract — the UDAs the write path needs and the urgency
