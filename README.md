@@ -7,7 +7,7 @@ A local-first GTD task manager built on **Taskwarrior**, published as `@galileop
   weekly review…), served at `/`;
 - an **MCP server** — the same task operations as tools, over stdio (`claude mcp`) and
   Streamable HTTP (`/mcp`);
-- a set of **GTD skills** (the companion `gtd` Claude Code plugin — see below).
+- a set of **GTD skills** (the `task` Claude Code plugin, bundled and also on the marketplace — see below).
 
 Taskwarrior is a **dependency we wrap**: the app points at its store and never stores its
 own state inside it.
@@ -128,17 +128,28 @@ Make the store a bare `task`'s machine default (writes `~/.taskrc`, opt-in, run 
 pnpm run setup:default
 ```
 
-## The gtd plugin — a companion
+## The `task` plugin — the skills half
 
-The store is shared with the **`gtd` Claude Code plugin** (marketplace `galileopy-skills`,
-published from the GitHub repo `galileopy/skills`, plugin `gtd`). They are **two
-independently published artifacts**: either can be installed first, and neither
-requires the other.
+The store is shared with the **`task` Claude Code plugin** (v1.0.0, the rename of the former
+`gtd` plugin): seven skills — `/task:capture`, `/task:check`, `/task:clarify`,
+`/task:engage`, `/task:review`, `/task:import`, `/task:setup`. It ships **inside this
+package** under `.claude-plugins/`, and is also published on its own from the GitHub repo
+`galileopy/skills` (marketplace `galileopy-skills`). Install one copy or the other:
+
+```bash
+# from the installed package
+claude plugin marketplace add "$(npm root -g)/@galileopy/task-manager/.claude-plugins"
+claude plugin install task@task-manager
+```
 
 - **This app** owns the `.taskrc` contract it writes and ranks by (the UDAs + urgency
-  coefficients). `pnpm run setup` installs it, and defers to a store the plugin already configured.
-- **The plugin** owns the GTD reports, contexts, aliases, theme, and the `/gtd:*` skills.
-  Install it and run **`/gtd:init`** to set up its half.
+  coefficients). `task-manager setup` installs it.
+- **The plugin** owns the reports, contexts, aliases and theme; its `/task:setup` installs
+  the **same** contract block. Either one is sufficient, each recognises the other's, and
+  neither writes a second block.
+- The skills resolve the Taskwarrior command as `GTD_TASK_CMD` → `TASK_BIN` → `claude-tasks`
+  on PATH → `task`, and honour `TASKS_ROOT`, `TASKRC` and `TASKS_APP_DATA` like the app.
+  `task-manager doctor` reports what they resolve to.
 
 Both read and write the same tasks; the app's write routes, its MCP tools, and the plugin's
 skills are three inputs to one source of truth.
@@ -163,7 +174,7 @@ Installed from npm or brew, the same commands are `task-manager setup|teardown|s
 ## Uninstall
 
 Nothing here deletes data. Teardown removes only the two marker-delimited config blocks
-setup appended, and only when *we* wrote them — a contract block installed by the gtd
+setup appended, and only when *we* wrote them — a contract block installed by the `task`
 plugin is left alone and reported, since removing it would break the plugin. Each file is
 backed up before it is written.
 

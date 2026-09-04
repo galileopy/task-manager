@@ -185,7 +185,7 @@ describe('pnpm run teardown removes what setup wrote', () => {
     const { stdout } = await run(TEARDOWN);
 
     assert.equal(await readFile(taskrcPath(), 'utf8'), before, 'must not touch the plugin block');
-    assert.match(stdout, /gtd plugin/i);
+    assert.match(stdout, /task plugin/i);
   });
 
   // Contract keys set, but by a hand-rolled rc carrying no marker of ours.

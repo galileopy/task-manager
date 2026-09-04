@@ -161,7 +161,7 @@ describe('pnpm run setup installs the contract', () => {
     const status = await statusOf();
     assert.equal(status.satisfied, true);
     assert.equal(status.source, SOURCE.PLUGIN);
-    assert.match(stdout, /gtd plugin/i);
+    assert.match(stdout, /task plugin/i);
   });
 
   // An OLDER plugin (or a hand-rolled rc) that declares the UDAs but none of the
