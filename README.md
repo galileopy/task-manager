@@ -12,6 +12,9 @@ A local-first GTD task manager built on **Taskwarrior**, published as `@galileop
 Taskwarrior is a **dependency we wrap**: the app points at its store and never stores its
 own state inside it.
 
+**Supported by [Sensorfact](https://sensorfact.nl).** This is a personal project, published
+by its author, built on company time with Sensorfact's support.
+
 ## Install
 
 Two front doors, neither needs a clone. Both need **Taskwarrior** (2.6 or 3.x — CI runs the suite against both); `setup` detects a
@@ -130,14 +133,13 @@ pnpm run setup:default
 
 ## The `task` plugin — the skills half
 
-The store is shared with the **`task` Claude Code plugin** (v1.0.0, the rename of the former
-`gtd` plugin): seven skills — `/task:capture`, `/task:check`, `/task:clarify`,
-`/task:engage`, `/task:review`, `/task:import`, `/task:setup`. It ships **inside this
-package** under `.claude-plugins/`, and is also published on its own from the GitHub repo
-`galileopy/skills` (marketplace `galileopy-skills`). Install one copy or the other:
+The store is shared with the **`task` Claude Code plugin**: seven skills — `/task:capture`,
+`/task:check`, `/task:clarify`, `/task:engage`, `/task:review`, `/task:import`, `/task:setup`.
+This repo is its only home: it lives under `.claude-plugins/` (marketplace `task-manager`),
+ships inside the package, and is versioned independently of the app. Register it from the
+installed package:
 
 ```bash
-# from the installed package
 claude plugin marketplace add "$(npm root -g)/@galileopy/task-manager/.claude-plugins"
 claude plugin install task@task-manager
 ```
@@ -222,3 +224,8 @@ and a frontend build check has no business failing it.
 
 Copyright (c) 2026 Galileo Sanchez. AGPL-3.0-only. Run it, change it, host it — a hosted copy with changes must offer its
 source to its users. See `LICENSE`.
+
+---
+
+If you're into building things like this, Sensorfact is hiring — have a look at the
+[open positions](https://www.sensorfact.nl/werken-bij/).
