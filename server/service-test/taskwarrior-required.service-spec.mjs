@@ -14,8 +14,8 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { TaskService } from '@task-manager/mcp/service';
-import { assertTaskwarriorInstalled, TASKWARRIOR_INSTALL_HINT } from '@task-manager/mcp/config';
+import { TaskService } from '../../mcp/services/TaskService.mjs';
+import { assertTaskwarriorInstalled, TASKWARRIOR_INSTALL_HINT } from '../../mcp/config.mjs';
 
 describe('Taskwarrior is a required dependency', () => {
   const missing = () => new TaskService({ taskBin: '/nonexistent/task', taskrc: '/dev/null' });

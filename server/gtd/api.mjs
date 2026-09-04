@@ -1,5 +1,5 @@
 import express from 'express';
-import { STATUS, TAG, TW_STATUS } from '@task-manager/shared/vocab';
+import { STATUS, TAG, TW_STATUS } from '../../shared/vocab.js';
 import {
   bucketMoveSpec,
   ERR_TASK_NOT_FOUND,
@@ -9,7 +9,7 @@ import {
   ERR_TICK_NEEDS_DEFER,
   ERR_ANNOTATION_UNRESOLVED,
   ERR_COMMAND_REFUSED,
-} from '@task-manager/mcp/service';
+} from '../../mcp/services/TaskService.mjs';
 import {
   ERR_CONTEXT_EXISTS,
   ERR_CONTEXT_NOT_FOUND,

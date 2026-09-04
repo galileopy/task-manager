@@ -7,6 +7,19 @@ settings:
 importers:
 
   .:
+    dependencies:
+      '@modelcontextprotocol/sdk':
+        specifier: ^1.29.0
+        version: 1.29.0(zod@4.4.3)
+      express:
+        specifier: ^4.21.0
+        version: 4.22.2
+      express-handlebars:
+        specifier: ^8.0.1
+        version: 8.0.7
+      zod:
+        specifier: ^4.4.3
+        version: 4.4.3
     devDependencies:
       '@playwright/test':
         specifier: ^1.61.1
@@ -24,38 +37,9 @@ importers:
         specifier: ^4.3.2
         version: 4.3.2
 
-  mcp:
-    dependencies:
-      '@modelcontextprotocol/sdk':
-        specifier: ^1.29.0
-        version: 1.29.0(zod@4.4.3)
-      express:
-        specifier: ^4.21.0
-        version: 4.22.2
-      zod:
-        specifier: ^4.4.3
-        version: 4.4.3
+  mcp: {}
 
-  server:
-    dependencies:
-      '@modelcontextprotocol/sdk':
-        specifier: ^1.29.0
-        version: 1.29.0(zod@4.4.3)
-      '@task-manager/mcp':
-        specifier: workspace:*
-        version: link:../mcp
-      '@task-manager/shared':
-        specifier: workspace:*
-        version: link:../shared
-      express:
-        specifier: ^4.21.0
-        version: 4.22.2
-      express-handlebars:
-        specifier: ^8.0.1
-        version: 8.0.7
-      zod:
-        specifier: ^4.4.3
-        version: 4.4.3
+  server: {}
 
   shared: {}
 

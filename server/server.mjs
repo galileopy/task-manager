@@ -1,16 +1,16 @@
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { registerMcp } from '@task-manager/mcp';
-import { TaskService } from '@task-manager/mcp/service';
+import { registerMcp } from '../mcp/server.mjs';
+import { TaskService } from '../mcp/services/TaskService.mjs';
 import {
   resolveStore,
   assertStoreReady,
   assertTaskwarriorInstalled,
   describeStore,
-} from '@task-manager/mcp/config';
-import { STATUS, TAG, TW_STATUS } from '@task-manager/shared/vocab';
-import { classifyState, isDeferredFutureTw, STATE } from '@task-manager/mcp/gtd-state';
+} from '../mcp/config.mjs';
+import { STATUS, TAG, TW_STATUS } from '../shared/vocab.js';
+import { classifyState, isDeferredFutureTw, STATE } from '../mcp/services/gtd-state.mjs';
 import { parseTwDate, toTaskRecord } from './gtd/serialize.mjs';
 import { registerGtdApi } from './gtd/api.mjs';
 import {
