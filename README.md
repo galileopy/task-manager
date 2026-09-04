@@ -140,6 +140,9 @@ ships inside the package, and is versioned independently of the app. Register it
 installed package:
 
 ```bash
+# Homebrew install:
+claude plugin marketplace add "$(brew --prefix)/lib/node_modules/@galileopy/task-manager/.claude-plugins"
+# npm install:
 claude plugin marketplace add "$(npm root -g)/@galileopy/task-manager/.claude-plugins"
 claude plugin install task@task-manager
 ```

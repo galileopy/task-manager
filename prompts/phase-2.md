@@ -17,7 +17,7 @@ Context:
   (html/body/h1-h3/code/pre/table), and components: `.btn`, `.btn.ghost`,
   `.btn.danger`, `.input`, `.theme-toggle` (~36 rule blocks).
 - The Workbench (`html/*.html`, `html/reviews/**`) links `/assets/index.css`
-  via nginx at `tasks.localhost` AND via express (`localhost:1024/assets/`).
+  via a local static host AND via express (`localhost:1024/assets/`).
   **Its pages must keep working unchanged — they keep linking `index.css`.**
 - The app's theme is driven by `workspace/app/base.js` setting
   `document.documentElement[data-theme]` — do NOT modify base.js.
@@ -121,8 +121,8 @@ Context:
      built `tw.css` contains the custom variant: `grep -c 'data-theme' workspace/app/tw.css` ≥ 1.
    - Workbench unaffected: `curl -s localhost:1024/assets/index.css | head -1`
      shows the `@import "tokens.css"` line; open
-     `http://tasks.localhost/` (or `localhost:1025/`) with playwright and
-     confirm it renders with styles (fallback: skip if nginx is down, note it).
+     the static host (or `localhost:1025/`) with playwright and
+     confirm it renders with styles (fallback: skip if the static host is down, note it).
 10. Screenshots into `prompts/state/screens/`: `phase2-dashboard-light.png`,
     `phase2-dashboard-dark.png`.
 11. Commit the workspace changes:
@@ -142,7 +142,7 @@ verified: dashboard renders identical to phase-1 screenshot PASS
 verified: data-theme flip changes computed background PASS
 verified: tw.css contains data-theme variant PASS
 verified: css:build exit 0 PASS
-note: <any skipped check, e.g. nginx down>
+note: <any skipped check, e.g. static host down>
 ```
 
 On failure: `phase-2.FAILED` with details; **restore `html/assets/index.css`

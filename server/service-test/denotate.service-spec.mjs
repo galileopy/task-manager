@@ -32,10 +32,10 @@ describe('denotate', () => {
   it('removes the named annotation and leaves the others', async () => {
     const { uuid } = await ctx.mcp.addTask({ description: 'drop one annotation' });
     await ctx.mcp.annotateTask(uuid, 'https://example.com/issue/1');
-    await ctx.mcp.annotateTask(uuid, 'repo:api-utilities');
+    await ctx.mcp.annotateTask(uuid, 'repo:my-service');
 
     const modified = await ctx.mcp.denotateTask({ uuid, note: 'https://example.com/issue/1' });
-    assert.deepEqual(descriptionsOf(modified), ['repo:api-utilities']);
+    assert.deepEqual(descriptionsOf(modified), ['repo:my-service']);
   });
 
   it('removes the only annotation, leaving none', async () => {
@@ -49,7 +49,7 @@ describe('denotate', () => {
   it('replaces an annotation in one call when replaceWith is given', async () => {
     const { uuid } = await ctx.mcp.addTask({ description: 'reformat an annotation' });
     await ctx.mcp.annotateTask(uuid, 'https://example.com/issue/1');
-    await ctx.mcp.annotateTask(uuid, 'repo:api-utilities');
+    await ctx.mcp.annotateTask(uuid, 'repo:my-service');
 
     const modified = await ctx.mcp.denotateTask({
       uuid,
@@ -58,7 +58,7 @@ describe('denotate', () => {
     });
     assert.deepEqual(
       [...descriptionsOf(modified)].sort(),
-      ['[#1](https://example.com/issue/1)', 'repo:api-utilities'],
+      ['[#1](https://example.com/issue/1)', 'repo:my-service'],
     );
   });
 
@@ -80,14 +80,14 @@ describe('denotate', () => {
 
   it('rejects a partial match instead of removing the annotation containing it', async () => {
     const { uuid } = await ctx.mcp.addTask({ description: 'partial match guard' });
-    await ctx.mcp.annotateTask(uuid, 'repo:api-utilities');
+    await ctx.mcp.annotateTask(uuid, 'repo:my-service');
 
     const res = await ctx.mcp.denotateTaskExpectingError({ uuid, note: 'api-util' });
     assert.equal(res.isError, true, 'a substring must not resolve to the containing annotation');
     assert.match(res.text, /annotation/i);
 
     const [after] = await ctx.mcp.listTasks({ search: 'partial match guard' });
-    assert.deepEqual(descriptionsOf(after), ['repo:api-utilities'], 'nothing may be removed');
+    assert.deepEqual(descriptionsOf(after), ['repo:my-service'], 'nothing may be removed');
   });
 
   // The trap the CLI walks into: an EARLIER annotation contains the target as a

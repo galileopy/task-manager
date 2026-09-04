@@ -12,7 +12,7 @@ Add an annotation (a note) to a Taskwarrior task.
 
 Parameters:
   - uuid: The task uuid (full UUID or a leading prefix — Taskwarrior matches the START of the uuid, so a last-4 SUFFIX does not resolve). Never an integer id — those are relative and shift.
-  - note: The annotation text to attach (e.g. a Linear URL or "repo:api-utilities").
+  - note: The annotation text to attach (e.g. an issue URL or "repo:my-service").
 
 Returns:
   - JSON object of the annotated task, or null if it could not be read back.

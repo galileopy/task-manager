@@ -41,8 +41,8 @@ describe('taskwarrior syntax inside free text', () => {
   it('keeps a note that is exactly a project: token as text, without setting the project', async () => {
     const { uuid } = await ctx.mcp.addTask({ description: 'project token note' });
 
-    const annotated = await ctx.mcp.annotateTask(uuid, 'project:sensorchat');
-    assert.deepEqual(descriptionsOf(annotated), ['project:sensorchat']);
+    const annotated = await ctx.mcp.annotateTask(uuid, 'project:acme');
+    assert.deepEqual(descriptionsOf(annotated), ['project:acme']);
     assert.equal(annotated.project ?? null, null, 'the project must not have been set');
   });
 
@@ -75,8 +75,8 @@ describe('taskwarrior syntax inside free text', () => {
   it('keeps a note the repo convention uses verbatim', async () => {
     const { uuid } = await ctx.mcp.addTask({ description: 'repo convention note' });
 
-    const annotated = await ctx.mcp.annotateTask(uuid, 'repo:api-utilities');
-    assert.deepEqual(descriptionsOf(annotated), ['repo:api-utilities']);
+    const annotated = await ctx.mcp.annotateTask(uuid, 'repo:my-service');
+    assert.deepEqual(descriptionsOf(annotated), ['repo:my-service']);
   });
 
   it('keeps a note beginning with a dash as text', async () => {
@@ -90,18 +90,18 @@ describe('taskwarrior syntax inside free text', () => {
   it('annotates through the REST transport without parsing the text', async () => {
     const { uuid } = await ctx.mcp.addTask({ description: 'rest token note' });
 
-    const res = await ctx.api.annotate(uuid, 'project:sensorchat');
+    const res = await ctx.api.annotate(uuid, 'project:acme');
     assert.equal(res.status, 200);
     // The /api/v1 record carries no TW annotations, so re-read them.
     const [tw] = await ctx.mcp.listTasks({ search: 'rest token note', status: 'all' });
-    assert.deepEqual(descriptionsOf(tw), ['project:sensorchat']);
+    assert.deepEqual(descriptionsOf(tw), ['project:acme']);
     assert.equal(tw.project ?? null, null);
   });
 
   // --- capture / add --------------------------------------------------------
 
   it('keeps attr:value text inside a captured description, without setting the attribute', async () => {
-    const description = 'fix the project:sensorchat timeout bug';
+    const description = 'fix the project:acme timeout bug';
 
     const task = await ctx.mcp.capture(description);
     assert.equal(task.description, description, 'no fragment may be eaten');
@@ -110,13 +110,13 @@ describe('taskwarrior syntax inside free text', () => {
   });
 
   it('keeps a captured description that is exactly an attr:value token', async () => {
-    const task = await ctx.mcp.capture('project:sensorchat');
-    assert.equal(task.description, 'project:sensorchat', 'the whole description is the token');
+    const task = await ctx.mcp.capture('project:acme');
+    assert.equal(task.description, 'project:acme', 'the whole description is the token');
     assert.equal(task.project ?? null, null, 'the project must not have been set');
   });
 
   it('keeps attr:value text in a description while still honouring a real project argument', async () => {
-    const description = 'fix the project:sensorchat timeout bug';
+    const description = 'fix the project:acme timeout bug';
 
     const task = await ctx.mcp.addTask({ description, project: 'tasks-app', tags: ['in'] });
     assert.equal(task.description, description);
@@ -127,10 +127,10 @@ describe('taskwarrior syntax inside free text', () => {
 
   it('removes an annotation whose text is exactly an attr:value token', async () => {
     const { uuid } = await ctx.mcp.addTask({ description: 'denotate a token note' });
-    await ctx.mcp.annotateTask(uuid, 'project:sensorchat');
+    await ctx.mcp.annotateTask(uuid, 'project:acme');
     await ctx.mcp.annotateTask(uuid, 'keep me');
 
-    const modified = await ctx.mcp.denotateTask({ uuid, note: 'project:sensorchat' });
+    const modified = await ctx.mcp.denotateTask({ uuid, note: 'project:acme' });
     assert.deepEqual(descriptionsOf(modified), ['keep me']);
     assert.equal(modified.project ?? null, null);
   });
