@@ -8,6 +8,12 @@ on:
 jobs:
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Both Taskwarrior lines the suite is green on: apt's 2.6 (Ubuntu 22.04/24.04)
+        # and Homebrew's 3.x (the desktop default, and what Debian 13+ ships).
+        taskwarrior: [apt-2.6, brew-3]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -15,13 +21,20 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      # Taskwarrior 3.x — the service tests run against a disposable store through
-      # the real binary. Ubuntu's apt package is still 2.6, so take Homebrew's.
-      - name: Install Taskwarrior 3
+      - name: Install Taskwarrior (apt, 2.6)
+        if: matrix.taskwarrior == 'apt-2.6'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq taskwarrior
+          echo "TASK_BIN=/usr/bin/task" >> "$GITHUB_ENV"
+          task --version
+      - name: Install Taskwarrior (brew, 3.x)
+        if: matrix.taskwarrior == 'brew-3'
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
           brew install task
           echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+          echo "TASK_BIN=/home/linuxbrew/.linuxbrew/bin/task" >> "$GITHUB_ENV"
           task --version
       - run: pnpm install --frozen-lockfile
       - run: pnpm run check:artifacts
