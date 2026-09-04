@@ -58,12 +58,21 @@ it.** Decided 2026-08-06, and it settles two questions that keep coming back:
 
 ## Packages
 
+The **root `package.json` is the published package** (`@galileopy/task-manager`, bin
+`task-manager` in `bin/task-manager.mjs`, which maps each subcommand onto the scripts
+below). The four inner packages are the pnpm workspace's *development* units — scripts and
+names only. Cross-package imports are **relative paths** (`../mcp/services/TaskService.mjs`,
+`../shared/vocab.js`), never `@task-manager/*` specifiers, and the runtime dependencies live
+in the root manifest: that is what makes the npm tarball self-contained (`files` allowlist
++ `!` exclusions there; `npm pack --dry-run` shows the 80 files that ship). The package
+names in this table are the workspace's, for `pnpm --filter`.
+
 | Dir | Package | Role |
 |-----|---------|------|
 | `server/` | `@task-manager/server` | Express app. Hosts the static SPA (`GET /` → `app/dashboard.html`), the `GET /api/v1/dashboard` and `GET /api/v1/done` view models, the task **write** routes (`POST /tasks…`), the GTD REST API (`server/gtd/api.mjs`, `/api/v1/*` PATCH etc.), and mounts the MCP at `/mcp` via `registerMcp`. **Has its own `CLAUDE.md`**. |
 | `app/` | `@task-manager/app` | The static frontend, **written in Elm**. Sources live in `app/src/` (one module per page + shared `Api`/`Ui`/`Dates`/`Catalog`/`CatalogTable`/`ProjectTable`/`BucketPage` — `Catalog` is the pure catalog-table half every list page and the Done page share (row shape, filters, sorters, row cells); `CatalogTable` adds the writable half (row actions, popover menu, inline note/tickler/blocker forms, the copy-id port, the filter toolbar) and is embedded by the dashboard, Today, Ready, Someday, Tickler, Waiting, Project detail and the Weekly review's three aging lists; `ProjectTable` is its **sibling** for project rows (a project is not a `Catalog.Task`) — same visual language and same toolbar idiom, no state of its own, every row action supplied by the host — shared by the Projects page ("Open project") and the Weekly review's stuck/overdue panels ("Mark reviewed"); `BucketPage` is the program factory the three single-bucket pages share. The pre-catalog card list `TaskList.elm` is gone); each page compiles to a committed `app/<page>-elm.js` mounted by its `app/<page>.html` (`Elm.<Module>.init({node, flags})`). Multi-page (dashboard, done, inbox, waiting, someday, today, project(s), ready, tickler, weekly-review, settings, capture); `base.js` keeps only the page shell (nav, theme, command palette). CSS is built by the Tailwind CLI from `tailwind.src.css` (which `@source`-scans the `.elm` sources) into the committed `app.css` (`pnpm --filter @task-manager/app css` / `css:build`) — edit `tailwind.src.css`, never `app.css`. Served by `@task-manager/server`. Compile one page: `ELM=$(find ../node_modules/.pnpm/elm* -name elm -type f -path '*bin*' | head -1); "$ELM" make src/<Module>.elm --optimize --output=<page>-elm.js` from `app/` (npx does not work); all pages + the CSS: `pnpm --filter @task-manager/app build` (`app/build.mjs`, which reads the page→module map out of each `<page>.html`'s `Elm.<Module>.init`). Both artifacts are **committed**, so a source edit without a rebuild ships a stale page — `pnpm run check:artifacts` (`app/check-fresh.mjs`) catches it. |
 | `mcp/` | `@task-manager/mcp` | The Taskwarrior MCP core. `config.mjs` (`@task-manager/mcp/config`) resolves **two data homes** — the Taskwarrior store (`TASKS_ROOT` → `$XDG_DATA_HOME/tasks` → `$HOME`, the last giving Taskwarrior's own defaults `~/.taskrc` + `~/.task`) and our own app data dir (`TASKS_APP_DATA` → `$XDG_STATE_HOME/task-manager` → `~/.local/state/task-manager`, holding the sidecar + logs — our state, never inside `~/.task`); `resolveStore` is a pure function of the env it is handed, and `assertStoreReady` refuses a root that holds no store. `services/TaskService.mjs` is the single wrapper around the `task` CLI (async `execFile`; the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags + JSON parsing live here). `tools/` are the MCP tools; `server.mjs`/`registerMcp` mount them; `bin.mjs` is the standalone stdio MCP (`claude mcp` server `tasks`); `contract.mjs` (`@task-manager/mcp/contract`) defines the versioned `.taskrc` contract and reads a store's status against it, from the single spelling in `taskrc.contract-snippet`; `setup.mjs` installs that contract (idempotent, defers to a store the gtd plugin already configured) and, with `--default`, makes the store the machine default (`~/.taskrc`) so a bare `task` resolves to it. |
-| `shared/` | `@task-manager/shared` | Cross-package constants — `vocab.js` exports `TAG`, `TW_STATUS`/`STATUS` (the GTD tag + status vocabulary). Imported by both server and app (`@task-manager/shared/vocab`). |
+| `shared/` | `@task-manager/shared` | Cross-package constants — `vocab.js` exports `TAG`, `TW_STATUS`/`STATUS` (the GTD tag + status vocabulary). Imported by the server (relative path) and served to the browser at `/shared/vocab.js`. |
 | `app-hs/` | — | **Spike, not a surface** (`README.md`, `setup.sh`, `cabal.project`): a Monomer/Haskell reproduction of the app shell (collapsible rail + theme toggle only — no HTTP, no task data), asking whether Monomer could carry a desktop client. Its own GHC/SDL2 toolchain, and the Haskell has never been compiled. Read `app-hs/README.md` first; the work is tracked under `project:tasks-app.haskell`. |
 | `orchestrator/` | — | **Design-stage only** (`DESIGN.md`, no code yet): a queue-driven system for dispatching coding work to autonomous Claude workers in tmux panes via the `tasks` MCP. Read `DESIGN.md` before assuming anything here is implemented. |
 
@@ -171,6 +180,11 @@ pnpm test     # @task-manager/server service tests (node --test, NODE_ENV=test e
 pnpm test:e2e # Playwright E2E suite (real app on a disposable store, :4199) — see e2e/README.md
 pnpm run check:artifacts  # committed app/*-elm.js + app/app.css match a fresh build of their sources
 ```
+
+Every one of these but the test/check scripts has a published spelling: `task-manager
+<setup|teardown|service|start|mcp|doctor>` (`bin/task-manager.mjs`). Releasing is bump →
+`vX.Y.Z` tag → push; `.github/workflows/release.yml` publishes to npm and
+`packaging/homebrew/update.sh` refreshes the tap formula (`packaging/homebrew/`).
 
 **`run` is required on setup, and only on setup.** `setup` is a *built-in pnpm
 command* (it configures pnpm's own home dir), and the builtin wins over a script of
