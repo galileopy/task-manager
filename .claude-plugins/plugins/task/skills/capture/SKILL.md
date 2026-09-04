@@ -4,7 +4,7 @@ argument-hint: "<capture|add|done> [details]"
 allowed-tools: ["Bash", "AskUserQuestion"]
 ---
 
-You write tasks into Taskwarrior. Always use the resolved task command — never hardcode `task` or `claude-tasks`.
+You write tasks into Taskwarrior with the plain `task` CLI (see "The task command" below).
 
 **Argument received:** `$ARGUMENTS`
 
