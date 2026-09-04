@@ -16,19 +16,15 @@ This skill applies the first three as filters, then ranks the survivors by Taskw
 
 ---
 
-## Resolve the task command
+## The task command
 
-```bash
-. "${CLAUDE_PLUGIN_ROOT:?plugin root not set}/scripts/task-env.sh"
-```
-
-Use `"$TASK_CMD"` in every invocation. The script sets it from `$GTD_TASK_CMD` → `$TASK_BIN` → `claude-tasks` on PATH → `task`, and exports `TASKRC`/`TASKDATA` when `$TASKS_ROOT` or `$XDG_DATA_HOME` says the store is not in Taskwarrior's default location — the same precedence `@task-manager/mcp`'s `config.mjs` uses, so a skill and the app never read different stores. Every Bash call runs in a fresh shell, so source it in each one.
+This plugin drives the **plain Taskwarrior CLI** — `task`, against Taskwarrior's own default store (`~/.taskrc` + `~/.task`). There is no wrapper, no alias and no command variable to resolve: what `task` reads when you type it is what the skills read, and what the task-manager app and its MCP serve. If Taskwarrior's own `TASKRC`/`TASKDATA` are set in the environment, `task` honours them by itself and so does every recipe here.
 
 ---
 
 ## Tooling: MCP when present, CLI otherwise
 
-Where the `tasks` MCP server is available, prefer its actions — `list_tasks` (read `+next` and ready), `start_task`. They pass free text after a `--` separator and set `rc.recurrence.confirmation=no`, so the `attr:value` parsing trap and the recurrence prompt cannot bite. Where it is not, use `"$TASK_CMD"` with the guards written into this skill; that is the plugin's baseline and every recipe here works without any MCP.
+Where the `tasks` MCP server is available, prefer its actions — `list_tasks` (read `+next` and ready), `start_task`. They pass free text after a `--` separator and set `rc.recurrence.confirmation=no`, so the `attr:value` parsing trap and the recurrence prompt cannot bite. Where it is not, use `task` with the guards written into this skill; that is the plugin's baseline and every recipe here works without any MCP.
 
 ---
 
@@ -52,7 +48,7 @@ Don't lecture about each one; just ask. Smart defaults:
 If the user picked a context (and it's different from what's already set):
 
 ```bash
-"$TASK_CMD" context <ctx-name>
+task context <ctx-name>
 ```
 
 Where `<ctx-name>` matches a context defined in `.taskrc` (`work`, `home`, `errands`, `phone`, `online`). For per-tag filters not covered by a defined context (`@computer`, `@anywhere`), use the tag directly in the filter rather than `task context`.
@@ -78,13 +74,13 @@ The `or estimate.none:` / `or energy.none:` parts include tasks that haven't had
 Run:
 
 ```bash
-"$TASK_CMD" $filter limit:5
+task $filter limit:5
 ```
 
 Or use `ready` if no time/energy filter is in play (it already excludes `wait`/blocked):
 
 ```bash
-"$TASK_CMD" ready limit:5
+task ready limit:5
 ```
 
 ---
@@ -111,7 +107,7 @@ Ask via `AskUserQuestion`:
 > "Start one of these now?"
 
 Options:
-- **Start `<top candidate>`** — `"$TASK_CMD" <uuid> start`
+- **Start `<top candidate>`** — `task <uuid> start`
 - **Start a different one** — let them pick from the 3.
 - **Just looking** — exit, no state change.
 

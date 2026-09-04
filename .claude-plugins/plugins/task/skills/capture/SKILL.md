@@ -17,21 +17,15 @@ Route to the correct action:
 
 ---
 
-## Resolve the task command
+## The task command
 
-Before any Taskwarrior call, resolve `$TASK_CMD`:
-
-```bash
-. "${CLAUDE_PLUGIN_ROOT:?plugin root not set}/scripts/task-env.sh"
-```
-
-Use `"$TASK_CMD"` in every invocation. The script sets it from `$GTD_TASK_CMD` → `$TASK_BIN` → `claude-tasks` on PATH → `task`, and exports `TASKRC`/`TASKDATA` when `$TASKS_ROOT` or `$XDG_DATA_HOME` says the store is not in Taskwarrior's default location — the same precedence `@task-manager/mcp`'s `config.mjs` uses, so a skill and the app never read different stores. Every Bash call runs in a fresh shell, so source it in each one.
+This plugin drives the **plain Taskwarrior CLI** — `task`, against Taskwarrior's own default store (`~/.taskrc` + `~/.task`). There is no wrapper, no alias and no command variable to resolve: what `task` reads when you type it is what the skills read, and what the task-manager app and its MCP serve. If Taskwarrior's own `TASKRC`/`TASKDATA` are set in the environment, `task` honours them by itself and so does every recipe here.
 
 ---
 
 ## Tooling: MCP when present, CLI otherwise
 
-Where the `tasks` MCP server is available, prefer its actions — `capture_task` / `add_task` (create), `annotate_task` (context), `complete_task` (done). They pass free text after a `--` separator and set `rc.recurrence.confirmation=no`, so the `attr:value` parsing trap and the recurrence prompt cannot bite. Where it is not, use `"$TASK_CMD"` with the guards written into this skill; that is the plugin's baseline and every recipe here works without any MCP.
+Where the `tasks` MCP server is available, prefer its actions — `capture_task` / `add_task` (create), `annotate_task` (context), `complete_task` (done). They pass free text after a `--` separator and set `rc.recurrence.confirmation=no`, so the `attr:value` parsing trap and the recurrence prompt cannot bite. Where it is not, use `task` with the guards written into this skill; that is the plugin's baseline and every recipe here works without any MCP.
 
 ---
 
@@ -40,7 +34,7 @@ Where the `tasks` MCP server is available, prefer its actions — `capture_task`
 Never reference a task by integer ID — ids are relative and shift whenever a task is completed or deleted. Resolve to the full UUID before any `modify`, `done`, or `delete`. UUID matching is **prefix-based**: a leading run resolves, a last-4 suffix does not (it is a display label only). Use `_uuids` to get UUIDs:
 
 ```bash
-"$TASK_CMD" +in limit:1 _uuids | head -1
+task +in limit:1 _uuids | head -1
 ```
 
 ---
@@ -50,7 +44,7 @@ Never reference a task by integer ID — ids are relative and shift whenever a t
 Taskwarrior lexes any argument shaped `project:x` as an **attribute**, even inside text plainly meant as prose. It applies the attribute, drops the word from the description, and reports no error. So pass user text after a `--` separator, with any real attribute arguments before it:
 
 ```bash
-"$TASK_CMD" add project:x -- 'a description with "quotes" and project:y inside'
+task add project:x -- 'a description with "quotes" and project:y inside'
 ```
 
 The same trap bites annotations. Prefer single quotes when the text itself contains double quotes.
@@ -58,8 +52,8 @@ The same trap bites annotations. Prefer single quotes when the text itself conta
 Dashed tags (`+ABC-123`) are a related quirk: on both `add` and `modify` they are appended to the description instead of attaching. Set the **complete** tag set via the `tags:` attribute after creation and verify the readback:
 
 ```bash
-"$TASK_CMD" <uuid> modify tags:reviews,ABC-123   # tags: REPLACES, it does not append
-"$TASK_CMD" _get <uuid>.tags                      # confirm — the failure mode is silent
+task <uuid> modify tags:reviews,ABC-123   # tags: REPLACES, it does not append
+task _get <uuid>.tags                      # confirm — the failure mode is silent
 ```
 
 ---
@@ -79,7 +73,7 @@ If no text was supplied, ask once: "What do you want to capture?"
 For each item:
 
 ```bash
-"$TASK_CMD" add +in -- "<description>"
+task add +in -- "<description>"
 ```
 
 Keep the description a **title**: one short line naming the outcome. Context, links, and rationale go in annotations afterwards, not in the description.
@@ -106,7 +100,7 @@ If no description is clear, ask the user for it.
 ### Step 2: Check existing projects
 
 ```bash
-"$TASK_CMD" projects
+task projects
 ```
 
 ### Step 3: Validate the project name
@@ -128,7 +122,7 @@ If the user specified a project:
 ### Step 4: Create the task
 
 ```bash
-"$TASK_CMD" add project:<project> [priority:H|M|L] [due:<date>] -- "<description>"
+task add project:<project> [priority:H|M|L] [due:<date>] -- "<description>"
 ```
 
 Plain (undashed) tags attach fine with `+tag` at `add` time; a **dashed** tag needs the `tags:` set-replacement from the free-text section above.
@@ -136,7 +130,7 @@ Plain (undashed) tags attach fine with `+tag` at `add` time; a **dashed** tag ne
 Then resolve the new task's UUID:
 
 ```bash
-"$TASK_CMD" project:<project> _uuids | head -1
+task project:<project> _uuids | head -1
 ```
 
 (Or filter by description match if the project is large.)
@@ -162,7 +156,7 @@ The user may reference by short UUID, UUID prefix, description keyword, or integ
 ### Step 2: Show before doing
 
 ```bash
-"$TASK_CMD" <uuid>
+task <uuid>
 ```
 
 Display description and project so the user can confirm.
@@ -170,7 +164,7 @@ Display description and project so the user can confirm.
 ### Step 3: Mark done
 
 ```bash
-"$TASK_CMD" <uuid> done
+task <uuid> done
 ```
 
 On a **recurring** task the bare CLI still prompts *"modify all pending recurrences?"* — `rc.confirmation=off` does not cover it. Answer it, or pass `rc.recurrence.confirmation=no`. An unanswered prompt wedges the process holding the store lock.

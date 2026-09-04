@@ -4,32 +4,7 @@
 # Source this from your shell rc — typically wired up by `/task:setup`:
 #   source <plugin>/scripts/aliases.sh
 #
-# All commands resolve the Taskwarrior binary via $TASK_CMD, in order:
-#   1. $GTD_TASK_CMD env var (escape hatch for custom wrappers)
-#   2. $TASK_BIN — the binary the task-manager app was pointed at
-#   3. `claude-tasks` if available on PATH
-#   4. plain `task` as a fallback
-#
-# The store follows $TASKRC/$TASKDATA, else $TASKS_ROOT — see task-env.sh, which
-# this sources when it sits alongside (setup copies both onto $PATH).
-#
-# Aliases evaluate $TASK_CMD lazily at invocation, so changes to GTD_TASK_CMD
-# take effect without re-sourcing this file.
-
-_task_env_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ -r "$_task_env_dir/task-env.sh" ]; then
-    # Canonical resolution, shared with every skill in the plugin.
-    . "$_task_env_dir/task-env.sh"
-else
-    # Standalone fallback — same precedence, kept in step with task-env.sh.
-    TASK_CMD="${GTD_TASK_CMD:-${TASK_BIN:-$(command -v claude-tasks >/dev/null 2>&1 && echo claude-tasks || echo task)}}"
-    if { [ -z "${TASKRC:-}" ] || [ -z "${TASKDATA:-}" ]; } && [ -n "${TASKS_ROOT:-}" ]; then
-        export TASKRC="${TASKRC:-$TASKS_ROOT/.taskrc}"
-        export TASKDATA="${TASKDATA:-$TASKS_ROOT/.task}"
-    fi
-fi
-unset _task_env_dir
-export TASK_CMD
+# Everything here calls the plain `task` CLI against Taskwarrior's default store.
 
 # ============================================================================
 # CAPTURE — friction-free collection
@@ -37,13 +12,13 @@ export TASK_CMD
 
 # Quick inbox capture: `in <description>`. (`in` is a bash reserved word, so
 # this must be an alias rather than a function.)
-alias in='"$TASK_CMD" add +in'
+alias in='task add +in'
 
 # Tickler: re-surfaces in inbox on the given wait date.
 tickle() {
     local deadline="$1"
     shift
-    "$TASK_CMD" add +in +tick wait:"$deadline" "$@"
+    task add +in +tick wait:"$deadline" "$@"
 }
 alias tick=tickle
 
@@ -54,32 +29,32 @@ alias think='tickle +1d'
 # PROCESS — clarify the inbox
 # ============================================================================
 
-alias inbox='"$TASK_CMD" +in'
+alias inbox='task +in'
 
 # Guided clarify (script lands with the /task:clarify skill in a later release).
 alias process='process-inbox'
 
 # Quick clarify shortcuts — pass a UUID after the alias.
-alias next-action='"$TASK_CMD" modify -in +next'
-alias delegate='"$TASK_CMD" modify -in +waiting'
-alias someday='"$TASK_CMD" modify -in +someday'
+alias next-action='task modify -in +next'
+alias delegate='task modify -in +waiting'
+alias someday='task modify -in +someday'
 
 # ============================================================================
 # ORGANIZE — view different lists
 # ============================================================================
 
-alias next='"$TASK_CMD" +next'
-alias waiting='"$TASK_CMD" +waiting'
-alias someday-list='"$TASK_CMD" +someday'
-alias projects='"$TASK_CMD" projects'
+alias next='task +next'
+alias waiting='task +waiting'
+alias someday-list='task +someday'
+alias projects='task projects'
 
-alias @computer='"$TASK_CMD" +@computer'
-alias @office='"$TASK_CMD" +@office'
-alias @home='"$TASK_CMD" +@home'
-alias @phone='"$TASK_CMD" +@phone'
-alias @online='"$TASK_CMD" +@online'
-alias @errands='"$TASK_CMD" +@errands'
-alias @anywhere='"$TASK_CMD" +@anywhere'
+alias @computer='task +@computer'
+alias @office='task +@office'
+alias @home='task +@home'
+alias @phone='task +@phone'
+alias @online='task +@online'
+alias @errands='task +@errands'
+alias @anywhere='task +@anywhere'
 
 # ============================================================================
 # REVIEW — snapshot (the full hygiene pass is the /task:review skill)
@@ -89,41 +64,41 @@ gtd-daily() {
     echo "=== GTD Daily Review ==="
     echo ""
     echo "1. Inbox items to process:"
-    "$TASK_CMD" +in count
+    task +in count
     echo ""
     echo "2. Today's tasks:"
-    "$TASK_CMD" ready
+    task ready
     echo ""
     echo "3. Overdue tasks:"
-    "$TASK_CMD" +OVERDUE
+    task +OVERDUE
     echo ""
-    echo "Next: process inbox with 'process' or '$TASK_CMD in'"
+    echo "Next: process inbox with 'process' or 'task in'"
 }
 alias daily=gtd-daily
 
 
-stats() { "$TASK_CMD" summary; echo ""; "$TASK_CMD" burndown; }
+stats() { task summary; echo ""; task burndown; }
 
 # ============================================================================
 # DO — execute
 # ============================================================================
 
-alias ready='"$TASK_CMD" ready'
+alias ready='task ready'
 
-alias ctx-work='"$TASK_CMD" context work'
-alias ctx-home='"$TASK_CMD" context home'
-alias ctx-none='"$TASK_CMD" context none'
+alias ctx-work='task context work'
+alias ctx-home='task context home'
+alias ctx-none='task context none'
 
 # Mark a task done (UUID) and show the next 5 actions.
 gtd-done() {
-    "$TASK_CMD" "$1" done
+    task "$1" done
     echo ""
     echo "Next actions:"
-    "$TASK_CMD" next limit:5
+    task next limit:5
 }
 
-alias start='"$TASK_CMD" start'
-alias stop='"$TASK_CMD" stop'
+alias start='task start'
+alias stop='task stop'
 
 # ============================================================================
 # UTILITIES
@@ -132,13 +107,13 @@ alias stop='"$TASK_CMD" stop'
 gtd-overview() {
     echo "=== GTD Overview ==="
     echo ""
-    printf "%-20s %3d\n" "Inbox:"         "$("$TASK_CMD" +in count)"
-    printf "%-20s %3d\n" "Next Actions:"  "$("$TASK_CMD" +next count)"
-    printf "%-20s %3d\n" "Waiting:"       "$("$TASK_CMD" +waiting count)"
-    printf "%-20s %3d\n" "Someday/Maybe:" "$("$TASK_CMD" +someday count)"
-    printf "%-20s %3d\n" "Projects:"      "$("$TASK_CMD" projects | wc -l | tr -d ' ')"
+    printf "%-20s %3d\n" "Inbox:"         "$(task +in count)"
+    printf "%-20s %3d\n" "Next Actions:"  "$(task +next count)"
+    printf "%-20s %3d\n" "Waiting:"       "$(task +waiting count)"
+    printf "%-20s %3d\n" "Someday/Maybe:" "$(task +someday count)"
+    printf "%-20s %3d\n" "Projects:"      "$(task projects | wc -l | tr -d ' ')"
     echo ""
-    echo "Context: $("$TASK_CMD" context show 2>/dev/null || echo 'none')"
+    echo "Context: $(task context show 2>/dev/null || echo 'none')"
     echo ""
     echo "Run 'daily' for daily review"
 }
@@ -190,7 +165,7 @@ EOF
 # Inbox count for prompt customization (optional).
 gtd-inbox-count() {
     local count
-    count=$("$TASK_CMD" +in +PENDING count 2>/dev/null)
+    count=$(task +in +PENDING count 2>/dev/null)
     if [ "${count:-0}" -gt 0 ]; then
         echo "[$count] "
     fi

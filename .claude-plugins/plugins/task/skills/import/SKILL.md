@@ -11,23 +11,19 @@ The point of this skill is to make migration **opt-in per project**, not all-at-
 
 ## CRITICAL: do not blanket-tag
 
-Never run `"$TASK_CMD" modify +in` against every pending task. That dumps real work into the inbox view and makes `/task:clarify` a graveyard run. Migration is per-project, opt-in, and granular.
+Never run `task modify +in` against every pending task. That dumps real work into the inbox view and makes `/task:clarify` a graveyard run. Migration is per-project, opt-in, and granular.
 
 ---
 
-## Resolve the task command
+## The task command
 
-```bash
-. "${CLAUDE_PLUGIN_ROOT:?plugin root not set}/scripts/task-env.sh"
-```
-
-Use `"$TASK_CMD"` in every invocation. The script sets it from `$GTD_TASK_CMD` → `$TASK_BIN` → `claude-tasks` on PATH → `task`, and exports `TASKRC`/`TASKDATA` when `$TASKS_ROOT` or `$XDG_DATA_HOME` says the store is not in Taskwarrior's default location — the same precedence `@task-manager/mcp`'s `config.mjs` uses, so a skill and the app never read different stores. Every Bash call runs in a fresh shell, so source it in each one.
+This plugin drives the **plain Taskwarrior CLI** — `task`, against Taskwarrior's own default store (`~/.taskrc` + `~/.task`). There is no wrapper, no alias and no command variable to resolve: what `task` reads when you type it is what the skills read, and what the task-manager app and its MCP serve. If Taskwarrior's own `TASKRC`/`TASKDATA` are set in the environment, `task` honours them by itself and so does every recipe here.
 
 ---
 
 ## Tooling: MCP when present, CLI otherwise
 
-Where the `tasks` MCP server is available, prefer its actions — `list_tasks` / `list_projects` (read), `modify_task` (apply the bucket). They pass free text after a `--` separator and set `rc.recurrence.confirmation=no`, so the `attr:value` parsing trap and the recurrence prompt cannot bite. Where it is not, use `"$TASK_CMD"` with the guards written into this skill; that is the plugin's baseline and every recipe here works without any MCP.
+Where the `tasks` MCP server is available, prefer its actions — `list_tasks` / `list_projects` (read), `modify_task` (apply the bucket). They pass free text after a `--` separator and set `rc.recurrence.confirmation=no`, so the `attr:value` parsing trap and the recurrence prompt cannot bite. Where it is not, use `task` with the guards written into this skill; that is the plugin's baseline and every recipe here works without any MCP.
 
 UUIDs only.
 
@@ -36,13 +32,13 @@ UUIDs only.
 ## Step 1: read the project list
 
 ```bash
-"$TASK_CMD" projects
+task projects
 ```
 
 Plus a count of pending tasks per project — don't ask the user to migrate empty projects:
 
 ```bash
-"$TASK_CMD" rc.verbose=nothing pro:<name> +PENDING count
+task rc.verbose=nothing pro:<name> +PENDING count
 ```
 
 Filter out projects with zero pending tasks. Show a summary like:
@@ -73,7 +69,7 @@ Options:
 If the user picks the "tag everything `+legacy`" option, run:
 
 ```bash
-"$TASK_CMD" pro:<every-candidate> +PENDING modify +legacy
+task pro:<every-candidate> +PENDING modify +legacy
 ```
 
 Project by project (so the user sees per-project counts). Don't issue a single tag-the-world command.
@@ -94,7 +90,7 @@ For **skip**: do nothing, return to project picker.
 
 For **defer**:
 ```bash
-"$TASK_CMD" pro:<name> +PENDING modify +legacy
+task pro:<name> +PENDING modify +legacy
 ```
 Confirm count, return to project picker.
 
@@ -107,7 +103,7 @@ For **migrate**: continue to step 4.
 List pending tasks for the project:
 
 ```bash
-"$TASK_CMD" pro:<name> +PENDING export
+task pro:<name> +PENDING export
 ```
 
 For each task (use UUID from the JSON), present:
@@ -131,11 +127,11 @@ Confirm via `AskUserQuestion` — accept proposal, override (full menu), or **sk
 Apply via UUID:
 
 ```bash
-"$TASK_CMD" <uuid> modify +next +@<ctx>     # next action
-"$TASK_CMD" <uuid> modify +waiting          # delegated; then annotate
-"$TASK_CMD" <uuid> modify +someday          # someday/maybe
-"$TASK_CMD" <uuid> modify +legacy           # defer triage to weekly
-"$TASK_CMD" <uuid> delete                   # obsolete
+task <uuid> modify +next +@<ctx>     # next action
+task <uuid> modify +waiting          # delegated; then annotate
+task <uuid> modify +someday          # someday/maybe
+task <uuid> modify +legacy           # defer triage to weekly
+task <uuid> delete                   # obsolete
 ```
 
 Don't apply `-in` — these tasks were never in the inbox.
