@@ -71,7 +71,7 @@ names in this table are the workspace's, for `pnpm --filter`.
 |-----|---------|------|
 | `server/` | `@task-manager/server` | Express app. Hosts the static SPA (`GET /` → `app/dashboard.html`), the `GET /api/v1/dashboard` and `GET /api/v1/done` view models, the task **write** routes (`POST /tasks…`), the GTD REST API (`server/gtd/api.mjs`, `/api/v1/*` PATCH etc.), and mounts the MCP at `/mcp` via `registerMcp`. **Has its own `CLAUDE.md`**. |
 | `app/` | `@task-manager/app` | The static frontend, **written in Elm**. Sources live in `app/src/` (one module per page + shared `Api`/`Ui`/`Dates`/`Catalog`/`CatalogTable`/`ProjectTable`/`BucketPage` — `Catalog` is the pure catalog-table half every list page and the Done page share (row shape, filters, sorters, row cells); `CatalogTable` adds the writable half (row actions, popover menu, inline note/tickler/blocker forms, the copy-id port, the filter toolbar) and is embedded by the dashboard, Today, Ready, Someday, Tickler, Waiting, Project detail and the Weekly review's three aging lists; `ProjectTable` is its **sibling** for project rows (a project is not a `Catalog.Task`) — same visual language and same toolbar idiom, no state of its own, every row action supplied by the host — shared by the Projects page ("Open project") and the Weekly review's stuck/overdue panels ("Mark reviewed"); `BucketPage` is the program factory the three single-bucket pages share. The pre-catalog card list `TaskList.elm` is gone); each page compiles to a committed `app/<page>-elm.js` mounted by its `app/<page>.html` (`Elm.<Module>.init({node, flags})`). Multi-page (dashboard, done, inbox, waiting, someday, today, project(s), ready, tickler, weekly-review, settings, capture); `base.js` keeps only the page shell (nav, theme, command palette). CSS is built by the Tailwind CLI from `tailwind.src.css` (which `@source`-scans the `.elm` sources) into the committed `app.css` (`pnpm --filter @task-manager/app css` / `css:build`) — edit `tailwind.src.css`, never `app.css`. Served by `@task-manager/server`. Compile one page: `ELM=$(find ../node_modules/.pnpm/elm* -name elm -type f -path '*bin*' | head -1); "$ELM" make src/<Module>.elm --optimize --output=<page>-elm.js` from `app/` (npx does not work); all pages + the CSS: `pnpm --filter @task-manager/app build` (`app/build.mjs`, which reads the page→module map out of each `<page>.html`'s `Elm.<Module>.init`). Both artifacts are **committed**, so a source edit without a rebuild ships a stale page — `pnpm run check:artifacts` (`app/check-fresh.mjs`) catches it. |
-| `mcp/` | `@task-manager/mcp` | The Taskwarrior MCP core. `config.mjs` (`@task-manager/mcp/config`) resolves **two data homes** — the Taskwarrior store (`TASKS_ROOT` → `$XDG_DATA_HOME/tasks` → `$HOME`, the last giving Taskwarrior's own defaults `~/.taskrc` + `~/.task`) and our own app data dir (`TASKS_APP_DATA` → `$XDG_STATE_HOME/task-manager` → `~/.local/state/task-manager`, holding the sidecar + logs — our state, never inside `~/.task`); `resolveStore` is a pure function of the env it is handed, and `assertStoreReady` refuses a root that holds no store. `services/TaskService.mjs` is the single wrapper around the `task` CLI (async `execFile`; the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags + JSON parsing live here). `tools/` are the MCP tools; `server.mjs`/`registerMcp` mount them; `bin.mjs` is the standalone stdio MCP (`claude mcp` server `tasks`); `contract.mjs` (`@task-manager/mcp/contract`) defines the versioned `.taskrc` contract and reads a store's status against it, from the single spelling in `taskrc.contract-snippet`; `setup.mjs` installs that contract (idempotent, defers to a store the gtd plugin already configured) and, with `--default`, makes the store the machine default (`~/.taskrc`) so a bare `task` resolves to it. |
+| `mcp/` | `@task-manager/mcp` | The Taskwarrior MCP core. `config.mjs` (`@task-manager/mcp/config`) resolves **two data homes** — the Taskwarrior store (`TASKS_ROOT` → `$XDG_DATA_HOME/tasks` → `$HOME`, the last giving Taskwarrior's own defaults `~/.taskrc` + `~/.task`) and our own app data dir (`TASKS_APP_DATA` → `$XDG_STATE_HOME/task-manager` → `~/.local/state/task-manager`, holding the sidecar + logs — our state, never inside `~/.task`); `resolveStore` is a pure function of the env it is handed, and `assertStoreReady` refuses a root that holds no store. `services/TaskService.mjs` is the single wrapper around the `task` CLI (async `execFile`; the `rc:$TASKRC`, `rc.json.array=on`, `rc.confirmation=off` flags + JSON parsing live here). `tools/` are the MCP tools; `server.mjs`/`registerMcp` mount them; `bin.mjs` is the standalone stdio MCP (`claude mcp` server `tasks`); `contract.mjs` (`@task-manager/mcp/contract`) defines the versioned `.taskrc` contract and reads a store's status against it, from the single spelling in `taskrc.contract-snippet`; `setup.mjs` installs that contract (idempotent, defers to a store the task plugin already configured) and, with `--default`, makes the store the machine default (`~/.taskrc`) so a bare `task` resolves to it. |
 | `shared/` | `@task-manager/shared` | Cross-package constants — `vocab.js` exports `TAG`, `TW_STATUS`/`STATUS` (the GTD tag + status vocabulary). Imported by the server (relative path) and served to the browser at `/shared/vocab.js`. |
 | `app-hs/` | — | **Spike, not a surface** (`README.md`, `setup.sh`, `cabal.project`): a Monomer/Haskell reproduction of the app shell (collapsible rail + theme toggle only — no HTTP, no task data), asking whether Monomer could carry a desktop client. Its own GHC/SDL2 toolchain, and the Haskell has never been compiled. Read `app-hs/README.md` first; the work is tracked under `project:tasks-app.haskell`. |
 | `orchestrator/` | — | **Design-stage only** (`DESIGN.md`, no code yet): a queue-driven system for dispatching coding work to autonomous Claude workers in tmux panes via the `tasks` MCP. Read `DESIGN.md` before assuming anything here is implemented. |
@@ -122,10 +122,12 @@ names in this table are the workspace's, for `pnpm --filter`.
   import in a `meta` row so it never re-seeds. It's the second store behind the GTD REST
   API (`server/gtd/api.mjs`), distinct from the `task` store `TaskService` owns.
 - **The Taskwarrior config is a versioned contract, and we own what we use.** The store
-  is shared with the **`gtd` Claude Code plugin** (marketplace `galileopy-skills`,
-  published from the GitHub repo `galileopy/skills`, plugin `gtd`) — two
-  independently published artifacts, either installable first, neither requiring
-  the other. `mcp/taskrc.contract-snippet` is our half, spelled once:
+  is shared with the **`task` Claude Code plugin** (v1.0.0, the rename of the former
+  `gtd` plugin; skills `/task:capture|check|clarify|engage|review|import|setup`). It is
+  published from the GitHub repo `galileopy/skills` (marketplace `galileopy-skills`) and
+  **also bundled in this package** under `.claude-plugins/` (its own marketplace,
+  `task-manager`, copied in at release) — install one copy or the other. App and plugin are
+  independently installable, either first, neither requiring the other. `mcp/taskrc.contract-snippet` is our half, spelled once:
   the seven UDAs `TaskService.modify()` / the PATCH path write, and the urgency
   coefficients `TaskService.list()` and the dashboard rank by. The plugin's reports,
   contexts, aliases and theme are **not** ours — only its skills read them.
@@ -144,11 +146,11 @@ names in this table are the workspace's, for `pnpm --filter`.
     rules are written into the snippet's header; keep them there, not scattered.
   - **Both install orders are clean, and the marker is what makes them so.** The
     plugin's own snippet wraps the same keys in the same
-    `# === gtd-taskrc-contract ===` / `# contract-version=` markers, and `gtd:init`
+    `# === gtd-taskrc-contract ===` / `# contract-version=` markers, and `/task:setup`
     greps for them before appending: seeing the app's block, it splices the
     contract-wrapped portion out and installs only what is *its* — reports, contexts,
     settings, theme, aliases. So *plugin-then-app* and *app-then-plugin* both end with
-    exactly one contract block. (This was a real gap until gtd 0.13.0 / `a60281d` in
+    exactly one contract block. (This was a real gap until gtd 0.13.0 / `a60281d`, before the rename, in
     the plugin's GitHub repo, `galileopy/skills`.) The dependency runs both ways: if the app's
     `contract-version` moves past 1, the plugin's snippet needs the same bump.
 
@@ -156,7 +158,7 @@ names in this table are the workspace's, for `pnpm --filter`.
   (`add_task`, `capture_task`, `clarify_task`, `list_tickler`, `set_tickler`) and every
   REST route lives under the noun's tree (`POST /api/v1/tasks/capture`,
   `POST /api/v1/tasks/:id/tickler`). No `gtd_` prefix and no `/gtd/*` path: GTD is the
-  workflow these operations serve, not a vendor we namespace under — and the **gtd
+  workflow these operations serve, not a vendor we namespace under — and the **task
   plugin** is a separate artifact that reads the taskrc and the CLI, never our tool
   names, so it is unaffected by what we call them. Renaming one of these is a breaking
   change to a chat session's cached tool schema, not to the plugin.
