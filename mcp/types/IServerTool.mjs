@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 /**
  * The tool contract. JS has no interfaces, so this is a JSDoc typedef the
  * composition root and tools document themselves against. Every tool is a

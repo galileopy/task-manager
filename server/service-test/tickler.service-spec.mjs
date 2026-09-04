@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The tickler pair — two clear operations, both on both transports:
 //   add_tickler : create a NEW task straight into the tickler (one call).
 //   set_tickler : defer an EXISTING task into the tickler.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Request primitives over the MCP surface — an SDK Client speaking the real
 // Streamable-HTTP transport at ${baseUrl}/mcp (the same buildServer wiring the
 // stdio bin.mjs uses; only the transport differs). One method per tool, each

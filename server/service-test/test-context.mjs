@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // createTestContext() — boots ONE real instance of the app for a spec file and
 // returns the handles a spec needs. It:
 //   1. creates a disposable Taskwarrior store (temp .taskrc + data dir),

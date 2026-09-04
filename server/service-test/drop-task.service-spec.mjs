@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The GTD "drop" — Taskwarrior has no cancel status, so dropping a task deletes
 // it (recoverable until purge). Both transports must agree: REST
 // POST /tasks/:id/drop and the MCP delete_task tool. The e2e reset helper leans

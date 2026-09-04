@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // `pnpm run setup` — installing the contract into a store, in both install orders.
 //
 // The two artifacts that share this store (this app and the gtd Claude Code

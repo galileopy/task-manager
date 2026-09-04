@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- Copyright (c) 2026 Galileo Sanchez
+
 port module CatalogTable exposing
     ( Model, Msg, OutMsg(..), init, update, subscriptions, settle
     , Config, RowOpts, MenuItem, defaultRowOpts, noExtras

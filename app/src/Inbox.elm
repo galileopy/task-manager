@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- Copyright (c) 2026 Galileo Sanchez
+
 module Inbox exposing (main)
 
 {-| Elm spike: port of app/views/inbox.js — the app's most stateful page.

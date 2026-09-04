@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // GET /api/v1/done — the Done page's read model: completed tasks only, in the
 // dashboard row shape (so that table + its filters are reusable), most-recently
 // closed first, windowed by close date.

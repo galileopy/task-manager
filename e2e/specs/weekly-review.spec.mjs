@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Weekly review page (Elm.WeeklyReview) — a two-tab wizard: "Get Clear" (inbox
 // count + aging inbox) and "Get Current" (stuck projects, aging waiting/someday,
 // projects overdue for review). The tab switch is pure client-side state; the

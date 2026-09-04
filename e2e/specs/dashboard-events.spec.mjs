@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The dashboard's row writes must land in the sidecar event log. They used to
 // POST to the legacy /tasks/* routes, which mutate the store but append NO
 // event — so everyday dashboard activity was invisible to GET /api/v1/events.

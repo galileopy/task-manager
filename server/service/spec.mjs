@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The ServiceSpec — one declarative description of the long-running server
 // process, from which each platform adapter renders its native unit. This is the
 // single place that answers "what runs, from where, with what environment"; the

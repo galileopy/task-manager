@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Fails if any committed frontend artifact does not match a fresh build of its source.
 // The artifacts (`<page>-elm.js`, app.css) are committed, and nothing else notices when a
 // contributor edits src/*.elm or tailwind.src.css and forgets to rebuild — the page just

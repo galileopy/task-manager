@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Present Taskwarrior export objects to MCP clients without the integer `id`.
 // That id is positional — it shifts as tasks complete/delete — so tasks are
 // referenced by uuid only (see the repo's "UUIDs, not IDs" rule). Stripping it

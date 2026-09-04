@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Portable, idempotent setup for tasks-mcp / tasks-server. Two homes to provision,
 // because Taskwarrior is a dependency we WRAP, not a place we store our things:
 //

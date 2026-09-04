@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The GTD inbox is one classification, read the same way on every surface.
 //
 // A pending task with no GTD-state tag is inbox — whether it is bare or carries

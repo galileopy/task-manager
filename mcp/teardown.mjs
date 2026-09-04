@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The mirror of setup.mjs: take back the configuration setup wrote, and nothing
 // else. Two blocks, both marker-delimited, both appended by us:
 //

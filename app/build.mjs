@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Builds the committed frontend artifacts: one `<page>-elm.js` per page, plus app.css.
 // Also the shared half of check-fresh.mjs — the page map and the tool resolution live
 // here once so the freshness check can never disagree with the build about either.

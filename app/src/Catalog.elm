@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- Copyright (c) 2026 Galileo Sanchez
+
 module Catalog exposing
     ( Pill, Task, taskDecoder
     , ProjectOpts, projectOptions, tagOptions, effectiveProject, effectiveTag, noProject, noProjectLabel

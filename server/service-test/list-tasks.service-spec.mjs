@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // list_tasks read shaping — search, compact field-selection, and stable
 // urgency-ranked pagination — driven against a live instance + real store.
 //

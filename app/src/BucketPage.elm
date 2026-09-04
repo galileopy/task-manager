@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- Copyright (c) 2026 Galileo Sanchez
+
 module BucketPage exposing (Model, Msg, Options, program)
 
 {-| The program factory behind the three single-bucket pages — Someday, Tickler

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The decorated view model behind the Weekly review page: GET /api/v1/review/weekly
 // returns the same three aging lists as the record route GET /api/v1/reviews/weekly,
 // but with each row in the decorated shape Catalog.taskDecoder reads — so the page

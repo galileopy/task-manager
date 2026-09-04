@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Waiting-on page (Elm.Waiting over BucketPage + CatalogTable). Reads the
 // `waiting` bucket of the dashboard view model and renders it as the shared
 // catalog table. Each row surfaces its blocker ("Waiting on: <who>") under the

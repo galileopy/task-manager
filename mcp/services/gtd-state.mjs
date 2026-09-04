@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The one classifier: which GTD bucket a Taskwarrior row belongs to, and the
 // tickler-deferral rule that decides whether a deferred row is awake yet.
 //

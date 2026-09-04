@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The one entrypoint the published package installs. Each subcommand is one of
 // the scripts the checkout already runs through pnpm; this file only maps the
 // name to the script and hands the remaining argv through unchanged, so

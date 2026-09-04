@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Shared GTD vocabulary — the contract between the app (browser) and the
 // backends (Node). Imported by Node via the `@task-manager/shared` workspace package
 // (`@task-manager/shared/vocab`) and by the browser via the server-served URL

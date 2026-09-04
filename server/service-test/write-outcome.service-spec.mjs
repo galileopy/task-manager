@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // What a mutation reports must be what the STORE says happened, not what the
 // `task` exit code says.
 //

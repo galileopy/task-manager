@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Contract source detection — telling apart WHO configured a store: us (our
 // marker block), the gtd plugin (its report signal), something external (a
 // hand-rolled rc), or nobody yet (a fresh store).

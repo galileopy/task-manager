@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Someday / Maybe page (Elm.Someday over BucketPage + CatalogTable). Reads the
 // `someday` bucket of the dashboard view model and renders it as the shared
 // catalog table: rows are `tr` in `table.task-table`, and the row actions live

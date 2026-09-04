@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Project detail page (Elm.ProjectDetail) — a project settings form plus the
 // project's linked tasks, rendered as the shared catalog table. The project id
 // arrives as the `?project=<id>` flag (host page reads window.location.search);

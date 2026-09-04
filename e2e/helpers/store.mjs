@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Store helpers for the E2E suite: seed fixtures and assert store outcomes
 // THROUGH the test server's own HTTP API — never by poking Taskwarrior or the
 // temp files directly. This is the store side of the suite's dual-assertion
