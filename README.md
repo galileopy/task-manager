@@ -1,7 +1,7 @@
-# tasks-workspace
+# task-manager
 
-A local-first GTD task manager built on **Taskwarrior**. A pnpm workspace (ESM, Node ≥ 22,
-no TypeScript, no bundler) that exposes one Taskwarrior store through three surfaces:
+A local-first GTD task manager built on **Taskwarrior**, published as `@galileopy/task-manager`
+(ESM, Node ≥ 22, no TypeScript, no bundler). It exposes one Taskwarrior store through three surfaces:
 
 - a **web app** — a dashboard + GTD pages (inbox, next, waiting, someday, today, projects,
   weekly review…), served at `/`;
@@ -12,12 +12,46 @@ no TypeScript, no bundler) that exposes one Taskwarrior store through three surf
 Taskwarrior is a **dependency we wrap**: the app points at its store and never stores its
 own state inside it.
 
-## Prerequisites
+## Install
+
+Two front doors, neither needs a clone. Both need **Taskwarrior 3.x**; `setup` detects a
+missing binary and offers to run your package manager's install (`brew install task`,
+`apt-get install taskwarrior`, `dnf install task`).
+
+**Homebrew** (macOS and Linux; pulls Node and Taskwarrior in as dependencies):
+
+```bash
+brew install galileopy/tap/task-manager
+task-manager setup                  # provisions both data homes (see below); idempotent
+brew services start task-manager    # dashboard + MCP on http://localhost:1024
+```
+
+**npm** (any platform with Node ≥ 22):
+
+```bash
+npm install -g @galileopy/task-manager
+task-manager setup                  # add --install-taskwarrior to consent to the install up front
+task-manager service install        # launchd (macOS) / systemd --user (Linux) unit on PORT=1024
+```
+
+`npx @galileopy/task-manager setup` works for a one-off, but install globally before
+`service install`: the unit points at the installed files, and npm prunes its npx cache.
+
+Register the MCP with Claude Code (`--scope user` makes it available in every project):
+
+```bash
+claude mcp add --scope user tasks -- task-manager mcp
+```
+
+`task-manager <command>` is the published spelling of the `pnpm …` scripts below;
+`task-manager --help` lists them. Releasing: bump `version` in `package.json`, tag `vX.Y.Z`,
+push the tag — `.github/workflows/release.yml` publishes to npm; then
+`packaging/homebrew/update.sh` refreshes the formula in the tap.
+
+## Develop from a checkout
 
 - **Taskwarrior 3.x** — `brew install task` · `apt install taskwarrior` · `dnf install task`
 - **Node ≥ 22** and **pnpm**
-
-## Quickstart
 
 ```bash
 pnpm install
@@ -52,9 +86,8 @@ install` (add `TASKS_APP_DATA=…` if that is non-default too) — since a plain
 neither, and the unit would otherwise pin Taskwarrior's own defaults (`~/.taskrc` +
 `~/.task`). Changing either later means reinstalling.
 
-Register the MCP with Claude Code. `--scope user` registers it for every project — without
-it the entry lands in whatever directory you ran the command from, which is rarely what a
-personal task manager wants.
+From a checkout, register the MCP against the checkout's own entrypoint instead of the
+installed `task-manager mcp`:
 
 ```bash
 claude mcp add --scope user tasks -- node "$(pwd)/mcp/bin.mjs"
@@ -124,6 +157,8 @@ pnpm test       # service tests (node --test) — both transports, disposable st
 pnpm test:e2e   # Playwright E2E — real app on a disposable store
 pnpm run check:artifacts  # the committed frontend build artifacts match their sources
 ```
+
+Installed from npm or brew, the same commands are `task-manager setup|teardown|service|start|mcp|doctor`.
 
 ## Uninstall
 
