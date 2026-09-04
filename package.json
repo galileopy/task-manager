@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Local-first GTD task manager on top of Taskwarrior: a local web dashboard plus an MCP server over one Taskwarrior store.",
   "license": "AGPL-3.0-only",
+  "author": "Galileo Sanchez <galileopy@users.noreply.github.com>",
   "type": "module",
   "repository": {
     "type": "git",
