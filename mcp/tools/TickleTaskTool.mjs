@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { stripId } from './present.mjs';
+import { present, stripId } from './present.mjs';
 
 /** @implements {import('../types/IServerTool.mjs').IServerTool} */
 export class TickleTaskTool {
@@ -33,6 +33,6 @@ Returns:
 
   async execute({ uuid, date }) {
     const task = await this.tasks.tickle(uuid, { date });
-    return { content: [{ type: 'text', text: JSON.stringify(stripId(task), null, 2) }] };
+    return present(stripId(task));
   }
 }

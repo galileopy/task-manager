@@ -4,6 +4,7 @@ import { promisify } from 'node:util';
 import { resolveStore } from '../config.mjs';
 import { contractStatus } from '../contract.mjs';
 import { classifyState, isDeferredFutureTw, STATE } from './gtd-state.mjs';
+import { withTitleWarnings } from './title.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -450,6 +451,16 @@ export class TaskService {
     ]);
     // Disjoint by status, so this concatenation cannot double-count a row.
     return [...waiting, ...pending.filter((tw) => isDeferredFutureTw(tw, nowMs))];
+  }
+
+  /**
+   * The description-is-a-title soft check (title.mjs): returns `payload` with a
+   * `warnings` array attached when `description` is over the limit, unchanged
+   * otherwise. Exposed on the service so both transports decorate their
+   * responses from the one rule.
+   */
+  titleAdvisory(payload, description) {
+    return withTitleWarnings(payload, description);
   }
 
   async add(description, { project, tags = [], priority, due } = {}) {

@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { stripId } from './present.mjs';
+import { present, stripId } from './present.mjs';
+import { TITLE_RULE } from '../services/title.mjs';
 
 // The closed value sets Taskwarrior declares for these UDAs (uda.energy.values /
 // uda.brainpower.values in mcp/taskrc.contract-snippet) — keep the two in sync. Held
@@ -21,7 +22,7 @@ Modify an existing Taskwarrior task — set or clear its attributes and add/remo
 
 Parameters:
   - uuid: The task uuid (full UUID or a leading prefix — Taskwarrior matches the START of the uuid, so a last-4 SUFFIX does not resolve). Never an integer id — those are relative and shift. (required)
-  - description: New description text.
+  - description: New title. ${TITLE_RULE}
   - project: Project name to file it under. Pass null (or "") to clear the project. Assigning a new project name creates that project implicitly.
   - priority: One of "H", "M", "L". Pass null to clear the priority.
   - due: A due date Taskwarrior understands (ISO-8601 or a synonym like "eod", "friday"). Pass null to clear it.
@@ -50,7 +51,7 @@ Returns:
       .string()
       .min(1)
       .describe('Task uuid: full UUID or a leading prefix (NOT a last-4 suffix — that fails to match). Never an integer id.'),
-    description: z.string().min(1).optional().describe('New description text.'),
+    description: z.string().min(1).optional().describe('New title — one short line; context goes in annotations.'),
     project: z
       .string()
       .nullable()
@@ -130,7 +131,7 @@ Returns:
     const { uuid, ...spec } = input;
     this.#assertHasChanges(uuid, spec);
     const task = await this.tasks.modify(uuid, spec);
-    return { content: [{ type: 'text', text: JSON.stringify(stripId(task), null, 2) }] };
+    return present(this.tasks.titleAdvisory(stripId(task), spec.description));
   }
 
   // The service treats a change-free spec as a no-op read and hands back the

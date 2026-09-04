@@ -131,6 +131,11 @@ export class TestApiService {
     return this.#json('POST', `/api/v1/tasks/${id}/drop`);
   }
 
+  // POST /api/v1/tasks — the dashboard's quick-add (an inbox task by title).
+  createTask(title) {
+    return this.#json('POST', '/api/v1/tasks', { title });
+  }
+
   // --- Workflow verbs (POST /api/v1/tasks/*) ---
   capture(description) {
     return this.#json('POST', '/api/v1/tasks/capture', { description });
