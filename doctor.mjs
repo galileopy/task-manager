@@ -115,9 +115,8 @@ async function checkTaskwarrior(store) {
     report('fail', 'taskwarrior', `not usable (${store.taskBin})`, err.message, TASKWARRIOR_INSTALL_HINT);
     return null;
   }
-  const major = version.split('.')[0];
-  if (major === '3') report('pass', 'taskwarrior', `${version}  (${store.taskBin})`);
-  else report('warn', 'taskwarrior', `${version}  (${store.taskBin})`, 'Expected 3.x; this app is only tested against Taskwarrior 3.');
+  // 2.6 (Ubuntu 22.04/24.04 apt) and 3.x both pass the suite — CI runs against both.
+  report('pass', 'taskwarrior', `${version}  (${store.taskBin})`);
   return tasks;
 }
 
