@@ -75,7 +75,7 @@ const { start: DEFAULT_MARKER_START, end: DEFAULT_MARKER_END } = DEFAULT_ENTRYPO
 // this" is a real question with more than one right answer.
 const SOURCE_LABEL = {
   [SOURCE.APP]: 'this app (contract block in the taskrc)',
-  [SOURCE.PLUGIN]: 'the gtd plugin (its own block, via /gtd:init)',
+  [SOURCE.PLUGIN]: 'the task plugin (its own block, via /task:setup)',
   [SOURCE.EXTERNAL]: 'something else — the keys are set, by config we do not recognise',
   [SOURCE.NONE]: 'nothing yet',
 };
@@ -213,7 +213,7 @@ function reportVersion(status) {
 
 // The other half of the store's config, which is not ours to install.
 function logPluginHint() {
-  log('For the GTD reports, contexts and aliases, install the gtd plugin and run `/gtd:init`.');
+  log('For the GTD reports, contexts and aliases, install the task plugin and run `/task:setup`.');
 }
 
 // 3b. Append the block. Reported, not silent: appending to a store something else

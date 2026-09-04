@@ -38,6 +38,7 @@
     "!app/check-fresh.mjs",
     "!app/tailwind.src.css",
     "!app/elm.json",
+    ".claude-plugins/",
     "doctor.mjs",
     "!app/node_modules/",
     "!app/package.json",

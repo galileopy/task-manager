@@ -50,7 +50,7 @@ const DRY_RUN = process.argv.includes('--dry-run');
 const SOURCE_VERDICT = {
   [SOURCE.APP]: null, // ours — removed
   [SOURCE.PLUGIN]:
-    'the contract block was written by the gtd plugin (`/gtd:init`), inside its own fence. ' +
+    'the contract block was written by the task plugin (`/task:setup`), inside its own fence. ' +
     'Removing it would break the plugin — run the plugin\'s own uninstall instead.',
   [SOURCE.EXTERNAL]:
     'the contract keys are set by config we do not recognise (a hand-rolled taskrc). Not ours to edit.',

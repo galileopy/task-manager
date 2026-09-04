@@ -1,0 +1,19 @@
+{
+  "name": "task-manager",
+  "owner": {
+    "name": "Galileo Sanchez"
+  },
+  "metadata": {
+    "description": "The Claude Code skills bundled with @galileopy/task-manager: the `task` plugin (capture, check, clarify, engage, review, import, setup) over the same Taskwarrior store the app and its MCP serve.",
+    "version": "1.0.0",
+    "pluginRoot": "./plugins"
+  },
+  "plugins": [
+    {
+      "name": "task",
+      "source": "./plugins/task",
+      "description": "GTD on Taskwarrior: /task:capture, /task:check, /task:clarify, /task:engage, /task:review, /task:import, /task:setup. Pairs with `task-manager setup` — both install the same .taskrc contract.",
+      "version": "1.0.0"
+    }
+  ]
+}
