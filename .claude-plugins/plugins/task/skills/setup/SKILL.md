@@ -1,161 +1,117 @@
 ---
-description: One-time setup for the GTD-on-Taskwarrior workflow. Picks (or creates) a Taskwarrior data dir, resolves the task command, detects report-name conflicts (notably `next`), backs up `.taskrc`, appends the GTD snippet, copies any plugin scripts to PATH, sources the aliases, and exports `GTD_TASK_CMD` into the user's shell rc.
+description: One-time install of the plugin's Taskwarrior config contract into the default store. Verifies Taskwarrior is present, backs up `~/.taskrc`, refuses to proceed when an existing config would be overwritten or when the store still holds un-clarified pre-GTD tasks (run /task:import first), then appends the contract and installs the optional scripts and shell aliases. Idempotent.
+argument-hint: "[--reinstall]"
 allowed-tools: ["Bash", "Read", "Edit", "Write", "AskUserQuestion"]
 ---
 
-You are running the one-time install for the `gtd` plugin. Walk the user through it conversationally — every step is interactive and reversible. Don't skip ahead; confirm at each decision point.
+You are installing this plugin's configuration into Taskwarrior. The plugin uses the **plain `task` CLI against Taskwarrior's default store** — `~/.taskrc` plus the data dir that `.taskrc` names, `~/.task` unless configured otherwise. There is no wrapper command, no alias to create, and no data dir to choose: whatever `task` reads when the user types it is what every skill reads, and what the task-manager app and its MCP serve.
 
-The plugin root is `${CLAUDE_PLUGIN_ROOT}`. The two source files you'll install from are:
+The plugin root is `${CLAUDE_PLUGIN_ROOT}`. Three source files:
 
-- `${CLAUDE_PLUGIN_ROOT}/scripts/taskrc-snippet`
-- `${CLAUDE_PLUGIN_ROOT}/scripts/aliases.sh`
-- `${CLAUDE_PLUGIN_ROOT}/scripts/task-env.sh`
+- `${CLAUDE_PLUGIN_ROOT}/scripts/taskrc-snippet` — the config contract
+- `${CLAUDE_PLUGIN_ROOT}/scripts/process-inbox` — installed onto `$PATH`
+- `${CLAUDE_PLUGIN_ROOT}/scripts/aliases.sh` — optional shell conveniences
 
-Plus the executable under `${CLAUDE_PLUGIN_ROOT}/scripts/` that is meant for `$PATH` — `process-inbox` — which gets copied into `$PATH` (see step 6), **together with `task-env.sh`**: the script sources it from its own directory to resolve the task command and store, and falls back to an inline copy of the same precedence when it is missing. Copy whatever's executable there, never fail on missing.
+**This skill writes to two files the user owns: `~/.taskrc` and their shell rc.** Back up before touching the first, and stop rather than guess (steps 2 and 3). A store is someone's memory; a silently mangled `.taskrc` is worse than an install that refused.
 
 ---
 
 ## Step 0: prerequisites
 
-Check Taskwarrior is installed:
-
 ```bash
-command -v task >/dev/null 2>&1 && task --version
+command -v task && task --version
 ```
 
-If absent, print install hints (`brew install task`, `apt install taskwarrior`, `dnf install task`) and abort.
+If Taskwarrior is missing, say so and give the install line for their platform — `brew install task` · `apt install taskwarrior` · `dnf install task` — then stop. Do not attempt an install without asking.
 
----
-
-## Step 1: pick the data dir
-
-Don't assume. Detect candidates and ask:
-
-1. **`$TASKDATA`** if exported.
-2. **The dir resolved by `claude-tasks`** if that alias/binary exists. Run `command -v claude-tasks` and, if found, try to inspect its definition (`type claude-tasks`) to extract any `TASKRC=...` / `TASKDATA=...` it sets.
-3. **`$HOME/.task/`** — the Taskwarrior default.
-4. **Any path the user names.**
-
-Present the discovered candidates with `AskUserQuestion`. Two top-level options:
-
-- **Reuse an existing dir** — pick from the list, or paste a path.
-- **Create new** — propose `$HOME/.claude-tasks/` (containing `.taskrc` and `.task/`). User can override the path.
-
-For both branches, capture two values for use in later steps:
-
-- `GTD_TASK_DIR` — the data dir
-- `GTD_TASK_CMD` — the command (alias or binary) that points Taskwarrior at that dir
-
-If the environment already carries `TASKS_ROOT` (the task-manager app's answer for where the store lives) or `TASK_BIN` (the binary it was pointed at), take those as the default rather than asking: the app and this plugin are meant to share one store, and `scripts/task-env.sh` already resolves in that order. Offer the choice only when neither is set.
-
----
-
-## Step 2: if creating new — generate `.taskrc` and point the store at it
-
-When the user picked **create new**:
-
-1. `mkdir -p "$GTD_TASK_DIR/.task"`
-2. Write a minimal `.taskrc` at `$GTD_TASK_DIR/.taskrc`:
-   ```
-   data.location=$GTD_TASK_DIR/.task
-   ```
-   (Expand `$GTD_TASK_DIR` to its absolute path before writing.)
-3. Record the store in the **environment**, not in an alias — `export TASKS_ROOT="<dir>"` in the shell rc (step 8). `task-env.sh` derives `TASKRC`/`TASKDATA` from it, so a bare `task` and every skill read that store.
-4. Offer a convenience alias for interactive use if the user wants one (default name `claude-tasks`, or `gtd-tasks` if taken):
-   ```bash
-   alias claude-tasks='task'
-   ```
-   It is a typing shortcut only. **Do not set `GTD_TASK_CMD` to an alias name.**
-
-When the user picked **reuse existing**:
-
-- `GTD_TASK_DIR` = the dir they picked; `TASKS_ROOT` = its parent if the layout is `<root>/.taskrc` + `<root>/.task`, otherwise set `TASKRC`/`TASKDATA` explicitly.
-
-### `GTD_TASK_CMD` must name an executable
-
-Set it **only** when the task command is an executable file — a real wrapper script, or a `task` binary outside `$PATH` (in which case `TASK_BIN` is the better variable). Leave it unset otherwise.
-
-An alias or shell function is not a command a script can run: aliases are not inherited by the non-interactive shell every skill executes in, so `GTD_TASK_CMD=claude-tasks` yields "command not found" at the first call. `task-env.sh` guards against it — it requires each candidate to resolve to an executable file, skips the rest with a warning on stderr, and falls back to `task` — but a store that was only reachable *through* that alias is then silently the wrong store, which is why the store belongs in `TASKS_ROOT` where both the skills and the app can see it.
-
-Confirm the resolved command to the user before continuing, and say which of the two variables (if either) you are setting.
-
----
-
-## Step 3: detect naming conflicts
-
-Skip this step entirely when the dir was just created (the `.taskrc` is fresh — no conflicts possible).
-
-Otherwise list what's already configured:
+Then resolve which store `task` is actually reading, and show it to the user before writing anything:
 
 ```bash
-"$GTD_TASK_CMD" show report.in report.next report.waiting report.someday report.ready 2>&1 | grep -v 'No matches'
-"$GTD_TASK_CMD" show context 2>&1
+task _show 2>/dev/null | grep -E '^data\.location' | head -2
+echo "TASKRC=${TASKRC:-$HOME/.taskrc}"
 ```
 
-For each conflict — most importantly **`report.next`** — ask the user via `AskUserQuestion` how to resolve it. Two options per conflict:
-
-- **Rename the existing report** to a more semantic name. The canonical case is `next` → `today` (when the existing filter is something like `+tick or due:today`). Suggest a name based on the existing filter; let the user override.
-- **Prefix the new GTD report** (e.g. ship as `gtd-next`) and leave the existing one alone.
-
-Capture each decision. You'll use them in step 5 to customize the snippet.
-
-Same logic for any other collisions you find with the GTD vocabulary (`in`, `waiting`, `someday`, `ready`).
+`TASKRC`/`TASKDATA` in the environment are Taskwarrior's own variables; if they are set, that is the store, and it is the right one to install into. Use `${TASKRC:-$HOME/.taskrc}` as `$TASKRC` for the rest of this skill.
 
 ---
 
-## Step 4: snapshot `.taskrc`
+## Step 1: read what is already there
 
-If the file already existed before init touched it (i.e. reuse path):
+Three questions, in this order. Answer all three before writing anything.
+
+```bash
+# 1. Is there a config at all?
+[ -f "$TASKRC" ] && echo "taskrc exists" || echo "no taskrc"
+
+# 2. Is a contract already installed?
+grep -c '# === GTD Configuration' "$TASKRC" 2>/dev/null
+grep -c '# === gtd-taskrc-contract ===' "$TASKRC" 2>/dev/null
+
+# 3. Does the store already hold tasks?
+task rc.verbose=nothing +PENDING count 2>/dev/null
+```
+
+The second marker, `# === gtd-taskrc-contract ===`, is the **task-manager app's** block (`mcp/contract.mjs`, installed by `task-manager setup`). It declares the same UDAs and urgency coefficients this snippet does, because the app and this plugin share one store. Its presence is not a previous run of this skill.
+
+---
+
+## Step 2: the config gate — back up, and stop on a collision
+
+When `$TASKRC` exists, snapshot it **before any write**:
 
 ```bash
 cp "$TASKRC" "${TASKRC}.backup.$(date +%Y%m%d%H%M%S)"
 ```
 
-Tell the user the backup path. Skip this step on the create-new path.
+Tell the user the backup path. Then check whether the existing config defines any name the contract installs:
+
+```bash
+task show report.in report.next report.waiting report.someday report.ready 2>&1 | grep -v 'No matches'
+task show context 2>&1
+task show uda 2>&1 | grep -E 'uda\.(context|energy|brainpower|estimate|waitingon|gtdnote)'
+```
+
+**If anything collides, stop.** Print the colliding keys with their current values, name the backup you just wrote, and explain the two ways forward — rename their definition to something else (the canonical case is a personal `report.next` becoming `report.today`), or accept this plugin's definitions in its place. Do not resolve it for them, and do not append a second definition of a key that already exists: Taskwarrior takes the last one, so a double definition is a config whose behaviour no longer matches what the file appears to say.
+
+Re-running with `--reinstall`, once they have moved their own definitions out of the way, proceeds past this gate.
+
+The one collision that is not a collision: the app's `# === gtd-taskrc-contract ===` block. It declares exactly the keys this snippet would, so treat it as already-satisfied rather than conflicting — see step 4.
 
 ---
 
-## Step 5: append the snippet
+## Step 3: the data gate — un-clarified tasks come first
 
-### First: detect existing contract blocks
-
-Two markers matter here. Grep the target `.taskrc` for both before doing anything else:
+If the store holds pending tasks, count the ones carrying none of the state tags:
 
 ```bash
-grep -c '# === GTD Configuration' "$TASKRC" 2>/dev/null   # this plugin's own marker
-grep -c '# === gtd-taskrc-contract ===' "$TASKRC" 2>/dev/null  # the web-app's shared contract
+task rc.verbose=nothing +PENDING count
+task rc.verbose=nothing +PENDING -in -next -someday -waiting count
 ```
 
-The second marker belongs to the Taskwarrior web-app (`~/repos/tasks/workspace`), which shares one store with this plugin. Its contract block declares the exact same UDAs and urgency coefficients this snippet does — the block wrapped in `# === gtd-taskrc-contract ===` / `# === end gtd-taskrc-contract ===` in `scripts/taskrc-snippet`. Three cases:
+**If the second count is above zero, stop and send the user to `/task:import`.** Say how many tasks are un-clarified, and that `/task:import` walks them into the vocabulary per project, opt-in, without blanket-tagging anything. Then they re-run this skill.
 
-- **This plugin's own `# === GTD Configuration ===` marker present** → already installed. Fall through to the Idempotency section (refuse / reinstall). Handle this first; it takes precedence.
-- **Neither marker present** (fresh install / today's main path) → append the full snippet as described below.
-- **Only the app's `# === gtd-taskrc-contract ===` marker present** (app-then-plugin) → the UDAs and urgency coefficients are already set by the app. Append everything **except** the contract-wrapped portion of the snippet, so the store isn't left with two blocks declaring the same keys. Splice it out on append (source file stays untouched):
+Why this order: the contract installs reports that filter on the state tags (`report.next` is `status:pending limit:page (+next)`). Install it over a store whose tasks carry no state tags and the user's next `task` shows an empty list while their work is still sitting there — the most alarming possible first impression, and a wrong one.
+
+`/task:import` needs no configuration of its own; it only applies plain tags, so running it before this skill is safe.
+
+---
+
+## Step 4: append the contract
+
+Cases, in precedence order:
+
+- **`# === GTD Configuration ===` present** → already installed. Go to Idempotency below.
+- **Only the app's `# === gtd-taskrc-contract ===` present** → the UDAs and urgency coefficients are set already. Append everything *except* the contract-wrapped portion, so the store is not left with two blocks declaring the same keys:
 
   ```bash
   sed '/# === gtd-taskrc-contract ===/,/# === end gtd-taskrc-contract ===/d' \
     "${CLAUDE_PLUGIN_ROOT}/scripts/taskrc-snippet"
   ```
 
-  Still wrap what you *do* append in this plugin's own `# === GTD Configuration ===` marker (below) so re-run detection keeps working. Report to the user that the app's contract was already configured, so you installed the reports/contexts/settings/theme/aliases only and skipped the UDAs/urgency it had already set.
+  Tell the user the app had already configured the shared contract, so you installed the reports, contexts, settings and theme only.
+- **Neither marker** → append the snippet whole.
 
-### Append
-
-If there were no conflicts (fresh dir, or the user chose **prefix new** for everything), append the snippet verbatim — or, in the app-then-plugin case above, the contract-spliced snippet:
-
-```bash
-cat "${CLAUDE_PLUGIN_ROOT}/scripts/taskrc-snippet" >> "$TASKRC"
-```
-
-If there were conflicts the user resolved by **renaming existing**, you need to:
-
-1. Read the existing report block from the snapshot you just made.
-2. Re-emit it under the new name (e.g. `report.today.columns=...`, copying labels/filter/sort from the original `report.next.*`).
-3. Append the snippet.
-
-If a conflict was resolved by **prefix new**, rewrite the corresponding block in the snippet before appending (e.g. replace `report.next.` with `report.gtd-next.`). Stream-edit on append; do not modify the source snippet file.
-
-Always wrap the appended block with a marker comment so future runs can detect "GTD already installed":
+Always wrap what you append in this plugin's own marker, so a future run can detect it:
 
 ```
 # === GTD Configuration — added by /task:setup ===
@@ -163,134 +119,80 @@ Always wrap the appended block with a marker comment so future runs can detect "
 # === end GTD Configuration ===
 ```
 
-If the marker is already present, refuse to append and tell the user to remove the existing block first. Don't double-append.
+Stream-edit on append; never modify the source snippet file.
 
 ### Resolve the theme include path
 
-The snippet ends with a hard-coded `include /usr/local/share/doc/task/rc/dark-256.theme`. That path is correct for Intel Homebrew but wrong on Apple-Silicon Homebrew (`/opt/homebrew/...`). Before appending, resolve the real prefix:
+The snippet ends with a hard-coded `include /usr/local/share/doc/task/rc/dark-256.theme` — correct for Intel Homebrew, wrong on Apple Silicon (`/opt/homebrew/...`). Resolve it before appending:
 
 ```bash
 brew --prefix 2>/dev/null
 ```
 
-If `brew --prefix` succeeds, stream-edit the `include /usr/local/...` line so its prefix matches (e.g. `include $(brew --prefix)/share/doc/task/rc/dark-256.theme`, expanded to the absolute path). If `brew` is absent or the resolved theme file doesn't exist, leave the literal `/usr/local/...` line as-is — the "adjust path or remove if not present" comment above it already tells the user how to fix it. Don't modify the source snippet file; edit on append like the other conflict rewrites.
+If `brew --prefix` succeeds, rewrite the line to the absolute resolved path. If `brew` is absent or the theme file does not exist there, leave the literal line — the comment above it already tells the user how to fix it.
 
 ---
 
-## Step 6: copy bundled scripts to PATH
+## Step 5: install `process-inbox` onto `$PATH`
 
-Pick a target dir from `$PATH`:
-
-1. `$HOME/.local/bin` if it's already in `$PATH`. Create if missing.
-2. Otherwise ask the user where to install (default offer: `$HOME/.local/bin` plus a one-liner to add it to `$PATH`).
-
-For each executable file under `${CLAUDE_PLUGIN_ROOT}/scripts/` (excluding `aliases.sh` and `taskrc-snippet`):
+Pick a `$BIN_DIR` already on the user's `$PATH` (`$HOME/.local/bin` is the usual answer; ask if it is not on `$PATH`):
 
 ```bash
-cp "${CLAUDE_PLUGIN_ROOT}/scripts/<file>" "$BIN_DIR/"
-chmod +x "$BIN_DIR/<file>"
+mkdir -p "$BIN_DIR"
+cp "${CLAUDE_PLUGIN_ROOT}/scripts/process-inbox" "$BIN_DIR/"
+chmod +x "$BIN_DIR/process-inbox"
 ```
 
-Then copy the shared resolver alongside them, so a script run from `$PATH` resolves the command and store the same way the skills do:
-
-```bash
-cp "${CLAUDE_PLUGIN_ROOT}/scripts/task-env.sh" "$BIN_DIR/"
-```
-
-This installs `process-inbox` (the executable in `scripts/`, excluding `aliases.sh`, `taskrc-snippet` and `task-env.sh`) plus `task-env.sh` itself. If for some reason an expected file is missing, don't fail — copy whatever's there and continue.
+It calls plain `task`, so nothing needs to be installed alongside it. If the file is missing from this plugin version, don't fail — say so and continue.
 
 ---
 
-## Step 7: install `aliases.sh` to a user-editable location and source it
+## Step 6: offer the shell aliases
 
-The plugin copy of `aliases.sh` lives under `${CLAUDE_PLUGIN_ROOT}/scripts/`, which is versioned and read-only — its path changes on every plugin upgrade, and any edits there get blown away. Install a user-owned copy under `$HOME/.local/share/gtd/aliases.sh` instead, then source that.
+**Optional, and say so.** They are typing shortcuts (`in`, `next`, `waiting`, `someday-list`, `ready`, `daily`, `tickle`, `ctx-work`/`ctx-home`, `gtd-done`, …) over plain `task`; every skill works without them. Ask before installing.
 
-1. Ensure the destination dir exists:
+The plugin copy under `${CLAUDE_PLUGIN_ROOT}/scripts/` is versioned and read-only — its path changes on every upgrade and edits there are lost. Install a user-owned copy:
 
-   ```bash
-   mkdir -p "$HOME/.local/share/gtd"
-   ```
-
-2. Install the aliases file:
-
-   - If `$HOME/.local/share/gtd/aliases.sh` does not exist, copy it in:
-
-     ```bash
-     cp "${CLAUDE_PLUGIN_ROOT}/scripts/aliases.sh" "$HOME/.local/share/gtd/aliases.sh"
-     ```
-
-   - If it already exists, compare against the plugin copy:
-
-     ```bash
-     cmp -s "${CLAUDE_PLUGIN_ROOT}/scripts/aliases.sh" "$HOME/.local/share/gtd/aliases.sh"
-     ```
-
-     If identical, do nothing. If they differ, the user has likely edited their copy — never silently clobber it. Use `AskUserQuestion` with two options:
-
-     - **Overwrite** — back the current file up to `$HOME/.local/share/gtd/aliases.sh.backup.$(date +%Y%m%d%H%M%S)`, then copy the plugin version over.
-     - **Skip** — leave the user's copy untouched. Note that new aliases shipped in this plugin version won't appear until they merge them in manually; print a one-liner diff command (`diff "${CLAUDE_PLUGIN_ROOT}/scripts/aliases.sh" "$HOME/.local/share/gtd/aliases.sh"`) so they can review.
-
-3. Detect the shell rc:
-
-   - `$SHELL` ends in `zsh` → `~/.zshrc`
-   - `$SHELL` ends in `bash` → `~/.bashrc`
-   - Otherwise ask.
-
-4. Append (idempotently — grep for the source line first):
+1. `mkdir -p "$HOME/.local/share/gtd"`
+2. If `$HOME/.local/share/gtd/aliases.sh` does not exist, copy the plugin's in.
+3. If it exists, `cmp -s` it against the plugin copy. Identical → nothing to do. Different → the user has edited theirs; never clobber it silently. Offer **overwrite** (backing up to `aliases.sh.backup.$(date +%Y%m%d%H%M%S)` first) or **skip** (and print the `diff` command so they can merge by hand).
+4. Detect the shell rc — `$SHELL` ending in `zsh` → `~/.zshrc`, `bash` → `~/.bashrc`, otherwise ask — and append idempotently, after showing the exact line and getting confirmation:
 
    ```bash
    # GTD aliases — added by /task:setup
    source "$HOME/.local/share/gtd/aliases.sh"
    ```
 
-If the user picked the **prefix new** option for any aliases that collide with the script (e.g. their existing `next` shell alias), surface the collision now and let them either:
-- Edit `$HOME/.local/share/gtd/aliases.sh` to remove or rename the conflicting line (the file is now user-owned and survives plugin upgrades), or
-- Accept the override.
+Some alias names are common (`next`, `start`, `stop`). If any collide with something already in their shell, say which, and let them edit their own copy at `$HOME/.local/share/gtd/aliases.sh` — it survives plugin upgrades.
 
-(Alias collisions are resolved manually after install.)
+**Set no environment variables.** The plugin reads none of its own: the command is `task` and the store is whatever `task` resolves. If the user needs a non-default store, that is Taskwarrior's `TASKRC`/`TASKDATA` (or `data.location` in `.taskrc`), configured once for Taskwarrior itself — and then the CLI, this plugin, the app and the MCP all follow it without being told separately.
 
 ---
 
-## Step 8: export env vars
+## Step 7: verify and summarise
 
-Append to the same shell rc, idempotently:
+Prove the install rather than asserting it:
 
 ```bash
-# GTD task store — added by /task:setup
-export TASKS_ROOT="<resolved>"
-export GTD_TASK_DIR="<resolved>"
+task show report.next 2>&1 | head -3
+task rc.verbose=nothing +in count
+task _get rc.uda.energy.type 2>/dev/null
 ```
 
-Skip `TASKS_ROOT` when the store is already at Taskwarrior's default (`$HOME/.taskrc` + `$HOME/.task`) — it resolves there anyway, and an export that restates the default is one more thing to keep true. Skip `GTD_TASK_DIR` if redundant for the same reason.
+Then print:
 
-Add `export GTD_TASK_CMD="<resolved>"` **only** if the resolved command is an executable file (see step 2); prefer `export TASK_BIN="<path>"` for a `task` binary outside `$PATH`. Never export either as an alias name.
-
-Ask before writing — show the exact lines and the target file, get confirmation.
-
----
-
-## Step 9: summary
-
-Print a final block with:
-
-- **Data dir** in use.
-- **Task command** resolved (`$GTD_TASK_CMD`).
-- **Reports installed** (which slot, original vs renamed, prefixed if any).
-- **Backup file** path (if step 4 ran).
-- **Scripts installed** to `$BIN_DIR` (or "none in this version").
-- **Shell rc** modified, with the lines added.
-- **Next step:** "Open a new shell (or `source <rc>`) and try `in some thought` to capture your first inbox item."
+- **Store** — the taskrc and data dir in use.
+- **Taskwarrior** — version.
+- **Backup** — path, if step 2 wrote one.
+- **Contract** — installed whole, or minus the app's shared portion.
+- **Scripts** — `process-inbox` at `$BIN_DIR`.
+- **Aliases** — installed and sourced, or declined.
+- **Next step** — "Try `/task:capture <a thought>`, then `/task:clarify` to file it." Mention opening a new shell only if aliases were installed.
 
 ---
 
 ## Idempotency
 
-This skill should be safe to re-run. If it detects:
+Safe to re-run. When this plugin's `# === GTD Configuration ===` block is already in `$TASKRC` (or the aliases source line is already in the shell rc), report what is in place and ask whether to **reinstall** — back up, remove the existing block, redo — or **abort**. Never double-install; a second definition of a key silently wins over the first.
 
-- An existing `# === GTD Configuration ===` block in `.taskrc`
-- An existing `source "$HOME/.local/share/gtd/aliases.sh"` line in the shell rc (grep for the literal `.local/share/gtd/aliases.sh` path)
-- An existing `export GTD_TASK_CMD=...` in the shell rc
-
-…report what's already in place and ask whether the user wants to **reinstall** (remove existing markers, redo from scratch) or **abort**. Never silently double-install.
-
-Note the distinction from the web-app's contract marker (Step 5): a `# === gtd-taskrc-contract ===` block **without** this plugin's own `# === GTD Configuration ===` block does *not* mean GTD is installed — it means the app set the shared UDAs/urgency first. That's the app-then-plugin case, which appends (minus the contract portion), not a re-run. Only this plugin's own marker triggers the reinstall/abort prompt above.
+Remember the distinction from step 1: the app's `# === gtd-taskrc-contract ===` block **without** this plugin's own marker is not a previous run. That is the app-then-plugin case, which appends the non-contract remainder.

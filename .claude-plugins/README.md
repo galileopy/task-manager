@@ -23,14 +23,11 @@ Seven skills — `/task:capture`, `/task:check`, `/task:clarify`, `/task:engage`
 `/task:import`, `/task:setup` — documented in `plugins/task/README.md`, which also carries the
 tag conventions and the Taskwarrior gotchas they guard against.
 
-The plugin and the app deliberately resolve the store the same way:
-`plugins/task/scripts/task-env.sh` mirrors the precedence in `mcp/config.mjs`
-(`TASKS_ROOT` → `XDG_DATA_HOME` → `HOME`, with `TASKRC`/`TASKDATA` overriding), and
-`/task:setup` and `task-manager setup` install the same `.taskrc` contract — running either is
-enough. **Change one and change the other:** a precedence edit in `mcp/config.mjs` that
-`task-env.sh` does not follow means a skill and the dashboard read different stores, which is
-the failure this arrangement exists to prevent. `task-manager doctor` reports what both
-resolved.
+The plugin and the app read the same store because neither redirects it: the skills call plain
+`task`, and the app resolves Taskwarrior's own default (`mcp/config.mjs`, `TASKS_ROOT` defaulting
+to `$HOME`). Point Taskwarrior somewhere else — `data.location`, or `TASKRC`/`TASKDATA` — and both
+follow. `/task:setup` and `task-manager setup` install the same `.taskrc` contract, so running
+either is enough; `task-manager doctor` reports what resolved.
 
 Version the plugin like any other change here: bump `plugins/task/.claude-plugin/plugin.json`
 and mirror it into `.claude-plugin/marketplace.json` (both the plugin entry and

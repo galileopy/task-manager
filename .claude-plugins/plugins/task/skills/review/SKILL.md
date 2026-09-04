@@ -10,19 +10,15 @@ Expect 10–30 minutes depending on backlog. With `--quick`, run only steps 1, 4
 
 ---
 
-## Resolve the task command
+## The task command
 
-```bash
-. "${CLAUDE_PLUGIN_ROOT:?plugin root not set}/scripts/task-env.sh"
-```
-
-Use `"$TASK_CMD"` in every invocation. The script sets it from `$GTD_TASK_CMD` → `$TASK_BIN` → `claude-tasks` on PATH → `task`, and exports `TASKRC`/`TASKDATA` when `$TASKS_ROOT` or `$XDG_DATA_HOME` says the store is not in Taskwarrior's default location — the same precedence `@task-manager/mcp`'s `config.mjs` uses, so a skill and the app never read different stores. Every Bash call runs in a fresh shell, so source it in each one.
+This plugin drives the **plain Taskwarrior CLI** — `task`, against Taskwarrior's own default store (`~/.taskrc` + `~/.task`). There is no wrapper, no alias and no command variable to resolve: what `task` reads when you type it is what the skills read, and what the task-manager app and its MCP serve. If Taskwarrior's own `TASKRC`/`TASKDATA` are set in the environment, `task` honours them by itself and so does every recipe here.
 
 ---
 
 ## Tooling: MCP when present, CLI otherwise
 
-Where the `tasks` MCP server is available, prefer its actions — `list_tasks` (read each bucket), `modify_task`, `complete_task`, `delete_task`. They pass free text after a `--` separator and set `rc.recurrence.confirmation=no`, so the `attr:value` parsing trap and the recurrence prompt cannot bite. Where it is not, use `"$TASK_CMD"` with the guards written into this skill; that is the plugin's baseline and every recipe here works without any MCP.
+Where the `tasks` MCP server is available, prefer its actions — `list_tasks` (read each bucket), `modify_task`, `complete_task`, `delete_task`. They pass free text after a `--` separator and set `rc.recurrence.confirmation=no`, so the `attr:value` parsing trap and the recurrence prompt cannot bite. Where it is not, use `task` with the guards written into this skill; that is the plugin's baseline and every recipe here works without any MCP.
 
 Always mutate by **full UUID** — never by integer id. UUID matching is prefix-based; a last-4 suffix does not resolve.
 
@@ -31,7 +27,7 @@ Always mutate by **full UUID** — never by integer id. UUID matching is prefix-
 ## Step 1: inbox to zero
 
 ```bash
-"$TASK_CMD" +in count
+task +in count
 ```
 
 If non-zero, hand off to `/task:clarify` (or the bundled `process-inbox` script). Do not continue with items still tagged `+in` — everything downstream reads a store whose inbox is empty.
@@ -41,7 +37,7 @@ If non-zero, hand off to `/task:clarify` (or the bundled `process-inbox` script)
 ## Step 2: stale `+next`
 
 ```bash
-"$TASK_CMD" +next
+task +next
 ```
 
 Per item, ask the three questions and act on the answer:
@@ -57,7 +53,7 @@ Flag anything that has sat in `+next` for weeks without being started; it is usu
 ## Step 3: `+waiting` follow-ups
 
 ```bash
-"$TASK_CMD" +waiting
+task +waiting
 ```
 
 Per item: who or what is it waiting on, and how long has it been? Anything unblocked moves back to `+next` (replace the state tag, don't add to it — a task is in exactly one state). Anything waiting long enough to need a nudge gets the nudge captured as its own task.
@@ -69,13 +65,13 @@ Per item: who or what is it waiting on, and how long has it been? Anything unblo
 A project with pending work but no `+next` action is stuck — it cannot be advanced from the daily list.
 
 ```bash
-"$TASK_CMD" projects
+task projects
 ```
 
 Then, per project:
 
 ```bash
-"$TASK_CMD" "pro:<name>" +next count
+task "pro:<name>" +next count
 ```
 
 Report every project whose count is 0 while it still has pending tasks. For each: add a next action, mark the project complete, or move its tasks to `+someday`.
@@ -85,8 +81,8 @@ Report every project whose count is 0 while it still has pending tasks. For each
 ## Step 5: `+legacy` and someday sweep
 
 ```bash
-"$TASK_CMD" +legacy count
-"$TASK_CMD" +legacy
+task +legacy count
+task +legacy
 ```
 
 `+legacy` tasks came from `/task:import`'s skip/defer choices. Per task:
@@ -100,7 +96,7 @@ If the count is over ~20, offer to work through a batch now and leave the rest f
 Then the someday sweep:
 
 ```bash
-"$TASK_CMD" +someday
+task +someday
 ```
 
 Anything ready to activate moves to `+next`; anything dead gets deleted. Leave `+tick` alone — it is a deferral marker sitting on top of a state, not a state, and a `+someday +tick` task is correctly parked until its date.
