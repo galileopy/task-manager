@@ -10,13 +10,9 @@ Reference tasks by **short UUID** (leading 8 chars) in output; keep the full UUI
 
 ---
 
-## Resolve the task command
+## The task command
 
-```bash
-. "${CLAUDE_PLUGIN_ROOT:?plugin root not set}/scripts/task-env.sh"
-```
-
-Use `"$TASK_CMD"` in every invocation. The script sets it from `$GTD_TASK_CMD` → `$TASK_BIN` → `claude-tasks` on PATH → `task`, and exports `TASKRC`/`TASKDATA` when `$TASKS_ROOT` or `$XDG_DATA_HOME` says the store is not in Taskwarrior's default location — the same precedence `@task-manager/mcp`'s `config.mjs` uses, so a skill and the app never read different stores. Every Bash call runs in a fresh shell, so source it in each one.
+This plugin drives the **plain Taskwarrior CLI** — `task`, against Taskwarrior's own default store (`~/.taskrc` + `~/.task`). There is no wrapper, no alias and no command variable to resolve: what `task` reads when you type it is what the skills read, and what the task-manager app and its MCP serve. If Taskwarrior's own `TASKRC`/`TASKDATA` are set in the environment, `task` honours them by itself and so does every recipe here.
 
 ---
 
@@ -39,7 +35,7 @@ If the argument is ambiguous between an id and a UUID (a short all-digit-and-hex
 ### 1 — id or UUID given
 
 ```bash
-"$TASK_CMD" <arg> export
+task <arg> export
 ```
 
 This accepts both an integer id and a UUID prefix and returns the task as JSON.
@@ -55,7 +51,7 @@ This accepts both an integer id and a UUID prefix and returns the task as JSON.
 Search descriptions and annotations, case-insensitively:
 
 ```bash
-"$TASK_CMD" rc.search.case.sensitive=no status:any /<keywords>/ export
+task rc.search.case.sensitive=no status:any /<keywords>/ export
 ```
 
 Rank the results by urgency, descending.

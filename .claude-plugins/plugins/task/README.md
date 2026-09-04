@@ -2,7 +2,7 @@
 
 Task management on Taskwarrior — capture, look up, clarify, engage, and keep the store honest.
 
-The plugin is path-agnostic: every skill and bundled script resolves the Taskwarrior command and the store location through one shared script — `$GTD_TASK_CMD`, then `$TASK_BIN`, then `claude-tasks`, then plain `task`; see [Configuration](#configuration). Tasks are addressed by **UUID** throughout — never by integer id.
+Every skill and bundled script drives the **plain `task` CLI** against Taskwarrior's default store. No wrapper, no alias, no command or store variable of the plugin's own: what `task` reads when you type it is what the skills read. Tasks are addressed by **UUID** throughout — never by integer id.
 
 **New here?** Run `/task:setup` once, then `/task:capture <thought>` to put something in the inbox and `/task:clarify` to file it.
 
@@ -47,7 +47,12 @@ Bring an **existing** Taskwarrior store into the tag vocabulary, per project and
 
 ### `/task:setup`
 
-One-time install, idempotent. Picks (or accepts) a Taskwarrior data dir, resolves the task command, detects report-name conflicts (notably `next`), backs up `.taskrc`, appends the config contract (UDAs + urgency coefficients), copies `process-inbox` and `task-env.sh` to `$PATH`, sources the aliases, and exports `GTD_TASK_CMD` into the shell rc. Takes `$TASKS_ROOT` / `$TASK_BIN` as the default store and binary when the environment already carries them, so an existing task-manager install is adopted rather than re-asked.
+One-time install into the default store, idempotent. Verifies Taskwarrior is present, backs up `~/.taskrc`, appends the config contract (UDAs + urgency coefficients + reports + contexts), installs `process-inbox` onto `$PATH`, and offers the shell aliases. Sets no environment variables.
+
+Two gates where it **stops instead of guessing**:
+
+- **A config collision** — the existing `.taskrc` already defines `report.next`, a context, or one of the UDAs. It backs up, prints the colliding keys, and hands the choice back: rename yours, or accept the plugin's. Appending a second definition of a key is never the answer — Taskwarrior takes the last one, so the file would stop describing its own behaviour.
+- **Un-clarified tasks** — the store holds pending tasks with no state tag. Run `/task:import` first, then re-run setup. The contract's reports filter on those tags, so installing first would show an empty `next` list over a store full of real work.
 
 ## Bundled scripts
 
@@ -55,8 +60,7 @@ Under `scripts/`, installed by `/task:setup`:
 
 - `taskrc-snippet` — the `.taskrc` contract: the GTD UDAs (`context`, `energy`, `brainpower`, `estimate`, `waitingon`, `gtdnote`), urgency coefficients, and report definitions.
 - `process-inbox` — deterministic inbox clarify, no AI in the loop. Copied to `$PATH`.
-- `task-env.sh` — the shared command/store resolver every skill and script sources. Copied to `$PATH` next to `process-inbox`.
-- `aliases.sh` — shell aliases and functions (`in`, `next`, `waiting`, `someday-list`, `ready`, `daily`, `tickle`, `ctx-work`/`ctx-home`, `gtd-done`, …), sourced from the shell rc.
+- `aliases.sh` — **optional** shell aliases and functions (`in`, `next`, `waiting`, `someday-list`, `ready`, `daily`, `tickle`, `ctx-work`/`ctx-home`, `gtd-done`, …) over plain `task`, installed to a user-owned copy and sourced from the shell rc. Typing shortcuts only — every skill works without them.
 
 ## Conventions
 
@@ -109,29 +113,15 @@ These are Taskwarrior behaviours, not plugin bugs. Every skill here already hand
 
 ## Configuration
 
-Every skill and bundled script resolves the command and the store through one file, `scripts/task-env.sh`, sourced at the top of each Bash call:
+There is none to do. The command is `task` and the store is whatever `task` resolves — Taskwarrior's own `~/.taskrc` and the `data.location` it names, or `TASKRC`/`TASKDATA` when those are set in the environment. The plugin reads no variables of its own and creates no alias.
 
-```bash
-. "${CLAUDE_PLUGIN_ROOT}/scripts/task-env.sh"    # sets TASK_CMD, and TASKRC/TASKDATA when needed
-```
+That is the point rather than a limitation: a store reachable only through a wrapper is a store the plugin, the shell and the app can each resolve differently. Keeping to Taskwarrior's own configuration means there is one answer and every surface already knows it. If you want the store somewhere else, tell Taskwarrior once — `data.location` in `.taskrc`, or `TASKRC`/`TASKDATA` exported in your shell — and the CLI, the skills, the task-manager app and its MCP all follow.
 
-It sets `TASK_CMD` and, when the store is not in Taskwarrior's default location, exports `TASKRC`/`TASKDATA` so the command reads the store the task-manager app reads. The precedence mirrors `@task-manager/mcp`'s `config.mjs`, which is what keeps a skill and the app from disagreeing about where your tasks are.
-
-| Variable | Effect | Set by |
-|---|---|---|
-| `GTD_TASK_CMD` | The command to invoke — first precedence, may name a wrapper rather than a binary | `/task:setup`, into the shell rc |
-| `TASK_BIN` | Path to the `task` binary — second precedence, for Taskwarrior outside `$PATH` | task-manager's service unit |
-| `TASKS_ROOT` | Store root: `$TASKS_ROOT/.taskrc` + `$TASKS_ROOT/.task` | task-manager (`$HOME` by default) |
-| `TASKRC` / `TASKDATA` | Taskwarrior's own variables — win over anything derived from a root | you, or a wrapper alias |
-| `XDG_DATA_HOME` | Store root of `$XDG_DATA_HOME/tasks`, when `TASKS_ROOT` is unset | your desktop environment |
-
-With none of them set, everything lands on Taskwarrior's defaults (`~/.taskrc`, `~/.task`) — which is also what the app resolves from `$HOME`, so the default case needs no configuration at all.
-
-`process-inbox` runs from `$PATH` rather than from the plugin, so `/task:setup` installs `task-env.sh` next to it and the script sources it from its own directory; it carries an inline copy of the same precedence as a fallback.
+A personal `claude-tasks`-style alias is fine to keep; it is a typing shortcut, and the plugin neither needs nor looks for it.
 
 ## MCP or CLI
 
-The skills work with no MCP server present — the CLI recipes are the baseline. Where the `tasks` MCP server from [`@galileopy/task-manager`](https://github.com/galileopy/task-manager) is available, the mutating skills prefer its actions, because they pass free text after a `--` separator and set `rc.recurrence.confirmation=no`: the two traps below are structurally impossible through that path. Both surfaces drive the same `task` binary over the same store, so mixing them within a session is fine.
+The skills work with no MCP server present — the `task` recipes are the baseline. Where the `tasks` MCP server from [`@galileopy/task-manager`](https://github.com/galileopy/task-manager) is available, the mutating skills prefer its actions, because they pass free text after a `--` separator and set `rc.recurrence.confirmation=no`: the two traps below are structurally impossible through that path. Both surfaces drive the same `task` binary over the same store, so mixing them within a session is fine.
 
 ## Permissions
 
@@ -140,7 +130,7 @@ The skills shell out to the task binary. To avoid a prompt per call, allow it on
 ```json
 {
   "permissions": {
-    "allow": ["Bash(task:*)", "Bash(claude-tasks:*)"]
+    "allow": ["Bash(task:*)"]
   }
 }
 ```
