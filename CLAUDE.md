@@ -32,16 +32,29 @@ it.** Decided 2026-08-06, and it settles two questions that keep coming back:
   table, which is a distributor's job. So "not installed" is an ordinary setup state we
   explain: `pnpm run setup` and the server's boot guard both refuse with the same install
   line rather than failing later on a `spawn task ENOENT`.
-- **We share source, not a bundle, and each user runs their own instance.** Decided
-  2026-08-07, closing the packaging-scope task. Packaging the workspace as a
-  self-contained installable was scoped and dropped: the runnable path already exists —
-  a recipient installs Taskwarrior, runs `pnpm run setup` (provisions both data homes,
-  idempotent) and `pnpm service install` (renders their platform's launchd/systemd/windows
-  unit), and gets a local instance. The only thing a bundle would add is shipping the
-  binary, which the point above rejects. Access control is the bind address: the server
-  listens on loopback with no auth (`037deeb`; the rationale lives in `server/CLAUDE.md`),
-  and one user runs one local instance — so there is no multi-user auth/port story to
-  build unless `HOST` is ever widened, at which point auth stops being optional.
+- **We publish, we don't bundle — and each user runs their own instance.** Decided
+  2026-09-04, superseding the 2026-08-07 "share source, not a bundle" scope. The
+  runnable path (install Taskwarrior, `pnpm run setup`, `pnpm service install`) stays,
+  but a recipient should not have to clone: the workspace is published as one npm
+  package, **`@galileopy/task-manager`**, whose `task-manager` bin runs setup and
+  the service install, so `npx @galileopy/task-manager setup` is the whole install
+  on any platform with Node ≥ 22. A **Homebrew tap** (`galileopy/homebrew-tap`,
+  formula `task-manager`, `depends_on "node"` + `depends_on "task"`, service block
+  for the launchd unit) is the macOS/Linux front door that also pulls Taskwarrior in.
+  A GitHub Actions job publishes to npm on a `v*` tag. What is still *not* ours:
+  the Taskwarrior binary — `setup` detects it missing and offers the platform
+  package manager's install (`brew install task` / `apt install taskwarrior`),
+  which is a dependency, not a bundle. Rejected on the way: apt (`.deb` needs a
+  signed repo and Node 22 is not in stable Debian/Ubuntu), Flatpak (its sandbox
+  cuts the app off from the user's own `~/.task` and `task` binary, forcing the
+  bundle we refuse), and Electron (150 MB runtime to wrap a page the launchd
+  service already serves; a menubar shell over `localhost:1024` is the cheaper
+  desktop story if one is ever wanted). Access control is unchanged: the server
+  listens on loopback with no auth (`037deeb`; the rationale lives in
+  `server/CLAUDE.md`), and one user runs one local instance — so there is no
+  multi-user auth/port story to build unless `HOST` is ever widened, at which
+  point auth stops being optional. The work is the six `+publish` tasks under
+  `project:tasks-app`, `[1/6]`…`[6/6]`.
 
 ## Packages
 
