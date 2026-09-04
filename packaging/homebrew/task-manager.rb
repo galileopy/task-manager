@@ -10,7 +10,7 @@ class TaskManager < Formula
   homepage "https://github.com/galileopy/task-manager"
   url "https://registry.npmjs.org/@galileopy/task-manager/-/task-manager-0.1.0.tgz"
   sha256 "replaced_by_update_sh"
-  license "MIT"
+  license "AGPL-3.0-only"
 
   depends_on "node"
   depends_on "task"
