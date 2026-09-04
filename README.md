@@ -206,3 +206,8 @@ and a frontend build check has no business failing it.
 - The service, dashboard data/write pipeline, launchd lifecycle → **`server/CLAUDE.md`**
 - The MCP tools + registration → **`mcp/tools/`**, **`mcp/server.mjs`**
 - A throwaway Monomer/Haskell spike on the app shell — unbuilt, its own toolchain → **`app-hs/README.md`**
+
+## License
+
+Copyright (c) 2026 Galileo Sanchez. AGPL-3.0-only. Run it, change it, host it — a hosted copy with changes must offer its
+source to its users. See `LICENSE`.
