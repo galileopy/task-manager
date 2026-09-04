@@ -55,10 +55,10 @@ Taskwarrior lexes any argument shaped `project:x` as an **attribute**, even insi
 
 The same trap bites annotations. Prefer single quotes when the text itself contains double quotes.
 
-Dashed tags (`+ABC-1234`) are a related quirk: on both `add` and `modify` they are appended to the description instead of attaching. Set the **complete** tag set via the `tags:` attribute after creation and verify the readback:
+Dashed tags (`+ABC-123`) are a related quirk: on both `add` and `modify` they are appended to the description instead of attaching. Set the **complete** tag set via the `tags:` attribute after creation and verify the readback:
 
 ```bash
-"$TASK_CMD" <uuid> modify tags:reviews,ABC-1234   # tags: REPLACES, it does not append
+"$TASK_CMD" <uuid> modify tags:reviews,ABC-123   # tags: REPLACES, it does not append
 "$TASK_CMD" _get <uuid>.tags                      # confirm — the failure mode is silent
 ```
 
