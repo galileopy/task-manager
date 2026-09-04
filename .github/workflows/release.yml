@@ -1,0 +1,47 @@
+name: release
+
+# A `v*` tag publishes @galileopy/task-manager to npm. The tag must match the
+# version in package.json — bump, commit, tag, push the tag. Needs the NPM_TOKEN
+# repository secret (an npm granular access token with publish rights on the
+# @galileopy scope).
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  id-token: write # npm provenance
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+      - name: Tag matches package.json version
+        run: |
+          pkg="v$(node -p "require('./package.json').version")"
+          test "$pkg" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME != package.json $pkg"; exit 1; }
+      - name: Install Taskwarrior 3
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew install task
+          echo "/home/linuxbrew/.linuxbrew/bin" >> "$GITHUB_PATH"
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check:artifacts
+      - run: pnpm test
+      - name: Publish to npm
+        run: npm publish --provenance --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: GitHub release with the tarball
+        run: |
+          npm pack
+          gh release create "$GITHUB_REF_NAME" ./*.tgz --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
