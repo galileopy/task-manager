@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // macOS launchd adapter — renders the ServiceSpec into a LaunchAgent plist and
 // drives it through launchctl. Reproduces the semantics of the hand-written
 // com.galileo.current-tasks.plist: --watch on the entry, KeepAlive + RunAtLoad,

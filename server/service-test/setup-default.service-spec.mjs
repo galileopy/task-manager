@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // `pnpm run setup:default` — make the workspace store the machine default so a
 // bare `task` (an agent unaware of the `claude-tasks` alias or where the config
 // lives) resolves to it.

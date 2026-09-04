@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Windows adapter — render-only. There is no Windows box in this project's loop
 // to test an actual install against, so rather than ship an untested
 // schtasks/nssm install path that might half-work, we render the equivalent

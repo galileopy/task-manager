@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Proving spec: the capture page (the simplest E3/E6 page — a form-centric Elm
 // module, no task list). Codifies the E6 "quick-capture submit → appears in
 // inbox" smoke line as a deterministic test. Dual assertion throughout: each

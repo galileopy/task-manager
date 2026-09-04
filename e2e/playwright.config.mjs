@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 import { defineConfig, devices } from '@playwright/test';
 
 // The E2E suite boots the REAL app (createApp) against a disposable Taskwarrior

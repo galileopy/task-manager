@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // A misspelled parameter must be REJECTED BY NAME, not silently dropped.
 //
 // The failure this pins: the tools were registered with `server.tool(name, desc,

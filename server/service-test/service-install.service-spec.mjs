@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The service installer — one ServiceSpec, per-platform adapters that render the
 // native unit. This is what makes the app relocatable: after moving the repo you
 // run `pnpm service:install` and it regenerates a unit with the new paths,

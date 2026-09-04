@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The single boundary between a Taskwarrior export record and the TaskRecord
 // shape the coder_c frontend consumes over /api/v1. Every field name here is
 // load-bearing — the frontend reads them directly (see gtd-app/public/base.js

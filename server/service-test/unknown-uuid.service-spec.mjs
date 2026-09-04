@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Naming a task that does not exist is the caller's mistake, not a server
 // fault, so every write route must answer 404 — not 500.
 //

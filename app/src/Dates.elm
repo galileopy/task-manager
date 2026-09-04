@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- Copyright (c) 2026 Galileo Sanchez
+
 module Dates exposing (format)
 
 {-| Format an ISO-8601 timestamp the way the JS pages do via

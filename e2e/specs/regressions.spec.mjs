@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // E6 regression tests — each pins one fixed bug so it can never silently
 // return. Named after the behavior, not the commit, so a failure reads as a
 // regression.

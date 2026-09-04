@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The Sidecar's typed ops against a throwaway SQLite DB. This is the store the
 // /api/v1 layer sits on; the routes are thin over these methods, so pinning the
 // ops here covers the persistence semantics that used to live in read()/mutate.

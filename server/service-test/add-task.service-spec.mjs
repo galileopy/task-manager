@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // add_task tag handling — drives the real MCP add_task tool (and the REST
 // capture route) against a live instance + real Taskwarrior store.
 //

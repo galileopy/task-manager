@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- Copyright (c) 2026 Galileo Sanchez
+
 port module WeeklyReview exposing (main)
 
 {-| The weekly review: a two-tab wizard over `GET /api/v1/review/weekly` —

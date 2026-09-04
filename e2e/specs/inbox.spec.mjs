@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Inbox page (Elm.Inbox) — the clarify modal + row Drop.
 //
 // The inbox lists `+in` captures as `article.comment` rows (title in span.who).

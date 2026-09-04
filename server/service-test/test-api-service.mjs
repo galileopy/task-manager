@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Request primitives over the REST surface — one typed method per endpoint,
 // each fires a single request and returns { status, body }. No composition, no
 // assertions (that's the spec's job). Specs arrange and act through these.

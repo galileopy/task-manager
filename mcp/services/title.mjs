@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The description is the task's TITLE. Everything else a task carries — the
 // diagnosis, links, scope changes, why it matters — belongs in annotations,
 // where it stays out of every list and can be added, removed and dated one

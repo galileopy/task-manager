@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 import { commands, GROUPS, hotkeyLabel } from './commands.js';
 
 const HIDDEN_CLASS = 'hidden';

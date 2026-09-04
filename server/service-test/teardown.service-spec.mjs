@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // `pnpm run teardown` — the mirror of setup: take back the two marker-delimited
 // blocks setup wrote, and nothing else.
 //

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The converse of the blocker invariant. `waitingon` is cleared when the
 // `waiting` tag comes off; this is the other direction — the tag must not go on
 // without a blocker, or the task renders "Waiting on: not specified" and the

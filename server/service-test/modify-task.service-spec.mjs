@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // modify_task tag handling + the dashboard bucket transitions that call
 // TaskService.modify under the hood (POST /tasks/:uuid/{next,someday}).
 //

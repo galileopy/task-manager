@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Modifying a RECURRING task instance, on both transports.
 //
 // Taskwarrior asks a second question when the target is part of a recurring

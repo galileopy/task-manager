@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Leaving the tickler. A future `wait` takes a task out of TW's pending set, so
 // anything that re-buckets a deferred task must clear the defer or the task
 // stays invisible on every list — it was a one-way door reachable from all three

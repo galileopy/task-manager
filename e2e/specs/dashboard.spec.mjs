@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Dashboard page (Elm.Dashboard) — the homepage. `GET /api/v1/dashboard`
 // returns a pre-built view model: in-progress (started) tasks pinned on top,
 // then one filterable list driven by a single-select state chip

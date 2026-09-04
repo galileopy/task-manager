@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // setup detects a missing Taskwarrior and offers the platform package manager's
 // install. Still a dependency, not a bundle: we never ship the binary, we run
 // `brew install task` (or apt-get / dnf) on the user's say-so — `--install-taskwarrior`

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // A disposable Taskwarrior store for one spec file: a temp data dir plus a test
 // .taskrc pointing at it, so tests exercise the REAL `task` binary against
 // throwaway state and never touch the user's `.task/`. Taskwarrior is the

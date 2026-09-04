@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- Copyright (c) 2026 Galileo Sanchez
+
 module Tickler exposing (main)
 
 {-| The Tickler page: everything deferred to a date.

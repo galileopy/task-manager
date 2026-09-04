@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The workflow verbs — capture → clarify → tickle — driven against a live
 // instance + real store, on BOTH transports (the capture_task / clarify_task /
 // set_tickler tools and their POST /api/v1/tasks/* twins). The semantics live

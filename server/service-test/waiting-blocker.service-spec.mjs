@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // The waiting-blocker invariant: `waitingon` only carries meaning while the
 // task is tagged `waiting`. Any write that takes the `waiting` tag off must
 // clear the field too, or the task keeps a stale "waiting on X" chip after it

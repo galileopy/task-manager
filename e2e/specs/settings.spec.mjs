@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Settings page (Elm.Settings) — two panels: the thresholds/default-context
 // form (PATCH /api/v1/settings) and the context list (create/rename/archive via
 // /api/v1/contexts). The test store starts with the sidecar defaults

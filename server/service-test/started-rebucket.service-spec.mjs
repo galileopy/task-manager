@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // A started task is "In Progress", and that is its whole state — it must not
 // also read as someday or sit deferred in the tickler. So parking a started task
 // is refused until it is stopped.

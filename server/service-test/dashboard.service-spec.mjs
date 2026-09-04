@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // GET /api/v1/dashboard partition contract: pending tasks are filed into
 // inProgress / next / inbox / waiting / someday by their GTD tags and started
 // state, and the chip counts match the bucket sizes.

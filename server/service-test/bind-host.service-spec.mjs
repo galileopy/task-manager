@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Where the server listens — loopback, deliberately.
 //
 // There is no auth on this service and there is not meant to be: it is a

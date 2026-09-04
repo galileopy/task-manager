@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Ready page (Elm.Ready) — the capacity filter bar, the shared catalog table,
 // and the edit modal.
 //

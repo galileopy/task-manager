@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Where the data lives — the single answer for every entrypoint (the HTTP
 // server, the stdio MCP, setup, and the service installer).
 //

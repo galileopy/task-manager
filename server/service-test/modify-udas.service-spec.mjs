@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Setting the GTD user-defined attributes through modify — over BOTH transports.
 //
 // Gap: modify_task exposed none of the UDAs the service already accepted

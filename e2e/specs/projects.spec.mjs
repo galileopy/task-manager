@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Projects list page (Elm.Projects) — a new-project form over the shared
 // ProjectTable (name + status/stuck pills, outcome, next action, an actions
 // cell whose one item here is "Open project").

@@ -1,3 +1,6 @@
+-- SPDX-License-Identifier: AGPL-3.0-only
+-- Copyright (c) 2026 Galileo Sanchez
+
 module Today exposing (main)
 
 {-| The Today page: three count tiles (inbox / ready / overdue) over two panels,

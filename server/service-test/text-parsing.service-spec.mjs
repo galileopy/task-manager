@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Free text that LOOKS like Taskwarrior syntax must stay text.
 //
 // Reported as "CLI annotate parses attr:value tokens in annotation text": a sweep

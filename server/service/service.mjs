@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Service installer CLI. Picks the adapter for the current platform, builds the
 // ServiceSpec from the environment, and runs one of:
 //

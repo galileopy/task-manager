@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 // Selection rules over task RECORDS (the `toTaskRecord` shape) — which tasks
 // belong on Ready / Today / a project page, and the capacity filters that
 // narrow them.

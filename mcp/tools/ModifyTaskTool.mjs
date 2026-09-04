@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
 import { z } from 'zod';
 import { present, stripId } from './present.mjs';
 import { TITLE_RULE } from '../services/title.mjs';
