@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { present } from './present.mjs';
 
 /** @implements {import('../types/IServerTool.mjs').IServerTool} */
 export class ListProjectsTool {
@@ -21,6 +22,6 @@ Returns:
 
   async execute() {
     const rows = await this.tasks.projects();
-    return { content: [{ type: 'text', text: JSON.stringify(rows, null, 2) }] };
+    return present(rows);
   }
 }

@@ -11,3 +11,9 @@ export function stripId(value) {
   }
   return value;
 }
+
+// The MCP result envelope every tool answers with: one text block holding the
+// payload as pretty JSON.
+export function present(payload) {
+  return { content: [{ type: 'text', text: JSON.stringify(payload, null, 2) }] };
+}
