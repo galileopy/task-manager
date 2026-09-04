@@ -23,8 +23,8 @@ import {
   CONTRACT_MARKERS,
   MARKER_START,
   removeMarkedBlocks,
-} from '@task-manager/mcp/contract';
-import { DEFAULT_ENTRYPOINT_MARKERS } from '@task-manager/mcp/config';
+} from '../../mcp/contract.mjs';
+import { DEFAULT_ENTRYPOINT_MARKERS } from '../../mcp/config.mjs';
 import { loadConfig } from './service-test.config.mjs';
 
 const execFileAsync = promisify(execFile);

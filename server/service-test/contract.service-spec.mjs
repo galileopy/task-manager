@@ -11,7 +11,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { contractStatus, SOURCE, CONTRACT_KEYS, MARKER_START, MARKER_END, CONTRACT_VERSION } from '@task-manager/mcp/contract';
+import { contractStatus, SOURCE, CONTRACT_KEYS, MARKER_START, MARKER_END, CONTRACT_VERSION } from '../../mcp/contract.mjs';
 
 // Exactly the contract keys a vanilla Taskwarrior 3.x already reports as set.
 const TW_DEFAULTED = [

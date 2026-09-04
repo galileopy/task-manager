@@ -9,7 +9,7 @@
 // A view model that re-spelled a filter would drift from the record endpoint it
 // is supposed to mirror, so neither file owns a copy.
 
-import { STATUS } from '@task-manager/shared/vocab';
+import { STATUS } from '../../shared/vocab.js';
 import { isDeferredFuture, withAgeDays } from './serialize.mjs';
 import { PROJECT_STATUS_ACTIVE, DEFAULT_REVIEW_CADENCE_DAYS } from './sidecar.mjs';
 

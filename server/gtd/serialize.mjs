@@ -3,8 +3,8 @@
 // load-bearing — the frontend reads them directly (see gtd-app/public/base.js
 // `taskMetaFragments` and the view files), so renaming one breaks the UI.
 
-import { TW_STATUS } from '@task-manager/shared/vocab';
-import { classifyState, deferUntilTw, parseTwDate, twToIso, isDeferredFutureTw } from '@task-manager/mcp/gtd-state';
+import { TW_STATUS } from '../../shared/vocab.js';
+import { classifyState, deferUntilTw, parseTwDate, twToIso, isDeferredFutureTw } from '../../mcp/services/gtd-state.mjs';
 
 // Date + tickler primitives and the GTD-state classifier are owned by
 // @task-manager/mcp/gtd-state — the single spelling shared with TaskService and

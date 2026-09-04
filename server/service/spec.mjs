@@ -9,7 +9,7 @@
 // resolveStore(env), never from disk position: the same rule the rest of the app
 // follows, and what lets the installer regenerate a correct unit after a move.
 
-import { resolveStore } from '@task-manager/mcp/config';
+import { resolveStore } from '../../mcp/config.mjs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 

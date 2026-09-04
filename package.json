@@ -1,10 +1,49 @@
 {
-  "name": "tasks-workspace",
-  "private": true,
-  "type": "module",
+  "name": "@galileopy/task-manager",
   "version": "0.1.0",
+  "description": "Local-first GTD task manager on top of Taskwarrior: a local web dashboard plus an MCP server over one Taskwarrior store.",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/galileopy/task-manager.git"
+  },
+  "homepage": "https://github.com/galileopy/task-manager#readme",
+  "bugs": "https://github.com/galileopy/task-manager/issues",
+  "keywords": [
+    "taskwarrior",
+    "gtd",
+    "mcp",
+    "tasks"
+  ],
   "engines": {
     "node": ">=22"
+  },
+  "bin": {
+    "task-manager": "./bin/task-manager.mjs"
+  },
+  "files": [
+    "bin/",
+    "server/",
+    "!server/service-test/",
+    "!server/local/",
+    "!server/*.log",
+    "mcp/",
+    "shared/",
+    "app/",
+    "!app/src/",
+    "!app/elm-stuff/",
+    "!app/build.mjs",
+    "!app/check-fresh.mjs",
+    "!app/tailwind.src.css",
+    "!app/elm.json",
+    "doctor.mjs",
+    "!app/node_modules/",
+    "!app/package.json",
+    "!**/.playwright-mcp/",
+    "!**/CLAUDE.md"
+  ],
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "dev": "pnpm --filter @task-manager/server dev",
@@ -18,6 +57,12 @@
     "test": "pnpm --filter @task-manager/server test",
     "test:e2e": "playwright test --config e2e/playwright.config.mjs",
     "check:artifacts": "pnpm --filter @task-manager/app run check:fresh"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.29.0",
+    "express": "^4.21.0",
+    "express-handlebars": "^8.0.1",
+    "zod": "^4.4.3"
   },
   "devDependencies": {
     "@playwright/test": "^1.61.1",
