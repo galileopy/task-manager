@@ -5,7 +5,7 @@
   },
   "metadata": {
     "description": "The Claude Code skills bundled with @galileopy/task-manager: the `task` plugin (capture, check, clarify, engage, review, import, setup) over the same Taskwarrior store the app and its MCP serve.",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "pluginRoot": "./plugins"
   },
   "plugins": [
@@ -13,7 +13,7 @@
       "name": "task",
       "source": "./plugins/task",
       "description": "Task management on Taskwarrior — capture, look up, clarify, engage, keep the store honest, import an existing store, and install the config contract. capture: friction-free +in inbox dump, validated add, done. check: resolve an id/UUID-prefix/keywords to one task and print it in full (read-only). clarify: empty the inbox one item at a time into next/waiting/someday/done. engage: pick what to do now from context, time and energy. review: store-hygiene pass (inbox to zero, stale +next, waiting follow-ups, stuck projects, +legacy triage, someday sweep). import: per-project opt-in conversion of a pre-GTD store into the tag vocabulary. setup: one-time install of the .taskrc contract, aliases and scripts. Path-agnostic: one shared resolver (scripts/task-env.sh) picks the command via $GTD_TASK_CMD, $TASK_BIN, claude-tasks, task, and points it at the same store the task-manager app uses via $TASKS_ROOT/$TASKRC/$TASKDATA; tasks are addressed by UUID throughout. Works with no MCP present; prefers the tasks MCP actions for writes where it is.",
-      "version": "1.1.0"
+      "version": "1.1.1"
     }
   ]
 }

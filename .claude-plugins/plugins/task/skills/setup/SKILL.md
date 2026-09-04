@@ -50,7 +50,7 @@ If the environment already carries `TASKS_ROOT` (the task-manager app's answer f
 
 ---
 
-## Step 2: if creating new — generate `.taskrc` and an alias
+## Step 2: if creating new — generate `.taskrc` and point the store at it
 
 When the user picked **create new**:
 
@@ -60,18 +60,24 @@ When the user picked **create new**:
    data.location=$GTD_TASK_DIR/.task
    ```
    (Expand `$GTD_TASK_DIR` to its absolute path before writing.)
-3. Offer to add a shell alias. Default name: `claude-tasks`. If that's taken, propose `gtd-tasks`. The alias should export `TASKRC` and `TASKDATA` for the duration of the call:
+3. Record the store in the **environment**, not in an alias — `export TASKS_ROOT="<dir>"` in the shell rc (step 8). `task-env.sh` derives `TASKRC`/`TASKDATA` from it, so a bare `task` and every skill read that store.
+4. Offer a convenience alias for interactive use if the user wants one (default name `claude-tasks`, or `gtd-tasks` if taken):
    ```bash
-   alias claude-tasks='TASKRC="<dir>/.taskrc" TASKDATA="<dir>/.task" task'
+   alias claude-tasks='task'
    ```
-4. Set `GTD_TASK_CMD` to whatever alias name the user accepted.
+   It is a typing shortcut only. **Do not set `GTD_TASK_CMD` to an alias name.**
 
 When the user picked **reuse existing**:
 
-- `GTD_TASK_DIR` = the dir they picked.
-- `GTD_TASK_CMD` = the existing alias if there was one (e.g. `claude-tasks`), otherwise `task` with `TASKRC`/`TASKDATA` overridden via `GTD_TASK_CMD` set to a wrapper, or just plain `task` if the user is fine with the default location.
+- `GTD_TASK_DIR` = the dir they picked; `TASKS_ROOT` = its parent if the layout is `<root>/.taskrc` + `<root>/.task`, otherwise set `TASKRC`/`TASKDATA` explicitly.
 
-Confirm the resolved `GTD_TASK_CMD` to the user before continuing.
+### `GTD_TASK_CMD` must name an executable
+
+Set it **only** when the task command is an executable file — a real wrapper script, or a `task` binary outside `$PATH` (in which case `TASK_BIN` is the better variable). Leave it unset otherwise.
+
+An alias or shell function is not a command a script can run: aliases are not inherited by the non-interactive shell every skill executes in, so `GTD_TASK_CMD=claude-tasks` yields "command not found" at the first call. `task-env.sh` guards against it — it requires each candidate to resolve to an executable file, skips the rest with a warning on stderr, and falls back to `task` — but a store that was only reachable *through* that alias is then silently the wrong store, which is why the store belongs in `TASKS_ROOT` where both the skills and the app can see it.
+
+Confirm the resolved command to the user before continuing, and say which of the two variables (if either) you are setting.
 
 ---
 
@@ -250,12 +256,14 @@ If the user picked the **prefix new** option for any aliases that collide with t
 Append to the same shell rc, idempotently:
 
 ```bash
-# GTD task command — added by /task:setup
-export GTD_TASK_CMD="<resolved>"
+# GTD task store — added by /task:setup
+export TASKS_ROOT="<resolved>"
 export GTD_TASK_DIR="<resolved>"
 ```
 
-Skip `GTD_TASK_DIR` if it's redundant (e.g. user is using the Taskwarrior default `$HOME/.task` and didn't want a wrapper alias).
+Skip `TASKS_ROOT` when the store is already at Taskwarrior's default (`$HOME/.taskrc` + `$HOME/.task`) — it resolves there anyway, and an export that restates the default is one more thing to keep true. Skip `GTD_TASK_DIR` if redundant for the same reason.
+
+Add `export GTD_TASK_CMD="<resolved>"` **only** if the resolved command is an executable file (see step 2); prefer `export TASK_BIN="<path>"` for a `task` binary outside `$PATH`. Never export either as an alias name.
 
 Ask before writing — show the exact lines and the target file, get confirmation.
 

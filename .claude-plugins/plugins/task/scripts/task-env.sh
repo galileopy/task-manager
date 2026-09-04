@@ -17,6 +17,9 @@
 #   3. `claude-tasks` if it resolves on PATH.
 #   4. plain `task`.
 #
+# Each candidate must resolve to an executable FILE — an alias or shell function
+# of that name is skipped, because a script cannot run one.
+#
 # STORE precedence mirrors @task-manager/mcp's config.mjs, so a skill and the
 # app never read different stores:
 #   1. $TASKRC / $TASKDATA — Taskwarrior's own variables win if already set.
@@ -29,16 +32,44 @@
 # Deliberately quiet and side-effect-free apart from those exports: sourcing this
 # in a shell that is already correctly configured changes nothing.
 
-if [ -n "${GTD_TASK_CMD:-}" ]; then
+# A candidate is only usable if it resolves to an executable FILE. `command -v`
+# is not that test: for an alias or a shell function it succeeds and prints the
+# definition, so a name like `claude-tasks` — which is an alias in most shells
+# that have it, and is what gtd:init used to export as GTD_TASK_CMD — would be
+# selected here and then fail as "command not found" in the non-interactive
+# shell a skill actually runs in. Aliases are not inherited; executables are.
+_task_runnable() {
+  [ -n "${1:-}" ] || return 1
+  case $1 in
+    */*) [ -f "$1" ] && [ -x "$1" ] && return 0 || return 1 ;;
+  esac
+  _tr_path=$(command -v "$1" 2>/dev/null) || return 1
+  case $_tr_path in
+    /*) [ -x "$_tr_path" ] ;;
+    *)  return 1 ;;   # alias, function or builtin — not runnable from a script
+  esac
+}
+
+if _task_runnable "${GTD_TASK_CMD:-}"; then
   TASK_CMD="$GTD_TASK_CMD"
-elif [ -n "${TASK_BIN:-}" ]; then
+elif _task_runnable "${TASK_BIN:-}"; then
   TASK_CMD="$TASK_BIN"
-elif command -v claude-tasks >/dev/null 2>&1; then
+elif _task_runnable claude-tasks; then
   TASK_CMD="claude-tasks"
 else
   TASK_CMD="task"
 fi
 export TASK_CMD
+
+# Say so when a configured command had to be skipped. Silence here would be the
+# expensive kind: an alias that pointed Taskwarrior at a non-default store
+# leaves no trace once it is dropped, and the fallback reads a DIFFERENT store
+# while every command appears to succeed.
+if [ -n "${GTD_TASK_CMD:-}" ] && [ "$TASK_CMD" != "$GTD_TASK_CMD" ]; then
+  echo "task-env: GTD_TASK_CMD='$GTD_TASK_CMD' is not an executable (an alias or function?)," >&2
+  echo "task-env: using '$TASK_CMD' instead. If that alias also set the store location," >&2
+  echo "task-env: export TASKS_ROOT (or TASKRC/TASKDATA) so this reads the same store." >&2
+fi
 
 # Only derive a store root when Taskwarrior has not been told directly.
 if [ -z "${TASKRC:-}" ] || [ -z "${TASKDATA:-}" ]; then

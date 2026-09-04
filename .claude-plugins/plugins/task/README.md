@@ -119,11 +119,13 @@ It sets `TASK_CMD` and, when the store is not in Taskwarrior's default location,
 
 | Variable | Effect | Set by |
 |---|---|---|
-| `GTD_TASK_CMD` | The command to invoke — first precedence, may name a wrapper rather than a binary | `/task:setup`, into the shell rc |
+| `GTD_TASK_CMD` | The command to invoke — first precedence. Must be an **executable file**; an alias or shell function of that name is skipped with a warning, because a script cannot run one | `/task:setup`, into the shell rc |
 | `TASK_BIN` | Path to the `task` binary — second precedence, for Taskwarrior outside `$PATH` | task-manager's service unit |
 | `TASKS_ROOT` | Store root: `$TASKS_ROOT/.taskrc` + `$TASKS_ROOT/.task` | task-manager (`$HOME` by default) |
 | `TASKRC` / `TASKDATA` | Taskwarrior's own variables — win over anything derived from a root | you, or a wrapper alias |
 | `XDG_DATA_HOME` | Store root of `$XDG_DATA_HOME/tasks`, when `TASKS_ROOT` is unset | your desktop environment |
+
+A candidate is accepted only if it resolves to an executable file. That matters because `claude-tasks` is an alias in most shells that have one, and an alias is not inherited by the non-interactive shell a skill runs in — so a command that works when you type it can still be "command not found" here. When a configured command is skipped, the resolver says so on stderr and falls back; if that command was also what pointed Taskwarrior at a non-default store, set `TASKS_ROOT` instead so the store survives the fallback.
 
 With none of them set, everything lands on Taskwarrior's defaults (`~/.taskrc`, `~/.task`) — which is also what the app resolves from `$HOME`, so the default case needs no configuration at all.
 

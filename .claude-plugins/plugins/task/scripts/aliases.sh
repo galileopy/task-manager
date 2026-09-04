@@ -22,7 +22,13 @@ if [ -r "$_task_env_dir/task-env.sh" ]; then
     . "$_task_env_dir/task-env.sh"
 else
     # Standalone fallback — same precedence, kept in step with task-env.sh.
-    TASK_CMD="${GTD_TASK_CMD:-${TASK_BIN:-$(command -v claude-tasks >/dev/null 2>&1 && echo claude-tasks || echo task)}}"
+    # Each candidate must be an executable FILE: `command -v` also succeeds for
+    # an alias or function, which a script cannot run (see task-env.sh).
+    _runnable() { [ -n "${1:-}" ] || return 1; case $1 in */*) [ -x "$1" ];; *) p=$(command -v "$1" 2>/dev/null) || return 1; case $p in /*) [ -x "$p" ];; *) return 1;; esac;; esac; }
+    if _runnable "${GTD_TASK_CMD:-}"; then TASK_CMD="$GTD_TASK_CMD"
+    elif _runnable "${TASK_BIN:-}"; then TASK_CMD="$TASK_BIN"
+    elif _runnable claude-tasks; then TASK_CMD="claude-tasks"
+    else TASK_CMD="task"; fi
     if { [ -z "${TASKRC:-}" ] || [ -z "${TASKDATA:-}" ]; } && [ -n "${TASKS_ROOT:-}" ]; then
         export TASKRC="${TASKRC:-$TASKS_ROOT/.taskrc}"
         export TASKDATA="${TASKDATA:-$TASKS_ROOT/.task}"
