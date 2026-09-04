@@ -13,7 +13,7 @@ anything. On anything this prompt doesn't cover, FAIL (see Fail-stop).
   (workspace root); never hand-edit `app/app.css`.
 - `@source` scans `app/*.html`, `app/views/*.js`, `app/base.js`.
 - Browser: `mcp__playwright-headless__*`. Capture files land in
-  `/Users/galileosanchez/repos/tasks/` — `mv` to
+  `~/repos/tasks/` — `mv` to
   `workspace/prompts/state/refactor/`. Both themes via
   `data-theme` attribute; `overflowY = "scroll"` guard.
 - Write-set: `app/tailwind.src.css`, `app/app.css` (built), `app/*.html`,

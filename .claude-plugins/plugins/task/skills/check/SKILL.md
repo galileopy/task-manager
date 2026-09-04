@@ -70,7 +70,7 @@ Rank the results by urgency, descending.
 - **None** → say nothing matched and suggest different keywords. If the keywords looked like
   they might be an id/UUID, note that step 1 also found nothing.
 
-A ticket key (e.g. `SA-3437`) is just a keyword search — no special handling needed.
+A ticket key (e.g. `ABC-123`) is just a keyword search — no special handling needed.
 
 ### 3 — Output for a single task
 

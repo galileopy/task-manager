@@ -19,7 +19,7 @@ Fail-stop) — do not improvise beyond scope.
   scanned by `@source`, so utility classes in JS template strings work.
 - Browser automation: `mcp__playwright-headless__*` tools. `browser_evaluate`
   with a `filename` writes the result file to the OUTER repo root
-  `/Users/galileosanchez/repos/tasks/` — `mv` captures into
+  `~/repos/tasks/` — `mv` captures into
   `workspace/prompts/state/refactor/`.
 - Themes: light default; dark via `data-theme="dark"` on `<html>` (and a
   `prefers-color-scheme` block). Measure BOTH themes by setting
