@@ -14,7 +14,7 @@ own state inside it.
 
 ## Install
 
-Two front doors, neither needs a clone. Both need **Taskwarrior 3.x**; `setup` detects a
+Two front doors, neither needs a clone. Both need **Taskwarrior** (2.6 or 3.x — CI runs the suite against both); `setup` detects a
 missing binary and offers to run your package manager's install (`brew install task`,
 `apt-get install taskwarrior`, `dnf install task`).
 
@@ -50,7 +50,7 @@ push the tag — `.github/workflows/release.yml` publishes to npm; then
 
 ## Develop from a checkout
 
-- **Taskwarrior 3.x** — `brew install task` · `apt install taskwarrior` · `dnf install task`
+- **Taskwarrior 2.6 or 3.x** — `brew install task` · `apt install taskwarrior` · `dnf install task`
 - **Node ≥ 22** and **pnpm**
 
 ```bash
