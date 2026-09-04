@@ -123,15 +123,18 @@ async function checkTaskwarrior(store) {
   return tasks;
 }
 
-// The `task` plugin's skills pick their Taskwarrior command as GTD_TASK_CMD →
-// TASK_BIN → `claude-tasks` on PATH → `task`; the app uses TASK_BIN alone. Say
-// which one each side will run, so a divergence is visible here and not in a
-// skill that writes to a different store than the dashboard shows.
+// The `task` plugin's skills always run plain `task`, so they can only follow
+// Taskwarrior's own defaults; the app follows TASK_BIN. A TASK_BIN that is not
+// `task` means the dashboard and the skills run different binaries, and a
+// divergence in what they show belongs here, not in a skill session.
 function reportSkillCommand(store) {
-  const { GTD_TASK_CMD, TASK_BIN } = process.env;
-  const skills = GTD_TASK_CMD || TASK_BIN || 'claude-tasks on PATH, else task';
-  const source = GTD_TASK_CMD ? 'GTD_TASK_CMD' : TASK_BIN ? 'TASK_BIN' : 'unset';
-  report('info', 'task command', `app: ${store.taskBin}  ·  /task:* skills: ${skills} (${source})`);
+  const skillsDiverge = store.taskBin !== 'task';
+  report(
+    skillsDiverge ? 'warn' : 'info',
+    'task command',
+    `app: ${store.taskBin}${skillsDiverge ? '  (TASK_BIN)' : ''}  ·  /task:* skills: task`,
+    ...(skillsDiverge ? ['The skills ignore TASK_BIN: they run plain `task` against Taskwarrior\'s default store.'] : []),
+  );
 }
 
 // 5. The .taskrc contract — the UDAs the write path needs and the urgency

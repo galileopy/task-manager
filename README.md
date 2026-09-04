@@ -149,9 +149,9 @@ claude plugin install task@task-manager
 - **The plugin** owns the reports, contexts, aliases and theme; its `/task:setup` installs
   the **same** contract block. Either one is sufficient, each recognises the other's, and
   neither writes a second block.
-- The skills resolve the Taskwarrior command as `GTD_TASK_CMD` → `TASK_BIN` → `claude-tasks`
-  on PATH → `task`, and honour `TASKS_ROOT`, `TASKRC` and `TASKS_APP_DATA` like the app.
-  `task-manager doctor` reports what they resolve to.
+- The skills run plain `task`, so they read whatever Taskwarrior's own defaults point at
+  (`~/.taskrc`, or `TASKRC`/`TASKDATA`). The app does the same unless `TASK_BIN` or
+  `TASKS_ROOT` redirects it; `task-manager doctor` reports what each side resolves to.
 
 Both read and write the same tasks; the app's write routes, its MCP tools, and the plugin's
 skills are three inputs to one source of truth.

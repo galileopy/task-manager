@@ -128,11 +128,11 @@ names in this table are the workspace's, for `pnpm --filter`.
   `.claude-plugins/.claude-plugin/marketplace.json` (name `task-manager`) and shipped in
   the npm tarball. The plugin (`plugin.json`, mirrored into the marketplace entry) and the
   package (`package.json`) version independently — do not sync them. App and plugin are
-  independently installable, either first, neither requiring the other. **Store resolution
-  is duplicated on purpose and must move together:** `plugins/task/scripts/task-env.sh`
-  mirrors `mcp/config.mjs`'s precedence (`TASKS_ROOT` → `XDG_DATA_HOME` → `HOME`, with
-  `TASKRC`/`TASKDATA` overriding); edit one, edit the other, or a skill and the dashboard
-  read different stores. `task-manager doctor` shows what each resolved. `mcp/taskrc.contract-snippet` is our half, spelled once:
+  independently installable, either first, neither requiring the other. **Neither side redirects the
+  store:** the plugin's skills run plain `task`, and the app resolves Taskwarrior's own
+  default (`mcp/config.mjs`, `TASKS_ROOT` defaulting to `$HOME`), so pointing Taskwarrior
+  elsewhere (`data.location`, `TASKRC`/`TASKDATA`) moves both. `TASK_BIN` moves only the
+  app, and `task-manager doctor` warns when that splits them. `mcp/taskrc.contract-snippet` is our half, spelled once:
   the seven UDAs `TaskService.modify()` / the PATCH path write, and the urgency
   coefficients `TaskService.list()` and the dashboard rank by. The plugin's reports,
   contexts, aliases and theme are **not** ours — only its skills read them.
