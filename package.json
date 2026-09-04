@@ -2,7 +2,7 @@
   "name": "@galileopy/task-manager",
   "version": "0.1.0",
   "description": "Local-first GTD task manager on top of Taskwarrior: a local web dashboard plus an MCP server over one Taskwarrior store.",
-  "license": "MIT",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "repository": {
     "type": "git",
