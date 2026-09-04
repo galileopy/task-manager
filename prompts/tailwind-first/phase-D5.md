@@ -14,7 +14,7 @@ anything. On anything this prompt doesn't cover, FAIL (see Fail-stop).
 - `@source` scans `app/*.html`, `app/views/*.js`, `app/base.js` — utility
   strings in JS templates work.
 - Browser: `mcp__playwright-headless__*`. Capture files land in
-  `/Users/galileosanchez/repos/tasks/` — `mv` to
+  `~/repos/tasks/` — `mv` to
   `workspace/prompts/state/refactor/`. Both themes via `data-theme`
   attribute; `overflowY = "scroll"` guard before measuring.
 - Write-set: `app/tailwind.src.css`, `app/app.css` (built), `app/*.html`,

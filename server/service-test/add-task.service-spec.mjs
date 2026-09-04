@@ -34,7 +34,7 @@ describe('add_task tags', () => {
   });
 
   it('attaches both tags without clobbering the description when a hyphenated tag is included', async () => {
-    const desc = 'SA-0000 hyphenated tag regression';
+    const desc = 'ABC-0000 hyphenated tag regression';
     const created = await ctx.mcp.addTask({ description: desc, tags: ['in', 'gc-refine'] });
 
     // The description must survive verbatim (the bug set it to "… +gc-refine").

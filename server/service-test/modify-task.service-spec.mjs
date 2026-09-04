@@ -21,7 +21,7 @@ describe('modify_task tags', () => {
   after(() => ctx.close());
 
   it('adds a hyphenated tag without clobbering the description', async () => {
-    const desc = 'SA-0000 modify hyphenated tag';
+    const desc = 'ABC-0000 modify hyphenated tag';
     const { uuid } = await ctx.mcp.addTask({ description: desc, tags: ['in'] });
 
     const modified = await ctx.mcp.modifyTask({ uuid, addTags: ['gc-refine'] });
@@ -30,7 +30,7 @@ describe('modify_task tags', () => {
   });
 
   it('removes only the named tag and preserves the rest and the description', async () => {
-    const desc = 'SA-0000 modify remove tag';
+    const desc = 'ABC-0000 modify remove tag';
     const { uuid } = await ctx.mcp.addTask({ description: desc, tags: ['in', 'gc-refine'] });
 
     const modified = await ctx.mcp.modifyTask({ uuid, removeTags: ['in'] });
@@ -45,7 +45,7 @@ describe('modify_task tags', () => {
   // also a transport-parity hole.
 
   it('replaces the whole tag set via tags on the MCP transport', async () => {
-    const desc = 'SA-0000 modify tags replacement';
+    const desc = 'ABC-0000 modify tags replacement';
     const { uuid } = await ctx.mcp.addTask({ description: desc, tags: ['in'] });
 
     const modified = await ctx.mcp.modifyTask({ uuid, tags: ['next'] });
@@ -61,7 +61,7 @@ describe('modify_task tags', () => {
   });
 
   it('replaces the set including a hyphenated tag', async () => {
-    const desc = 'SA-0000 modify tags hyphenated';
+    const desc = 'ABC-0000 modify tags hyphenated';
     const { uuid } = await ctx.mcp.addTask({ description: desc, tags: ['in'] });
 
     const modified = await ctx.mcp.modifyTask({ uuid, tags: ['reviews', 'gc-refine'] });

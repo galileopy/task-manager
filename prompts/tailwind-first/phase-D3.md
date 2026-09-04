@@ -16,7 +16,7 @@ Fail-stop) — do not improvise beyond scope.
 - Markup scanned by `@source`: `app/*.html`, `app/views/*.js`, `app/base.js` —
   utilities in JS template strings work.
 - Browser: `mcp__playwright-headless__*`; `browser_evaluate` `filename` output
-  lands in `/Users/galileosanchez/repos/tasks/` (outer root) — `mv` into
+  lands in `~/repos/tasks/` (outer root) — `mv` into
   `workspace/prompts/state/refactor/`. Both themes via
   `document.documentElement.setAttribute("data-theme", light|dark)`. Guard
   `documentElement.style.overflowY = "scroll"` before measuring.

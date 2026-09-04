@@ -31,10 +31,10 @@ describe('denotate', () => {
 
   it('removes the named annotation and leaves the others', async () => {
     const { uuid } = await ctx.mcp.addTask({ description: 'drop one annotation' });
-    await ctx.mcp.annotateTask(uuid, 'https://linear.app/x/issue/SA-1');
+    await ctx.mcp.annotateTask(uuid, 'https://example.com/issue/1');
     await ctx.mcp.annotateTask(uuid, 'repo:api-utilities');
 
-    const modified = await ctx.mcp.denotateTask({ uuid, note: 'https://linear.app/x/issue/SA-1' });
+    const modified = await ctx.mcp.denotateTask({ uuid, note: 'https://example.com/issue/1' });
     assert.deepEqual(descriptionsOf(modified), ['repo:api-utilities']);
   });
 
@@ -48,17 +48,17 @@ describe('denotate', () => {
 
   it('replaces an annotation in one call when replaceWith is given', async () => {
     const { uuid } = await ctx.mcp.addTask({ description: 'reformat an annotation' });
-    await ctx.mcp.annotateTask(uuid, 'https://linear.app/x/issue/SA-1');
+    await ctx.mcp.annotateTask(uuid, 'https://example.com/issue/1');
     await ctx.mcp.annotateTask(uuid, 'repo:api-utilities');
 
     const modified = await ctx.mcp.denotateTask({
       uuid,
-      note: 'https://linear.app/x/issue/SA-1',
-      replaceWith: '[SA-1](https://linear.app/x/issue/SA-1)',
+      note: 'https://example.com/issue/1',
+      replaceWith: '[#1](https://example.com/issue/1)',
     });
     assert.deepEqual(
       [...descriptionsOf(modified)].sort(),
-      ['[SA-1](https://linear.app/x/issue/SA-1)', 'repo:api-utilities'],
+      ['[#1](https://example.com/issue/1)', 'repo:api-utilities'],
     );
   });
 
