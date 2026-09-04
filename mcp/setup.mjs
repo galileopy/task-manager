@@ -21,12 +21,19 @@
 //
 // Re-runnable: with the contract already satisfied it writes nothing.
 
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
 import { readFile, writeFile, copyFile, mkdir, access } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
-import { resolveStore, DEFAULT_ENTRYPOINT_MARKERS, TASKWARRIOR_INSTALL_HINT } from './config.mjs';
+import {
+  resolveStore,
+  DEFAULT_ENTRYPOINT_MARKERS,
+  TASKWARRIOR_INSTALL_HINT,
+  installedManagers,
+  pickTaskwarriorInstaller,
+} from './config.mjs';
+import { createInterface } from 'node:readline/promises';
 import { TaskService } from './services/TaskService.mjs';
 import {
   CONTRACT_BLOCK,
@@ -55,6 +62,10 @@ const {
 // it repoint a default that currently points at a non-empty foreign store.
 const LINK_DEFAULT = process.argv.includes('--default') || process.argv.includes('--link-default');
 const FORCE = process.argv.includes('--force');
+// --install-taskwarrior: consent, up front, to run the platform package manager
+// when the binary is missing. Without it a TTY is asked; a non-TTY run is told
+// the exact command and stops.
+const INSTALL_TASKWARRIOR = process.argv.includes('--install-taskwarrior');
 
 const { start: DEFAULT_MARKER_START, end: DEFAULT_MARKER_END } = DEFAULT_ENTRYPOINT_MARKERS;
 
@@ -111,11 +122,56 @@ async function ensureAppData() {
 // 1. Taskwarrior present? The probe and the install guidance are shared with the
 //    server's boot guard, so setup and startup can't advise differently.
 async function requireTaskwarrior() {
+  const missing = await probeTaskwarrior();
+  if (!missing) return;
+  const installer = pickTaskwarriorInstaller(installedManagers(process.env));
+  if (!installer) fail(missingTaskwarriorMessage(missing));
+  if (!(await consentToInstall(installer))) {
+    fail(`${missingTaskwarriorMessage(missing)}\n  Or let setup run it:  ${installer.join(' ')}\n  (pass --install-taskwarrior, or answer y at the prompt)`);
+  }
+  await runInstaller(installer);
+  const stillMissing = await probeTaskwarrior();
+  if (stillMissing) {
+    fail(`Taskwarrior is still not usable at ${TASK_BIN} after \`${installer.join(' ')}\` ran.\n  ${TASKWARRIOR_INSTALL_HINT.replace('\n', '\n  ')}`);
+  }
+}
+
+// The probe shared with the server's boot guard. Logs the version and returns
+// null when the binary answers; returns the error when it does not.
+async function probeTaskwarrior() {
   try {
     log(`✓ Taskwarrior ${await new TaskService({ taskBin: TASK_BIN }).version()} (${TASK_BIN})`);
+    return null;
   } catch (err) {
-    fail(`${err.message}\n  ${TASKWARRIOR_INSTALL_HINT.replace('\n', '\n  ')}`);
+    return err;
   }
+}
+
+function missingTaskwarriorMessage(err) {
+  return `${err.message}\n  ${TASKWARRIOR_INSTALL_HINT.replace('\n', '\n  ')}`;
+}
+
+// Consent is the flag, or a "y" on an interactive terminal. A pipe or a CI run
+// never gets a prompt it cannot answer.
+async function consentToInstall(installer) {
+  if (INSTALL_TASKWARRIOR) return true;
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return false;
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = await rl.question(`Taskwarrior is not installed. Run \`${installer.join(' ')}\` now? [y/N] `);
+    return /^y(es)?$/i.test(answer.trim());
+  } finally {
+    rl.close();
+  }
+}
+
+async function runInstaller([bin, ...args]) {
+  log(`… Running ${[bin, ...args].join(' ')}`);
+  await new Promise((resolveRun, reject) => {
+    const child = spawn(bin, args, { stdio: 'inherit' });
+    child.on('error', reject);
+    child.on('exit', (code) => (code === 0 ? resolveRun() : reject(new Error(`${bin} exited with ${code}`))));
+  });
 }
 
 // 2. Ensure a TASKRC exists. If not, create a minimal one with a sibling data
