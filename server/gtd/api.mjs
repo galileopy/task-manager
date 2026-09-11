@@ -65,8 +65,9 @@ const EVENT_CLARIFIED = 'clarified';
 const EVENT_STATUS_CHANGED = 'status_changed';
 const EVENT_DEFERRED = 'deferred';
 const EVENT_TASK_EDITED = 'task_edited';
-// start/stop toggle Taskwarrior's active timer; they don't change the GTD
-// bucket, so they carry their own types rather than status_changed.
+// start/stop toggle Taskwarrior's active timer, so they carry their own types
+// rather than status_changed. A start that unparks the task logs BOTH: the
+// timer event, and the status_changed for the promotion to `next`.
 const EVENT_STARTED = 'started';
 const EVENT_STOPPED = 'stopped';
 
@@ -425,14 +426,26 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.json(toTaskRecord(tw));
   }));
 
-  // Toggle Taskwarrior's active timer. Parity for start_task / stop_task. These
-  // don't re-bucket, so they log their own started/stopped types (not
-  // status_changed). A missing task 404s like the other :id write routes.
+  // Same split as recordPatchEvent: a move out of the inbox is a clarify, out of
+  // any other bucket a status change.
+  const recordStartEvents = async (id, before, record) => {
+    await appendEvent(id, null, EVENT_STARTED, {});
+    if (!before || before.status === record.status) return;
+    const type = before.status === STATUS.INBOX ? EVENT_CLARIFIED : EVENT_STATUS_CHANGED;
+    await appendEvent(id, null, type, { from: before.status, to: record.status });
+  };
+
+  // Toggle Taskwarrior's active timer. Parity for start_task / stop_task. A
+  // missing task 404s like the other :id write routes. The bucket is read first
+  // because TaskService.start promotes a parked task, and a promotion the event
+  // log never recorded would be a move with no history.
   r.post('/tasks/:id/start', json, asyncRoute(async (req, res) => {
+    const before = await getOne(req.params.id);
     const tw = await tasks.start(req.params.id);
     if (!tw) throw httpError(HTTP_NOT_FOUND, 'task not found');
-    await appendEvent(req.params.id, null, EVENT_STARTED, {});
-    res.json(toTaskRecord(tw));
+    const record = toTaskRecord(tw);
+    await recordStartEvents(req.params.id, before, record);
+    res.json(record);
   }));
 
   r.post('/tasks/:id/stop', json, asyncRoute(async (req, res) => {
