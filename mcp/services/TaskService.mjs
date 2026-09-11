@@ -166,6 +166,14 @@ const PARKING_LABELS = {
   [GTD_TAG.TICK]: 'the tickler',
 };
 
+const PARKING_TAGS = Object.keys(PARKING_LABELS);
+
+// A future `wait` parks a task on its own — it is what PARKING_LABELS spells as
+// the tickler — so the date counts as parking even with no parking tag on.
+function isParked(task, nowMs) {
+  return (task.tags || []).some((t) => PARKING_TAGS.includes(t)) || isDeferredFutureTw(task, nowMs);
+}
+
 function taskStarted(bucket) {
   const err = new Error(`stop the task before moving it to ${bucket}`);
   err.code = ERR_TASK_STARTED;
@@ -534,8 +542,32 @@ export class TaskService {
     return this.#command(uuid, 'done');
   }
 
-  start(uuid) {
+  /**
+   * `task <uuid> start` — after taking the task out of whatever parked it.
+   *
+   * A started task is "In Progress", and that is its entire state: the same rule
+   * #assertNotParkingStarted enforces from the other direction, where parking a
+   * started task is refused. Starting a parked one was the hole left in it —
+   * `task start` touches only the timer, so a `waiting` task came back started
+   * AND waiting, in two states at once with a blocker the UI still rendered.
+   *
+   * It is resolved by clearing the parking rather than refusing the start,
+   * because starting a task is the strongest statement there is that it isn't
+   * parked: the task is promoted to `next` (dropping the bucket tag, and with it
+   * `waitingon` and any defer date, via modify's own invariants) and then
+   * started. An unparked task takes no extra write.
+   */
+  async start(uuid) {
+    await this.#unparkForStart(uuid);
     return this.#command(uuid, 'start');
+  }
+
+  // A task that doesn't resolve is left to `start` to refuse, so the failure
+  // stays the one the caller expects (a not-found) rather than a modify error.
+  async #unparkForStart(uuid) {
+    const current = await this.#readTask(uuid);
+    if (!current || !isParked(current, Date.now())) return;
+    await this.modify(uuid, bucketMoveSpec(GTD_TAG.NEXT));
   }
 
   stop(uuid) {
