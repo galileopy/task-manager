@@ -497,12 +497,15 @@ async function buildProjectModel(tasks, sidecar, slug) {
 // the record route GET /api/v1/tasks/:id/children. Both read TaskService.children,
 // so the chain order and the progress are the service's. A completed child is
 // decorated as done — it stays on the chain as progress, not as open work.
+// `flowStages` is the order the page groups the chain's rows by, so the client
+// keeps no copy of the list (the dashboard model carries it for the same reason).
 async function buildCardModel(tasks, cardId) {
   const todayISO = new Date().toISOString().slice(0, 10);
   const { card, children, progress } = await tasks.children(cardId);
   return {
     card: decorateTask(card, todayISO),
     progress,
+    flowStages: tasks.flowStages(),
     tasks: children.map((t) => decorateTask(t, todayISO, chainVariant(t))),
   };
 }

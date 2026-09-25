@@ -146,6 +146,12 @@ export const seed = {
   },
 };
 
+// Move a task to a flow stage (POST /api/v1/tasks/:id/flowstage), which also
+// files it in the bucket the stage implies.
+export async function setFlowStage(request, id, stage) {
+  return postJson(request, `/api/v1/tasks/${id}/flowstage`, { stage });
+}
+
 // --- resource helpers (projects / contexts) -------------------------------
 // Projects and contexts are created through the same write API the app uses.
 // A project's id IS its name (the server slugs by name).

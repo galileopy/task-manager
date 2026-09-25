@@ -126,7 +126,7 @@ The GTD user-defined attributes, named exactly as list_tasks reports them. Pass 
   - waitingon: Who the task is blocked on. Only valid on a task that ends the call tagged "waiting" — pass the tag in the same call if it isn't already there; a call that names a blocker while the task is (or ends up) outside that bucket is rejected. Leaving the bucket clears it automatically.
   - gtdnote: A free-text note.
   - gtdparent: The uuid of a parent task (NOT "parent", which is a reserved Taskwarrior attribute).
-  - flowstage: The coding-work flow stage — one of ${quoted(FLOW_STAGES)}, in flow order (list_flow_stages returns the same list). Setting it changes nothing else about the task.
+  - flowstage: The coding-work flow stage — one of ${quoted(FLOW_STAGES)}, in flow order (list_flow_stages returns the same list). Setting it here changes nothing else about the task; set_flowstage also moves the task to the bucket the stage implies.
 
 Only the fields you pass are changed; omitted fields are left untouched. At least one change must be supplied — a call that carries no recognized change is rejected rather than silently doing nothing (which is also what a misspelled parameter name looks like, since unknown parameters are dropped during validation).
 

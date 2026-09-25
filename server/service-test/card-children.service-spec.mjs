@@ -213,6 +213,19 @@ describe('a reference card\'s child tasks', () => {
       assert.doesNotMatch(open.cardClass, /\bdone\b/);
     });
 
+    // The page groups the chain by stage, so it needs the stage order — from
+    // the model, never a copy of its own.
+    it('carries the ordered flow stages and each row\'s flowStage', async () => {
+      const parent = await card();
+      const [staged] = await children(parent, ['[1/2] a', '[2/2] b']);
+      await ctx.mcp.setFlowstage({ uuid: staged, stage: 'dispatched' });
+
+      const body = (await ctx.api.cardView(parent)).body;
+
+      assert.deepEqual(body.flowStages, (await ctx.mcp.listFlowStages()).stages);
+      assert.deepEqual(body.tasks.map((t) => t.flowStage), ['dispatched', null]);
+    });
+
     it('answers 404 for an unknown card', async () => {
       const res = await ctx.api.cardView(ABSENT);
 

@@ -60,6 +60,17 @@ const GTD_TAG = {
 // uda.flowstage.values in the contract snippet, keep the three in sync.
 // Exported so modify_task's schema enumerates the same list.
 export const FLOW_STAGES = Object.freeze(['inbox', 'refined', 'dispatched', 'reviewed', 'merged']);
+// The bucket each flow stage files a task in, which setFlowStage() applies with
+// the stage: until dispatch the ticket is the owner's own next action; once
+// dispatched it waits on the agent working it, once reviewed on the reviewers.
+// `merged` has no bucket — a ticket is done only at merged, so it completes.
+export const FLOW_STAGE_BUCKET = Object.freeze({
+  inbox: { bucket: GTD_TAG.NEXT },
+  refined: { bucket: GTD_TAG.NEXT },
+  dispatched: { bucket: GTD_TAG.WAITING, waitingon: 'agent' },
+  reviewed: { bucket: GTD_TAG.WAITING, waitingon: 'reviewers' },
+  merged: { completes: true },
+});
 // The mutually-exclusive bucket tags a clarify swaps between (tick is dateless
 // here — a dated tickler defer goes through tickle()).
 const GTD_STATE_TAGS = [GTD_TAG.IN, GTD_TAG.NEXT, GTD_TAG.WAITING, GTD_TAG.SOMEDAY, GTD_TAG.REFERENCE];
@@ -249,6 +260,16 @@ function waitingNeedsBlocker() {
 // bad request, so a transport answers 400.
 export const ERR_INVALID_BUCKET = 'INVALID_BUCKET';
 
+// Marks a rejection caused by naming a flow stage outside FLOW_STAGES — a bad
+// request, so a transport answers 400.
+export const ERR_INVALID_STAGE = 'INVALID_STAGE';
+
+function invalidStage() {
+  const err = new Error(`flow stage must be one of ${FLOW_STAGES.join(', ')}`);
+  err.code = ERR_INVALID_STAGE;
+  return err;
+}
+
 function invalidBucket(verb, buckets) {
   const err = new Error(`${verb}: bucket must be one of ${[...buckets].join(', ')}`);
   err.code = ERR_INVALID_BUCKET;
@@ -311,6 +332,13 @@ export function bucketMoveSpec(bucket) {
     removeTags: [...GTD_STATE_TAGS, GTD_TAG.TICK].filter((t) => t !== bucket),
     wait: null,
   };
+}
+
+// A FLOW_STAGE_BUCKET entry as a modify spec: the bucket move plus the blocker a
+// waiting stage names. No bucket (merged) moves nothing.
+function stageMoveSpec({ bucket, waitingon }) {
+  if (!bucket) return {};
+  return waitingon ? { ...bucketMoveSpec(bucket), waitingon } : bucketMoveSpec(bucket);
 }
 
 // Everything after this is free text, never Taskwarrior syntax. Required wherever
@@ -1091,6 +1119,31 @@ export class TaskService {
    */
   delete(uuid) {
     return this.#command(uuid, 'delete');
+  }
+
+  /**
+   * Advance (or move back) a task along the coding-work flow: write `flowstage`
+   * AND file the task in the bucket FLOW_STAGE_BUCKET gives the stage, so the
+   * stage and the bucket can't disagree.
+   *
+   * A bucket stage is one modify() — the stage merged into bucketMoveSpec — so
+   * every guard on a bucket move applies, and a refusal (a started task parked
+   * by dispatched/reviewed) writes neither the bucket nor the stage. Leaving a
+   * waiting stage drops the blocker through modify's own invariant.
+   *
+   * `merged` stamps the stage and then completes the task.
+   *
+   * The task is resolved through get() first, so input that is not uuid-shaped
+   * is a not-found rather than a filter, and the writes address the one uuid it
+   * resolved to.
+   */
+  async setFlowStage(uuid, stage) {
+    if (!FLOW_STAGES.includes(stage)) throw invalidStage();
+    const [task] = await this.get(uuid);
+    if (!task) throw taskNotFound(uuid);
+    const { completes, ...move } = FLOW_STAGE_BUCKET[stage];
+    const stored = await this.modify(task.uuid, { ...stageMoveSpec(move), flowstage: stage });
+    return completes ? this.done(task.uuid) : stored;
   }
 
   /**

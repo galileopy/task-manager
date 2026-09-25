@@ -44,6 +44,11 @@ export class TestApiService {
   reopen(uuid, body = {}) {
     return this.#json('POST', `/api/v1/tasks/${uuid}/reopen`, body);
   }
+  // POST /api/v1/tasks/:id/flowstage — body { stage }; files the task in the
+  // bucket the stage implies (merged completes it).
+  setFlowStage(uuid, stage) {
+    return this.#json('POST', `/api/v1/tasks/${uuid}/flowstage`, { stage });
+  }
   annotate(uuid, note) {
     return this.#json('POST', `/api/v1/tasks/${uuid}/annotate`, { note });
   }

@@ -137,6 +137,14 @@ export class TestMcpClient {
   listFlowStages() {
     return this.#call('list_flow_stages', {});
   }
+  // Set a task's flow stage and the bucket it implies — MCP twin of
+  // POST /api/v1/tasks/:id/flowstage.
+  setFlowstage(args) {
+    return this.#call('set_flowstage', args);
+  }
+  setFlowstageExpectingError(args) {
+    return this.#callExpectingError('set_flowstage', args);
+  }
   storeContract() {
     return this.#call('store_contract', {});
   }

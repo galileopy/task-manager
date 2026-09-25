@@ -12,6 +12,7 @@ import {
   ERR_ANNOTATION_UNRESOLVED,
   ERR_COMMAND_REFUSED,
   ERR_INVALID_BUCKET,
+  ERR_INVALID_STAGE,
   ERR_EMPTY_SPEC,
   ERR_BULK_TOO_LARGE,
 } from '../../mcp/services/TaskService.mjs';
@@ -74,6 +75,7 @@ const EVENT_STARTED = 'started';
 const EVENT_STOPPED = 'stopped';
 const EVENT_REOPENED = 'reopened';
 const EVENT_BULK_MODIFIED = 'bulk_modified';
+const EVENT_FLOWSTAGE_SET = 'flowstage_set';
 
 // HTTP status codes.
 const HTTP_CREATED = 201;
@@ -92,6 +94,7 @@ const SERVICE_ERROR_STATUS = {
   [ERR_ANNOTATION_UNRESOLVED]: HTTP_BAD_REQUEST,
   [ERR_COMMAND_REFUSED]: HTTP_BAD_REQUEST,
   [ERR_INVALID_BUCKET]: HTTP_BAD_REQUEST,
+  [ERR_INVALID_STAGE]: HTTP_BAD_REQUEST,
   [ERR_EMPTY_SPEC]: HTTP_BAD_REQUEST,
   [ERR_BULK_TOO_LARGE]: HTTP_BAD_REQUEST,
   [ERR_CONTEXT_EXISTS]: HTTP_CONFLICT,
@@ -523,6 +526,18 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     if (!current) throw httpError(HTTP_NOT_FOUND, 'task not found');
     const tw = await tasks.tickle(req.params.id, { date });
     await appendEvent(req.params.id, null, EVENT_DEFERRED, { deferUntil: date });
+    res.json(toTaskRecord(tw));
+  }));
+
+  // Move a task along the coding-work flow: the stage plus the bucket it
+  // implies. Parity for set_flowstage; TaskService.setFlowStage owns the map,
+  // the guards and the not-found. A merged task is completed, so the log gets
+  // the completion too.
+  r.post('/tasks/:id/flowstage', json, asyncRoute(async (req, res) => {
+    const stage = req.body?.stage;
+    const tw = await tasks.setFlowStage(req.params.id, stage);
+    await appendEvent(tw.uuid, null, EVENT_FLOWSTAGE_SET, { stage });
+    if (tw.status === TW_STATUS.COMPLETED) await appendEvent(tw.uuid, null, EVENT_COMPLETED, {});
     res.json(toTaskRecord(tw));
   }));
 

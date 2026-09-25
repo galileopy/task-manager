@@ -14,6 +14,7 @@ module Api exposing
     , tickTask
     , patchTask
     , setWaiting
+    , setFlowStage
     , httpErrorLabel
     , optionalField
     )
@@ -150,6 +151,14 @@ annotateTask toMsg id note =
 tickTask : (Result Http.Error () -> msg) -> String -> String -> Cmd msg
 tickTask toMsg id date =
     postAction toMsg (taskUrl id ++ "/tickler") (E.object [ ( "date", E.string date ) ])
+
+
+{-| Move a task to a flow stage. The server files it in the bucket the stage
+implies (and completes it at the last stage), so the client sends the stage only.
+-}
+setFlowStage : (Result Http.Error () -> msg) -> String -> String -> Cmd msg
+setFlowStage toMsg id stage =
+    postAction toMsg (taskUrl id ++ "/flowstage") (E.object [ ( "stage", E.string stage ) ])
 
 
 {-| Park a task in the waiting bucket, blocked on `who`.
