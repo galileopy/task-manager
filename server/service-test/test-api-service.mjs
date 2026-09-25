@@ -149,6 +149,18 @@ export class TestApiService {
     return this.#json('GET', `/api/v1/tasks/${encodeURIComponent(id)}`);
   }
 
+  // GET /api/v1/tasks/:id/children — a card's child tasks as records
+  // ({ card, children, progress }).
+  children(id) {
+    return this.#json('GET', `/api/v1/tasks/${encodeURIComponent(id)}/children`);
+  }
+
+  // GET /api/v1/card/:id — the Card page's decorated view model
+  // ({ card, progress, tasks }). Named apart from the record route above.
+  cardView(id) {
+    return this.#json('GET', `/api/v1/card/${encodeURIComponent(id)}`);
+  }
+
   // POST /api/v1/tasks/bulk/preview — body is the filter ({ status, project,
   // tag, search, gtdparent }); answers the matched { uuid, description } rows.
   bulkPreview(filter = {}) {

@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { registerMcp } from '../mcp/server.mjs';
-import { TaskService } from '../mcp/services/TaskService.mjs';
+import { ERR_TASK_NOT_FOUND, TaskService } from '../mcp/services/TaskService.mjs';
 import {
   resolveStore,
   assertStoreReady,
@@ -84,8 +84,9 @@ const DUE_LATER = 'later';
 // Taskwarrior export filter for pending tasks.
 const FILTER_PENDING = `status:${TW_STATUS.PENDING}`;
 
-// HTTP status code used by the remaining JSON error responses (the read-side
+// HTTP status codes used by the remaining JSON error responses (the read-side
 // routes below; all task writes now live under /api/v1 in gtd/api.mjs).
+const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 
 // Whole calendar days between `d` and today, positive for the future. Both
@@ -492,6 +493,26 @@ async function buildProjectModel(tasks, sidecar, slug) {
   };
 }
 
+// The Card page's view model: the card and its chain as decorated rows, beside
+// the record route GET /api/v1/tasks/:id/children. Both read TaskService.children,
+// so the chain order and the progress are the service's. A completed child is
+// decorated as done — it stays on the chain as progress, not as open work.
+async function buildCardModel(tasks, cardId) {
+  const todayISO = new Date().toISOString().slice(0, 10);
+  const { card, children, progress } = await tasks.children(cardId);
+  return {
+    card: decorateTask(card, todayISO),
+    progress,
+    tasks: children.map((t) => decorateTask(t, todayISO, chainVariant(t))),
+  };
+}
+
+// A started step keeps the in-progress variant, so its default button is Done.
+function chainVariant(t) {
+  if (t.status === TW_STATUS.COMPLETED) return VARIANT_DONE;
+  return t.start ? VARIANT_IN_PROGRESS : '';
+}
+
 // The weekly review's own view model. The record route beside it
 // (GET /api/v1/reviews/weekly, gtd/api.mjs) keeps returning task RECORDS for
 // callers that want the raw fields; this one returns the three aging lists as
@@ -609,6 +630,18 @@ export function createApp({ tasks, sidecar }) {
     } catch (err) {
       console.error(err);
       res.status(HTTP_SERVER_ERROR).json({ error: errMessage(err) });
+    }
+  });
+
+  // Singular `/card/` — the decorated Card page view, beside the record route
+  // GET /api/v1/tasks/:id/children. An unknown card is the caller's mistake.
+  app.get('/api/v1/card/:id', async (req, res) => {
+    try {
+      res.json(await buildCardModel(view, req.params.id));
+    } catch (err) {
+      const notFound = err.code === ERR_TASK_NOT_FOUND;
+      if (!notFound) console.error(err);
+      res.status(notFound ? HTTP_NOT_FOUND : HTTP_SERVER_ERROR).json({ error: errMessage(err) });
     }
   });
 

@@ -9,6 +9,7 @@ import { GetTaskTool } from './tools/GetTaskTool.mjs';
 import { ListInboxTool } from './tools/ListInboxTool.mjs';
 import { ListTicklerTool } from './tools/ListTicklerTool.mjs';
 import { ListReferenceTool } from './tools/ListReferenceTool.mjs';
+import { ListChildrenTool } from './tools/ListChildrenTool.mjs';
 import { AddTaskTool } from './tools/AddTaskTool.mjs';
 import { CompleteTaskTool } from './tools/CompleteTaskTool.mjs';
 import { StartTaskTool } from './tools/StartTaskTool.mjs';
@@ -52,6 +53,7 @@ function buildTools(tasks) {
     new ListInboxTool(tasks),
     new ListTicklerTool(tasks),
     new ListReferenceTool(tasks),
+    new ListChildrenTool(tasks),
     new AddTaskTool(tasks),
     new CompleteTaskTool(tasks),
     new StartTaskTool(tasks),

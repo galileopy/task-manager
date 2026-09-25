@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <script>/* theme-no-flash */(function(){try{var t=localStorage.getItem("theme");if(t!=="light"&&t!=="dark")t=window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+    <title>Reference card</title>
+    <link rel="stylesheet" href="/app.css" />
+  </head>
+  <body>
+    <div class="shell">
+      <main class="main-column">
+        <header class="page-header">
+          <div class="stack-tight">
+            <p class="text-muted text-label font-semibold tracking-label leading-label mb-2 uppercase">Task manager</p>
+            <h1>Reference card</h1>
+            <p class="text-fg-2">A card's links and the chain of tasks that point at it.</p>
+          </div>
+          <div class="page-header-actions">
+            <button class="btn ghost js-open-palette" type="button">Open palette <span data-hotkey></span></button>
+          </div>
+        </header>
+
+        <div id="elm-card"></div>
+      </main>
+
+      <aside class="aside-column">
+        <section class="callout">The tasks run in chain order, by the <code>[n/N]</code> prefix on their titles. Done tasks stay on the chain as its progress.</section>
+      </aside>
+    </div>
+
+    <script src="/card-elm.js"></script>
+    <script type="module">
+      import { initPage } from '/base.js';
+      initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the card + its chain
+      // Pass ?id=<uuid> in as a flag instead of reading window.location.search
+      // inside Elm (mirrors project.html's ?project= flag).
+      // Elm 0.19's XSS guard rewrites property "innerHTML" to data-innerHTML, so
+      // Elm's rawHtml hands the fragment to this element via a plain attribute
+      // and we assign innerHTML ourselves. Source is our own server (escaped
+      // upstream), same trust boundary the old JS innerHTML splice had.
+      if (!customElements.get('inner-html')) {
+        customElements.define('inner-html', class extends HTMLElement {
+          static get observedAttributes() { return ['content']; }
+          connectedCallback() { this._render(); }
+          attributeChangedCallback() { this._render(); }
+          _render() { this.innerHTML = this.getAttribute('content') || ''; }
+        });
+      }
+
+      const app = Elm.Card.init({
+        node: document.getElementById('elm-card'),
+        flags: { search: window.location.search },
+      });
+
+      // port out — Elm has no direct clipboard access; copy the uuid here.
+      // Only signal success (copyDone) once the write actually resolves, so
+      // the "copied" feedback is gated on the real clipboard result; on
+      // failure we stay silent and the button returns to its resting state.
+      app.ports.copyUuid.subscribe((uuid) => {
+        navigator.clipboard.writeText(uuid).then(
+          () => app.ports.copyDone.send(uuid),
+          () => {}
+        );
+      });
+    </script>
+  </body>
+</html>

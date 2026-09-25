@@ -435,6 +435,14 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.json(toTaskRecord(tw));
   }));
 
+  // A card's child tasks in chain order, with its progress. Parity for
+  // list_children; TaskService.children owns the ordering, the done count and
+  // the not-found (-> 404) for a card that does not resolve.
+  r.get('/tasks/:id/children', asyncRoute(async (req, res) => {
+    const { card, children, progress } = await tasks.children(req.params.id);
+    res.json({ card: toTaskRecord(card), children: children.map(toTaskRecord), progress });
+  }));
+
   r.post('/tasks', json, asyncRoute(async (req, res) => {
     const title = (req.body?.title || '').trim();
     if (!title) throw httpError(HTTP_BAD_REQUEST, 'title is required');

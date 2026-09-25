@@ -119,6 +119,13 @@ export class TestMcpClient {
   listReference() {
     return this.#call('list_reference', {});
   }
+  // A card's child tasks — MCP twin of GET /api/v1/tasks/:id/children.
+  listChildren(args) {
+    return this.#call('list_children', args);
+  }
+  listChildrenExpectingError(args) {
+    return this.#callExpectingError('list_children', args);
+  }
   // The deferred (asleep) set — MCP twin of GET /api/v1/tasks/tickler.
   listTickler() {
     return this.#call('list_tickler', {});

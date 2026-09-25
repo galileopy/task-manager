@@ -36,8 +36,8 @@ mounts this table needs both.
 
 import Api
 import Catalog exposing (CopyStage(..))
-import Html exposing (Html, button, div, form, input, span, table, td, text)
-import Html.Attributes as A exposing (class, disabled, hidden, type_, value)
+import Html exposing (Html, a, button, div, form, input, span, table, td, text)
+import Html.Attributes as A exposing (class, disabled, hidden, href, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
 import Http
 import Json.Encode as E
@@ -517,9 +517,6 @@ tableView config model rows =
 rowView : Config -> Model -> Catalog.Task -> Html Msg
 rowView config model t =
     let
-        busy =
-            model.busyId == Just t.uuid
-
         copyStage =
             model.copyUi
                 |> Maybe.andThen
@@ -532,44 +529,99 @@ rowView config model t =
                     )
     in
     Html.tr [ class t.cardClass ]
-        [ td [ class "c-copyid" ]
+        ([ td [ class "c-copyid" ]
             [ Catalog.copyIdButton CopyUuid copyStage t ]
-        , td [ class "c-desc" ]
-            [ div [ class "desc-line" ] [ span [ class "desc font-semibold" ] [ text t.desc ] ]
+         , td [ class "c-desc" ]
+            [ div [ class "desc-line" ] [ titleView t ]
             , blockerLine t
             , Catalog.notesView t.notes
             , Catalog.pillsRow t.pills
             , Catalog.annotationsView t.annotations
             ]
-        , td [ class "c-meta" ] [ Catalog.rawHtml (String.join " · " t.metaBits) ]
-        , td [ class "c-default" ]
-            [ if t.isActive then
-                button [ class "btn", type_ "button", disabled busy, onClick (RunAction t.uuid "done") ] [ text "done" ]
+         , td [ class "c-meta" ] [ Catalog.rawHtml (String.join " · " t.metaBits) ]
+         ]
+            ++ (if isClosed t then
+                    -- The cells stay, empty, so a closed row lines up with the
+                    -- open ones around it.
+                    [ td [ class "c-default" ] [], td [ class "c-actions" ] [] ]
+
+                else
+                    actionCells config model t
+               )
+        )
+
+
+{-| A closed row among open ones — a chain's done step on the Card page. It has
+nothing left to start, finish or park, so it gets no actions, and its title is
+struck through so it reads as done at a glance. `doneISO` is null on every
+pending row.
+-}
+isClosed : Catalog.Task -> Bool
+isClosed t =
+    t.doneISO /= Nothing
+
+
+{-| The row title. A reference card's links to its Card page: the card is where
+its annotations and its chain of tasks are read, and a row has room for
+neither.
+-}
+titleView : Catalog.Task -> Html msg
+titleView t =
+    if isReference t then
+        a [ class "desc font-semibold", href (cardHref t.uuid) ] [ text t.desc ]
+
+    else if isClosed t then
+        span [ class "desc font-semibold line-through text-fg-2" ] [ text t.desc ]
+
+    else
+        span [ class "desc font-semibold" ] [ text t.desc ]
+
+
+cardHref : String -> String
+cardHref uuid =
+    "/card.html?id=" ++ uuid
+
+
+{-| Keyed off the tag, like `isWaiting`. -}
+isReference : Catalog.Task -> Bool
+isReference t =
+    List.member "reference" t.tags
+
+
+actionCells : Config -> Model -> Catalog.Task -> List (Html Msg)
+actionCells config model t =
+    let
+        busy =
+            model.busyId == Just t.uuid
+    in
+    [ td [ class "c-default" ]
+        [ if t.isActive then
+            button [ class "btn", type_ "button", disabled busy, onClick (RunAction t.uuid "done") ] [ text "done" ]
+
+          else
+            button [ class "btn", type_ "button", disabled busy, onClick (RunAction t.uuid "start") ] [ text "start" ]
+        ]
+    , td [ class "c-actions" ]
+        [ div [ class "row-menu" ]
+            [ button
+                [ class "btn ghost menu-toggle"
+                , type_ "button"
+                , A.attribute "aria-label" "actions"
+                , disabled busy
+                , onClick (ToggleMenu t.uuid)
+                ]
+                [ Ui.icon "dots" ]
+            , if model.menuUi == Just t.uuid then
+                div [ class "menu-pop" ] (menuItems config busy t)
 
               else
-                button [ class "btn", type_ "button", disabled busy, onClick (RunAction t.uuid "start") ] [ text "start" ]
+                text ""
             ]
-        , td [ class "c-actions" ]
-            [ div [ class "row-menu" ]
-                [ button
-                    [ class "btn ghost menu-toggle"
-                    , type_ "button"
-                    , A.attribute "aria-label" "actions"
-                    , disabled busy
-                    , onClick (ToggleMenu t.uuid)
-                    ]
-                    [ Ui.icon "dots" ]
-                , if model.menuUi == Just t.uuid then
-                    div [ class "menu-pop" ] (menuItems config busy t)
-
-                  else
-                    text ""
-                ]
-            , tickForm busy model.tickUi t
-            , annotForm busy model.annotUi t
-            , waitingForm busy model.waitingUi t
-            ]
+        , tickForm busy model.tickUi t
+        , annotForm busy model.annotUi t
+        , waitingForm busy model.waitingUi t
         ]
+    ]
 
 
 {-| Whether a row sits in the waiting bucket. Keyed off the tag, never off

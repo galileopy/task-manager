@@ -7121,15 +7121,6 @@ var $author$project$CatalogTable$RunAction = F2(
 var $author$project$CatalogTable$ToggleMenu = function (a) {
 	return {$: 9, a: a};
 };
-var $elm$core$Maybe$andThen = F2(
-	function (callback, maybeValue) {
-		if (!maybeValue.$) {
-			var value = maybeValue.a;
-			return callback(value);
-		} else {
-			return $elm$core$Maybe$Nothing;
-		}
-	});
 var $author$project$CatalogTable$SetAnnotValue = F2(
 	function (a, b) {
 		return {$: 1, a: a, b: b};
@@ -7244,11 +7235,6 @@ var $author$project$CatalogTable$annotForm = F3(
 					_List_Nil)
 				]));
 	});
-var $author$project$Catalog$annotationsLabel = function (n) {
-	return _Utils_ap(
-		$elm$core$String$fromInt(n),
-		(n === 1) ? ' annotation' : ' annotations');
-};
 var $elm$virtual_dom$VirtualDom$attribute = F2(
 	function (key, value) {
 		return A2(
@@ -7257,116 +7243,8 @@ var $elm$virtual_dom$VirtualDom$attribute = F2(
 			_VirtualDom_noJavaScriptOrHtmlUri(value));
 	});
 var $elm$html$Html$Attributes$attribute = $elm$virtual_dom$VirtualDom$attribute;
-var $author$project$Catalog$rawHtml = function (html) {
-	return A3(
-		$elm$html$Html$node,
-		'inner-html',
-		_List_fromArray(
-			[
-				A2($elm$html$Html$Attributes$attribute, 'content', html)
-			]),
-		_List_Nil);
-};
-var $author$project$Catalog$annotationsView = function (annotations) {
-	return $elm$core$List$isEmpty(annotations) ? $elm$html$Html$text('') : A3(
-		$elm$html$Html$node,
-		'details',
-		_List_fromArray(
-			[
-				$elm$html$Html$Attributes$class('annots-card')
-			]),
-		_List_fromArray(
-			[
-				A3(
-				$elm$html$Html$node,
-				'summary',
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('annots-summary')
-					]),
-				_List_fromArray(
-					[
-						$elm$html$Html$text(
-						$author$project$Catalog$annotationsLabel(
-							$elm$core$List$length(annotations)))
-					])),
-				A2(
-				$elm$html$Html$div,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('annots')
-					]),
-				A2(
-					$elm$core$List$map,
-					function (a) {
-						return A2(
-							$elm$html$Html$div,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('body-note')
-								]),
-							_List_fromArray(
-								[
-									$author$project$Catalog$rawHtml(a)
-								]));
-					},
-					annotations))
-			]));
-};
-var $elm$core$List$any = F2(
-	function (isOkay, list) {
-		any:
-		while (true) {
-			if (!list.b) {
-				return false;
-			} else {
-				var x = list.a;
-				var xs = list.b;
-				if (isOkay(x)) {
-					return true;
-				} else {
-					var $temp$isOkay = isOkay,
-						$temp$list = xs;
-					isOkay = $temp$isOkay;
-					list = $temp$list;
-					continue any;
-				}
-			}
-		}
-	});
-var $elm$core$List$member = F2(
-	function (x, xs) {
-		return A2(
-			$elm$core$List$any,
-			function (a) {
-				return _Utils_eq(a, x);
-			},
-			xs);
-	});
-var $author$project$CatalogTable$isWaiting = function (t) {
-	return A2($elm$core$List$member, 'waiting', t.cc);
-};
-var $author$project$CatalogTable$blockerLine = function (t) {
-	var _v0 = _Utils_Tuple2(
-		$author$project$CatalogTable$isWaiting(t),
-		t.cj);
-	if (_v0.a && (!_v0.b.$)) {
-		var who = _v0.b.a;
-		return A2(
-			$elm$html$Html$div,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('blocker-line text-caption text-fg-2')
-				]),
-			_List_fromArray(
-				[
-					$elm$html$Html$text('Waiting on: ' + who)
-				]));
-	} else {
-		return $elm$html$Html$text('');
-	}
-};
 var $elm$html$Html$button = _VirtualDom_node('button');
+var $elm$html$Html$Attributes$disabled = $elm$html$Html$Attributes$boolProperty('disabled');
 var $author$project$Ui$iconBody = function (name) {
 	switch (name) {
 		case 'dots':
@@ -7411,96 +7289,6 @@ var $author$project$Ui$icon = function (name) {
 			]),
 		_List_Nil);
 };
-var $elm$virtual_dom$VirtualDom$Normal = function (a) {
-	return {$: 0, a: a};
-};
-var $elm$html$Html$Events$on = F2(
-	function (event, decoder) {
-		return A2(
-			$elm$virtual_dom$VirtualDom$on,
-			event,
-			$elm$virtual_dom$VirtualDom$Normal(decoder));
-	});
-var $elm$html$Html$Events$onClick = function (msg) {
-	return A2(
-		$elm$html$Html$Events$on,
-		'click',
-		$elm$json$Json$Decode$succeed(msg));
-};
-var $elm$html$Html$Attributes$type_ = $elm$html$Html$Attributes$stringProperty('type');
-var $author$project$Catalog$copyIdButton = F3(
-	function (toMsg, copyStage, t) {
-		var _v0 = function () {
-			if (!copyStage.$) {
-				if (!copyStage.a) {
-					var _v2 = copyStage.a;
-					return _Utils_Tuple2(
-						' is-copying',
-						_List_fromArray(
-							[
-								A2(
-								$elm$html$Html$span,
-								_List_fromArray(
-									[
-										$elm$html$Html$Attributes$class('copy-spinner'),
-										A2($elm$html$Html$Attributes$attribute, 'aria-hidden', 'true')
-									]),
-								_List_Nil)
-							]));
-				} else {
-					var _v3 = copyStage.a;
-					return _Utils_Tuple2(
-						' is-copied',
-						_List_fromArray(
-							[
-								$author$project$Ui$icon('check'),
-								A2(
-								$elm$html$Html$span,
-								_List_fromArray(
-									[
-										$elm$html$Html$Attributes$class('copy-id-label')
-									]),
-								_List_fromArray(
-									[
-										$elm$html$Html$text('copied')
-									]))
-							]));
-				}
-			} else {
-				return _Utils_Tuple2(
-					'',
-					_List_fromArray(
-						[
-							$author$project$Ui$icon('copy'),
-							A2(
-							$elm$html$Html$span,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('copy-id-label')
-								]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text(t.bk)
-								]))
-						]));
-			}
-		}();
-		var extraClass = _v0.a;
-		var body = _v0.b;
-		return A2(
-			$elm$html$Html$button,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('btn ghost copy-id' + extraClass),
-					$elm$html$Html$Attributes$type_('button'),
-					A2($elm$html$Html$Attributes$attribute, 'title', 'copy id'),
-					A2($elm$html$Html$Attributes$attribute, 'aria-label', 'copy id'),
-					$elm$html$Html$Events$onClick(
-					toMsg(t.aq))
-				]),
-			body);
-	});
-var $elm$html$Html$Attributes$disabled = $elm$html$Html$Attributes$boolProperty('disabled');
 var $author$project$CatalogTable$DropTask = function (a) {
 	return {$: 10, a: a};
 };
@@ -7529,6 +7317,56 @@ var $elm$core$List$append = F2(
 var $elm$core$List$concat = function (lists) {
 	return A3($elm$core$List$foldr, $elm$core$List$append, _List_Nil, lists);
 };
+var $elm$core$List$any = F2(
+	function (isOkay, list) {
+		any:
+		while (true) {
+			if (!list.b) {
+				return false;
+			} else {
+				var x = list.a;
+				var xs = list.b;
+				if (isOkay(x)) {
+					return true;
+				} else {
+					var $temp$isOkay = isOkay,
+						$temp$list = xs;
+					isOkay = $temp$isOkay;
+					list = $temp$list;
+					continue any;
+				}
+			}
+		}
+	});
+var $elm$core$List$member = F2(
+	function (x, xs) {
+		return A2(
+			$elm$core$List$any,
+			function (a) {
+				return _Utils_eq(a, x);
+			},
+			xs);
+	});
+var $author$project$CatalogTable$isWaiting = function (t) {
+	return A2($elm$core$List$member, 'waiting', t.cc);
+};
+var $elm$virtual_dom$VirtualDom$Normal = function (a) {
+	return {$: 0, a: a};
+};
+var $elm$html$Html$Events$on = F2(
+	function (event, decoder) {
+		return A2(
+			$elm$virtual_dom$VirtualDom$on,
+			event,
+			$elm$virtual_dom$VirtualDom$Normal(decoder));
+	});
+var $elm$html$Html$Events$onClick = function (msg) {
+	return A2(
+		$elm$html$Html$Events$on,
+		'click',
+		$elm$json$Json$Decode$succeed(msg));
+};
+var $elm$html$Html$Attributes$type_ = $elm$html$Html$Attributes$stringProperty('type');
 var $author$project$CatalogTable$menuBtn = F5(
 	function (busy, iconName, extraClass, label, msg) {
 		return A2(
@@ -7656,55 +7494,6 @@ var $author$project$CatalogTable$menuItems = F3(
 					])
 				]));
 	});
-var $author$project$Catalog$notesView = function (notes) {
-	if (!notes.$) {
-		var n = notes.a;
-		return $elm$core$String$isEmpty(
-			$elm$core$String$trim(n)) ? $elm$html$Html$text('') : A2(
-			$elm$html$Html$div,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('body-note')
-				]),
-			_List_fromArray(
-				[
-					$author$project$Catalog$rawHtml(n)
-				]));
-	} else {
-		return $elm$html$Html$text('');
-	}
-};
-var $author$project$Catalog$pillView = function (p) {
-	return A2(
-		$elm$html$Html$span,
-		_List_fromArray(
-			[
-				$elm$html$Html$Attributes$class(
-				'pill' + ((p.aa === '') ? '' : (' ' + p.aa)))
-			]),
-		_List_fromArray(
-			[
-				$elm$html$Html$text(p.br)
-			]));
-};
-var $author$project$Catalog$pillsRow = function (pills) {
-	return $elm$core$List$isEmpty(pills) ? $elm$html$Html$text('') : A2(
-		$elm$html$Html$div,
-		_List_fromArray(
-			[
-				$elm$html$Html$Attributes$class('mt-1')
-			]),
-		_List_fromArray(
-			[
-				A2(
-				$elm$html$Html$span,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('tags')
-					]),
-				A2($elm$core$List$map, $author$project$Catalog$pillView, pills))
-			]));
-};
 var $elm$html$Html$td = _VirtualDom_node('td');
 var $author$project$CatalogTable$SetTickValue = F2(
 	function (a, b) {
@@ -7760,7 +7549,6 @@ var $author$project$CatalogTable$tickForm = F3(
 						]))
 				]));
 	});
-var $elm$html$Html$tr = _VirtualDom_node('tr');
 var $author$project$CatalogTable$SetWaitingValue = F2(
 	function (a, b) {
 		return {$: 7, a: a, b: b};
@@ -7815,6 +7603,357 @@ var $author$project$CatalogTable$waitingForm = F3(
 						]))
 				]));
 	});
+var $author$project$CatalogTable$actionCells = F3(
+	function (config, model, t) {
+		var busy = _Utils_eq(
+			model.x,
+			$elm$core$Maybe$Just(t.aq));
+		return _List_fromArray(
+			[
+				A2(
+				$elm$html$Html$td,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('c-default')
+					]),
+				_List_fromArray(
+					[
+						t.bU ? A2(
+						$elm$html$Html$button,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('btn'),
+								$elm$html$Html$Attributes$type_('button'),
+								$elm$html$Html$Attributes$disabled(busy),
+								$elm$html$Html$Events$onClick(
+								A2($author$project$CatalogTable$RunAction, t.aq, 'done'))
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('done')
+							])) : A2(
+						$elm$html$Html$button,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('btn'),
+								$elm$html$Html$Attributes$type_('button'),
+								$elm$html$Html$Attributes$disabled(busy),
+								$elm$html$Html$Events$onClick(
+								A2($author$project$CatalogTable$RunAction, t.aq, 'start'))
+							]),
+						_List_fromArray(
+							[
+								$elm$html$Html$text('start')
+							]))
+					])),
+				A2(
+				$elm$html$Html$td,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('c-actions')
+					]),
+				_List_fromArray(
+					[
+						A2(
+						$elm$html$Html$div,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('row-menu')
+							]),
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$button,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('btn ghost menu-toggle'),
+										$elm$html$Html$Attributes$type_('button'),
+										A2($elm$html$Html$Attributes$attribute, 'aria-label', 'actions'),
+										$elm$html$Html$Attributes$disabled(busy),
+										$elm$html$Html$Events$onClick(
+										$author$project$CatalogTable$ToggleMenu(t.aq))
+									]),
+								_List_fromArray(
+									[
+										$author$project$Ui$icon('dots')
+									])),
+								_Utils_eq(
+								model.q,
+								$elm$core$Maybe$Just(t.aq)) ? A2(
+								$elm$html$Html$div,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('menu-pop')
+									]),
+								A3($author$project$CatalogTable$menuItems, config, busy, t)) : $elm$html$Html$text('')
+							])),
+						A3($author$project$CatalogTable$tickForm, busy, model.m, t),
+						A3($author$project$CatalogTable$annotForm, busy, model.j, t),
+						A3($author$project$CatalogTable$waitingForm, busy, model.n, t)
+					]))
+			]);
+	});
+var $elm$core$Maybe$andThen = F2(
+	function (callback, maybeValue) {
+		if (!maybeValue.$) {
+			var value = maybeValue.a;
+			return callback(value);
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
+	});
+var $author$project$Catalog$annotationsLabel = function (n) {
+	return _Utils_ap(
+		$elm$core$String$fromInt(n),
+		(n === 1) ? ' annotation' : ' annotations');
+};
+var $author$project$Catalog$rawHtml = function (html) {
+	return A3(
+		$elm$html$Html$node,
+		'inner-html',
+		_List_fromArray(
+			[
+				A2($elm$html$Html$Attributes$attribute, 'content', html)
+			]),
+		_List_Nil);
+};
+var $author$project$Catalog$annotationsView = function (annotations) {
+	return $elm$core$List$isEmpty(annotations) ? $elm$html$Html$text('') : A3(
+		$elm$html$Html$node,
+		'details',
+		_List_fromArray(
+			[
+				$elm$html$Html$Attributes$class('annots-card')
+			]),
+		_List_fromArray(
+			[
+				A3(
+				$elm$html$Html$node,
+				'summary',
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('annots-summary')
+					]),
+				_List_fromArray(
+					[
+						$elm$html$Html$text(
+						$author$project$Catalog$annotationsLabel(
+							$elm$core$List$length(annotations)))
+					])),
+				A2(
+				$elm$html$Html$div,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('annots')
+					]),
+				A2(
+					$elm$core$List$map,
+					function (a) {
+						return A2(
+							$elm$html$Html$div,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('body-note')
+								]),
+							_List_fromArray(
+								[
+									$author$project$Catalog$rawHtml(a)
+								]));
+					},
+					annotations))
+			]));
+};
+var $author$project$CatalogTable$blockerLine = function (t) {
+	var _v0 = _Utils_Tuple2(
+		$author$project$CatalogTable$isWaiting(t),
+		t.cj);
+	if (_v0.a && (!_v0.b.$)) {
+		var who = _v0.b.a;
+		return A2(
+			$elm$html$Html$div,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('blocker-line text-caption text-fg-2')
+				]),
+			_List_fromArray(
+				[
+					$elm$html$Html$text('Waiting on: ' + who)
+				]));
+	} else {
+		return $elm$html$Html$text('');
+	}
+};
+var $author$project$Catalog$copyIdButton = F3(
+	function (toMsg, copyStage, t) {
+		var _v0 = function () {
+			if (!copyStage.$) {
+				if (!copyStage.a) {
+					var _v2 = copyStage.a;
+					return _Utils_Tuple2(
+						' is-copying',
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$span,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('copy-spinner'),
+										A2($elm$html$Html$Attributes$attribute, 'aria-hidden', 'true')
+									]),
+								_List_Nil)
+							]));
+				} else {
+					var _v3 = copyStage.a;
+					return _Utils_Tuple2(
+						' is-copied',
+						_List_fromArray(
+							[
+								$author$project$Ui$icon('check'),
+								A2(
+								$elm$html$Html$span,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('copy-id-label')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('copied')
+									]))
+							]));
+				}
+			} else {
+				return _Utils_Tuple2(
+					'',
+					_List_fromArray(
+						[
+							$author$project$Ui$icon('copy'),
+							A2(
+							$elm$html$Html$span,
+							_List_fromArray(
+								[
+									$elm$html$Html$Attributes$class('copy-id-label')
+								]),
+							_List_fromArray(
+								[
+									$elm$html$Html$text(t.bk)
+								]))
+						]));
+			}
+		}();
+		var extraClass = _v0.a;
+		var body = _v0.b;
+		return A2(
+			$elm$html$Html$button,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('btn ghost copy-id' + extraClass),
+					$elm$html$Html$Attributes$type_('button'),
+					A2($elm$html$Html$Attributes$attribute, 'title', 'copy id'),
+					A2($elm$html$Html$Attributes$attribute, 'aria-label', 'copy id'),
+					$elm$html$Html$Events$onClick(
+					toMsg(t.aq))
+				]),
+			body);
+	});
+var $elm$core$Basics$neq = _Utils_notEqual;
+var $author$project$CatalogTable$isClosed = function (t) {
+	return !_Utils_eq(t.L, $elm$core$Maybe$Nothing);
+};
+var $author$project$Catalog$notesView = function (notes) {
+	if (!notes.$) {
+		var n = notes.a;
+		return $elm$core$String$isEmpty(
+			$elm$core$String$trim(n)) ? $elm$html$Html$text('') : A2(
+			$elm$html$Html$div,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('body-note')
+				]),
+			_List_fromArray(
+				[
+					$author$project$Catalog$rawHtml(n)
+				]));
+	} else {
+		return $elm$html$Html$text('');
+	}
+};
+var $author$project$Catalog$pillView = function (p) {
+	return A2(
+		$elm$html$Html$span,
+		_List_fromArray(
+			[
+				$elm$html$Html$Attributes$class(
+				'pill' + ((p.aa === '') ? '' : (' ' + p.aa)))
+			]),
+		_List_fromArray(
+			[
+				$elm$html$Html$text(p.br)
+			]));
+};
+var $author$project$Catalog$pillsRow = function (pills) {
+	return $elm$core$List$isEmpty(pills) ? $elm$html$Html$text('') : A2(
+		$elm$html$Html$div,
+		_List_fromArray(
+			[
+				$elm$html$Html$Attributes$class('mt-1')
+			]),
+		_List_fromArray(
+			[
+				A2(
+				$elm$html$Html$span,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$class('tags')
+					]),
+				A2($elm$core$List$map, $author$project$Catalog$pillView, pills))
+			]));
+};
+var $elm$html$Html$a = _VirtualDom_node('a');
+var $author$project$CatalogTable$cardHref = function (uuid) {
+	return '/card.html?id=' + uuid;
+};
+var $elm$html$Html$Attributes$href = function (url) {
+	return A2(
+		$elm$html$Html$Attributes$stringProperty,
+		'href',
+		_VirtualDom_noJavaScriptUri(url));
+};
+var $author$project$CatalogTable$isReference = function (t) {
+	return A2($elm$core$List$member, 'reference', t.cc);
+};
+var $author$project$CatalogTable$titleView = function (t) {
+	return $author$project$CatalogTable$isReference(t) ? A2(
+		$elm$html$Html$a,
+		_List_fromArray(
+			[
+				$elm$html$Html$Attributes$class('desc font-semibold'),
+				$elm$html$Html$Attributes$href(
+				$author$project$CatalogTable$cardHref(t.aq))
+			]),
+		_List_fromArray(
+			[
+				$elm$html$Html$text(t.bI)
+			])) : ($author$project$CatalogTable$isClosed(t) ? A2(
+		$elm$html$Html$span,
+		_List_fromArray(
+			[
+				$elm$html$Html$Attributes$class('desc font-semibold line-through text-fg-2')
+			]),
+		_List_fromArray(
+			[
+				$elm$html$Html$text(t.bI)
+			])) : A2(
+		$elm$html$Html$span,
+		_List_fromArray(
+			[
+				$elm$html$Html$Attributes$class('desc font-semibold')
+			]),
+		_List_fromArray(
+			[
+				$elm$html$Html$text(t.bI)
+			])));
+};
+var $elm$html$Html$tr = _VirtualDom_node('tr');
 var $author$project$CatalogTable$rowView = F3(
 	function (config, model, t) {
 		var copyStage = A2(
@@ -7825,152 +7964,77 @@ var $author$project$CatalogTable$rowView = F3(
 				return _Utils_eq(uuid, t.aq) ? $elm$core$Maybe$Just(stage) : $elm$core$Maybe$Nothing;
 			},
 			model.A);
-		var busy = _Utils_eq(
-			model.x,
-			$elm$core$Maybe$Just(t.aq));
 		return A2(
 			$elm$html$Html$tr,
 			_List_fromArray(
 				[
 					$elm$html$Html$Attributes$class(t.bC)
 				]),
-			_List_fromArray(
-				[
-					A2(
-					$elm$html$Html$td,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('c-copyid')
-						]),
-					_List_fromArray(
-						[
-							A3($author$project$Catalog$copyIdButton, $author$project$CatalogTable$CopyUuid, copyStage, t)
-						])),
-					A2(
-					$elm$html$Html$td,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('c-desc')
-						]),
-					_List_fromArray(
-						[
-							A2(
-							$elm$html$Html$div,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('desc-line')
-								]),
-							_List_fromArray(
-								[
-									A2(
-									$elm$html$Html$span,
-									_List_fromArray(
-										[
-											$elm$html$Html$Attributes$class('desc font-semibold')
-										]),
-									_List_fromArray(
-										[
-											$elm$html$Html$text(t.bI)
-										]))
-								])),
-							$author$project$CatalogTable$blockerLine(t),
-							$author$project$Catalog$notesView(t.bY),
-							$author$project$Catalog$pillsRow(t.b1),
-							$author$project$Catalog$annotationsView(t.bA)
-						])),
-					A2(
-					$elm$html$Html$td,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('c-meta')
-						]),
-					_List_fromArray(
-						[
-							$author$project$Catalog$rawHtml(
-							A2($elm$core$String$join, ' · ', t.bW))
-						])),
-					A2(
-					$elm$html$Html$td,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('c-default')
-						]),
-					_List_fromArray(
-						[
-							t.bU ? A2(
-							$elm$html$Html$button,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('btn'),
-									$elm$html$Html$Attributes$type_('button'),
-									$elm$html$Html$Attributes$disabled(busy),
-									$elm$html$Html$Events$onClick(
-									A2($author$project$CatalogTable$RunAction, t.aq, 'done'))
-								]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text('done')
-								])) : A2(
-							$elm$html$Html$button,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('btn'),
-									$elm$html$Html$Attributes$type_('button'),
-									$elm$html$Html$Attributes$disabled(busy),
-									$elm$html$Html$Events$onClick(
-									A2($author$project$CatalogTable$RunAction, t.aq, 'start'))
-								]),
-							_List_fromArray(
-								[
-									$elm$html$Html$text('start')
-								]))
-						])),
-					A2(
-					$elm$html$Html$td,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$class('c-actions')
-						]),
-					_List_fromArray(
-						[
-							A2(
-							$elm$html$Html$div,
-							_List_fromArray(
-								[
-									$elm$html$Html$Attributes$class('row-menu')
-								]),
-							_List_fromArray(
-								[
-									A2(
-									$elm$html$Html$button,
-									_List_fromArray(
-										[
-											$elm$html$Html$Attributes$class('btn ghost menu-toggle'),
-											$elm$html$Html$Attributes$type_('button'),
-											A2($elm$html$Html$Attributes$attribute, 'aria-label', 'actions'),
-											$elm$html$Html$Attributes$disabled(busy),
-											$elm$html$Html$Events$onClick(
-											$author$project$CatalogTable$ToggleMenu(t.aq))
-										]),
-									_List_fromArray(
-										[
-											$author$project$Ui$icon('dots')
-										])),
-									_Utils_eq(
-									model.q,
-									$elm$core$Maybe$Just(t.aq)) ? A2(
-									$elm$html$Html$div,
-									_List_fromArray(
-										[
-											$elm$html$Html$Attributes$class('menu-pop')
-										]),
-									A3($author$project$CatalogTable$menuItems, config, busy, t)) : $elm$html$Html$text('')
-								])),
-							A3($author$project$CatalogTable$tickForm, busy, model.m, t),
-							A3($author$project$CatalogTable$annotForm, busy, model.j, t),
-							A3($author$project$CatalogTable$waitingForm, busy, model.n, t)
-						]))
-				]));
+			_Utils_ap(
+				_List_fromArray(
+					[
+						A2(
+						$elm$html$Html$td,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('c-copyid')
+							]),
+						_List_fromArray(
+							[
+								A3($author$project$Catalog$copyIdButton, $author$project$CatalogTable$CopyUuid, copyStage, t)
+							])),
+						A2(
+						$elm$html$Html$td,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('c-desc')
+							]),
+						_List_fromArray(
+							[
+								A2(
+								$elm$html$Html$div,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('desc-line')
+									]),
+								_List_fromArray(
+									[
+										$author$project$CatalogTable$titleView(t)
+									])),
+								$author$project$CatalogTable$blockerLine(t),
+								$author$project$Catalog$notesView(t.bY),
+								$author$project$Catalog$pillsRow(t.b1),
+								$author$project$Catalog$annotationsView(t.bA)
+							])),
+						A2(
+						$elm$html$Html$td,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('c-meta')
+							]),
+						_List_fromArray(
+							[
+								$author$project$Catalog$rawHtml(
+								A2($elm$core$String$join, ' · ', t.bW))
+							]))
+					]),
+				$author$project$CatalogTable$isClosed(t) ? _List_fromArray(
+					[
+						A2(
+						$elm$html$Html$td,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('c-default')
+							]),
+						_List_Nil),
+						A2(
+						$elm$html$Html$td,
+						_List_fromArray(
+							[
+								$elm$html$Html$Attributes$class('c-actions')
+							]),
+						_List_Nil)
+					]) : A3($author$project$CatalogTable$actionCells, config, model, t)));
 	});
 var $elm$html$Html$table = _VirtualDom_node('table');
 var $author$project$CatalogTable$tableView = F3(
@@ -8104,13 +8168,6 @@ var $author$project$WeeklyReview$projectTableConfig = {
 				$author$project$WeeklyReview$MarkReviewed(p.bQ))
 			]);
 	}
-};
-var $elm$html$Html$a = _VirtualDom_node('a');
-var $elm$html$Html$Attributes$href = function (url) {
-	return A2(
-		$elm$html$Html$Attributes$stringProperty,
-		'href',
-		_VirtualDom_noJavaScriptUri(url));
 };
 var $author$project$ProjectTable$actionView = function (action) {
 	if (!action.$) {

@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { resolveStore } from '../config.mjs';
 import { contractStatus } from '../contract.mjs';
+import { byChainOrder } from './chain.mjs';
 import { classifyState, isDeferredFutureTw, STATE } from './gtd-state.mjs';
 import { withTitleWarnings } from './title.mjs';
 
@@ -517,6 +518,40 @@ export class TaskService {
   async reference() {
     const pending = await this.export([RC_CONTEXT_NONE, `status:${STATUS.PENDING}`]);
     return pending.filter((tw) => classifyState(tw) === STATE.REFERENCE);
+  }
+
+  /**
+   * A card's chain: every task whose `gtdparent` is the card, in `[n/N]` order
+   * (chain.mjs), with how many of them are done. Completed children stay on it
+   * — they are the progress — and deleted ones are dropped work, so they leave
+   * both the list and the total.
+   *
+   * The card is resolved first, through get()'s uuid validation, so a prefix
+   * addresses it like any other verb and an unknown one is a not-found rather
+   * than an empty chain. Children are then matched on the card's FULL uuid:
+   * `gtdparent` holds full uuids, and the caller's prefix may be shorter.
+   *
+   * `fields` projects the card and each child as in list().
+   */
+  async children(cardUuid, { fields } = {}) {
+    const [card] = await this.get(cardUuid);
+    if (!card) throw taskNotFound(cardUuid);
+    const [pending, completed] = await Promise.all([
+      this.#childrenWithStatus(card.uuid, STATUS.PENDING),
+      this.#childrenWithStatus(card.uuid, STATUS.COMPLETED),
+    ]);
+    const chain = [...pending, ...completed].sort(byChainOrder);
+    const shape = (task) => (fields && fields.length ? projectFields(task, fields) : task);
+    return {
+      card: shape(card),
+      children: chain.map(shape),
+      progress: { done: completed.length, total: chain.length },
+    };
+  }
+
+  // `rc.context=none` for the same determinism as inbox().
+  #childrenWithStatus(parentUuid, status) {
+    return this.export([RC_CONTEXT_NONE, `status:${status}`, `gtdparent:${parentUuid}`]);
   }
 
   /**
@@ -1087,6 +1122,7 @@ export class TaskService {
       list: (opts) => this.list(opts),
       get: (uuid, opts) => this.get(uuid, opts),
       inbox: (opts) => this.inbox(opts),
+      children: (uuid, opts) => this.children(uuid, opts),
       tickler: (opts) => this.tickler(opts),
       projects: () => this.projects(),
       contractStatus: () => this.contractStatus(),

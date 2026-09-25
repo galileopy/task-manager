@@ -132,6 +132,11 @@ export const seed = {
     const t = await createInbox(request, title);
     return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'next', projectId });
   },
+  // A next action pointing at a parent task (a reference card's chain step).
+  async child(request, title, parentTaskId) {
+    const t = await createInbox(request, title);
+    return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'next', parentTaskId });
+  },
   // A next action scoped to a (pre-existing) context — used by the Ready
   // filter-bar tests. The context must already exist (createContext) since the
   // PATCH validates it.
@@ -157,6 +162,12 @@ export async function createContext(request, label) {
 // to store-assert that a clarified item landed under the project.
 export async function getProject(request, id) {
   return getJson(request, `/api/v1/projects/${id}`);
+}
+
+// One task record by uuid (GET /api/v1/tasks/:id) — for store-asserting a
+// task's status whichever list it now sits on, completed included.
+export async function getTask(request, id) {
+  return getJson(request, `/api/v1/tasks/${id}`);
 }
 
 // --- reset (per-test clean) -----------------------------------------------
