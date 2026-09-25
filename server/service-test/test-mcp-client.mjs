@@ -72,6 +72,15 @@ export class TestMcpClient {
   modifyTaskExpectingError(args) {
     return this.#callExpectingError('modify_task', args);
   }
+  previewBulkModify(args) {
+    return this.#call('preview_bulk_modify', args);
+  }
+  bulkModifyTasks(args) {
+    return this.#call('bulk_modify_tasks', args);
+  }
+  bulkModifyTasksExpectingError(args) {
+    return this.#callExpectingError('bulk_modify_tasks', args);
+  }
   completeTask(uuid) {
     return this.#call('complete_task', { uuid });
   }

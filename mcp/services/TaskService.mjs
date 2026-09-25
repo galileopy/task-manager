@@ -64,6 +64,18 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 // the CLI as a filter (where `project:x` would be lexed as an attribute) — it
 // simply matches nothing.
 const UUID_PREFIX = /^[0-9a-fA-F][0-9a-fA-F-]{1,35}$/;
+// A complete uuid. A bulk apply addresses exactly the rows a preview returned,
+// so a prefix — which can widen to tasks nobody previewed — is not accepted.
+const FULL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The most uuids one bulk apply may touch. Each is a separate `task modify`
+// run under the store lock, so an unbounded list is an unbounded request.
+export const BULK_MODIFY_LIMIT = 200;
+// The filter keys a bulk preview accepts — list()'s filters, without its
+// shaping options (limit/offset/fields), which would hide matched rows.
+const BULK_FILTER_KEYS = ['status', 'project', 'tag', 'search', 'gtdparent'];
+// Spec keys modify() reads besides MODIFY_ATTRS.
+const TAG_SPEC_KEYS = ['tags', 'addTags', 'removeTags'];
 
 // Project a task down to a chosen set of fields (compact listing). `uuid` is
 // always retained so the trimmed row is still actionable; unknown/absent keys
@@ -99,6 +111,26 @@ export const ERR_TASKWARRIOR_MISSING = 'TASKWARRIOR_MISSING';
 // Taskwarrior's own wording when a filter matches nothing on a write command.
 // This one really is on stderr; the per-task refusals below are not.
 const TW_NO_MATCH = 'No tasks specified.';
+
+// A bulk apply carrying no recognized change — refused rather than run as a
+// batch of no-op reads that would all report success. A bad request (400).
+export const ERR_EMPTY_SPEC = 'EMPTY_SPEC';
+
+// A bulk apply naming more than BULK_MODIFY_LIMIT uuids. A bad request (400).
+export const ERR_BULK_TOO_LARGE = 'BULK_TOO_LARGE';
+
+function emptySpec() {
+  const accepted = [...TAG_SPEC_KEYS, ...MODIFY_ATTRS].join(', ');
+  const err = new Error(`bulk modify: no changes supplied. Pass at least one of ${accepted}`);
+  err.code = ERR_EMPTY_SPEC;
+  return err;
+}
+
+function bulkTooLarge(count) {
+  const err = new Error(`bulk modify: ${count} uuids given, at most ${BULK_MODIFY_LIMIT} per call`);
+  err.code = ERR_BULK_TOO_LARGE;
+  return err;
+}
 
 function taskNotFound(uuid) {
   const err = new Error(`no task matches ${uuid}`);
@@ -392,12 +424,20 @@ export class TaskService {
    *   - `fields`  — array of key names to project each task down to (compact
    *                 output). Unknown keys are dropped; `uuid` is always kept so
    *                 a compact row is still actionable.
+   *   - `gtdparent` — children of this parent (uuid or leading prefix). Input
+   *                 that is not uuid-shaped matches nothing, as in get(), so it
+   *                 can't be lexed as an arbitrary filter.
    */
-  async list({ status = STATUS.PENDING, project, tag, search, offset = 0, limit, fields } = {}) {
+  async list({ status = STATUS.PENDING, project, tag, search, gtdparent, offset = 0, limit, fields } = {}) {
     const filter = [];
     if (status && status !== STATUS.ALL) filter.push(`status:${status}`);
     if (project) filter.push(`project:${project}`);
     if (tag) filter.push(`+${tag}`);
+    if (gtdparent !== undefined) {
+      const parent = String(gtdparent).trim();
+      if (!UUID_PREFIX.test(parent)) return [];
+      filter.push(`gtdparent:${parent}`);
+    }
     let tasks = await this.export(filter);
 
     if (search) {
@@ -924,6 +964,58 @@ export class TaskService {
     const desired = new Set(base.filter((t) => !remove.has(t)));
     for (const t of addTags) if (!remove.has(t)) desired.add(t);
     return desired;
+  }
+
+  /**
+   * The read half of a bulk modify: the `{ uuid, description }` rows `filter`
+   * matches, so a caller sees what an apply would touch before it happens.
+   * Writes nothing. Only list()'s filter keys are honoured.
+   */
+  async bulkPreview(filter = {}) {
+    const only = Object.fromEntries(BULK_FILTER_KEYS.map((key) => [key, filter[key]]));
+    const rows = await this.list(only);
+    return rows.map(({ uuid, description }) => ({ uuid, description }));
+  }
+
+  /**
+   * The write half: apply one modify `spec` to each of `uuids` — the exact list
+   * a preview returned, never a filter, so a task that started matching after
+   * the preview is not swept in. Each uuid runs through modify() on its own, so
+   * every per-task guard holds; a refusal is recorded against its uuid and the
+   * rest still run. Sequential, because every write takes the store lock.
+   *
+   * Answers `{ uuid, ok: true, task }` or `{ uuid, ok: false, error, code }`
+   * per distinct uuid, in the order given.
+   */
+  async bulkModify(uuids, spec = {}) {
+    this.#assertBulkRequest(uuids, spec);
+    const results = [];
+    for (const uuid of new Set(uuids)) results.push(await this.#bulkModifyOne(uuid, spec));
+    return results;
+  }
+
+  #assertBulkRequest(uuids, spec) {
+    if (uuids.length > BULK_MODIFY_LIMIT) throw bulkTooLarge(uuids.length);
+    if (!this.#specHasChange(spec)) throw emptySpec();
+  }
+
+  // What modify() would act on: a replacement tag set (even an empty one — that
+  // clears every tag), a non-empty add/remove list, or a recognized attribute.
+  #specHasChange({ tags, addTags = [], removeTags = [], ...attrs }) {
+    if (Array.isArray(tags) || addTags.length || removeTags.length) return true;
+    return Object.keys(attrs).some((key) => MODIFY_ATTRS.has(key) && attrs[key] !== undefined);
+  }
+
+  // A uuid that doesn't resolve is reported as not-found up front, so it never
+  // reaches a guard that would misreport it (a blocker check reads a missing
+  // task as one with no blocker).
+  async #bulkModifyOne(uuid, spec) {
+    try {
+      if (!FULL_UUID.test(uuid) || !(await this.#readTask(uuid))) throw taskNotFound(uuid);
+      return { uuid, ok: true, task: await this.modify(uuid, spec) };
+    } catch (err) {
+      return { uuid, ok: false, error: err.message, code: err.code ?? null };
+    }
   }
 
   /**

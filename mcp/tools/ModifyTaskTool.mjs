@@ -15,6 +15,85 @@ const BRAINPOWER_VALUES = ['H', 'M', 'L'];
 
 const quoted = (values) => values.map((v) => `"${v}"`).join(', ');
 
+// Exported so bulk_modify_tasks takes the same change params (minus `uuid`)
+// instead of re-spelling them.
+export const MODIFY_TASK_SCHEMA = z.object({
+  uuid: z
+    .string()
+    .min(1)
+    .describe('Task uuid: full UUID or a leading prefix (NOT a last-4 suffix — that fails to match). Never an integer id.'),
+  description: z.string().min(1).optional().describe('New title — one short line; context goes in annotations.'),
+  project: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('Project name to file the task under; null/"" clears it.'),
+  priority: z
+    .enum(['H', 'M', 'L'])
+    .nullable()
+    .optional()
+    .describe('Task priority; null clears it.'),
+  due: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('Due date — ISO-8601 or a Taskwarrior synonym (eod, friday); null clears it.'),
+  wait: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('Wait date — task is hidden until then; null clears it.'),
+  tags: z
+    .array(z.string())
+    .optional()
+    .describe('The complete desired tag set (replaces all existing tags; [] clears them).'),
+  addTags: z
+    .array(z.string())
+    .optional()
+    .describe('Tags to add, without the leading +.'),
+  removeTags: z
+    .array(z.string())
+    .optional()
+    .describe('Tags to remove, without the leading -.'),
+  // The GTD UDAs. Validating the closed sets here turns what would be a raw
+  // Taskwarrior CLI error into one that names the field and its accepted values.
+  context: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('GTD context, e.g. "@computer"; null clears it.'),
+  energy: z
+    .enum(ENERGY_VALUES)
+    .nullable()
+    .optional()
+    .describe(`Energy required — one of ${quoted(ENERGY_VALUES)}; null clears it.`),
+  brainpower: z
+    .enum(BRAINPOWER_VALUES)
+    .nullable()
+    .optional()
+    .describe(`Brainpower required — one of ${quoted(BRAINPOWER_VALUES)}; null clears it.`),
+  estimate: z
+    .number()
+    .nullable()
+    .optional()
+    .describe('Time estimate in minutes; null clears it.'),
+  waitingon: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('Who the task is blocked on; requires the task to end up tagged "waiting"; null clears it.'),
+  gtdnote: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('Free-text note; null clears it.'),
+  gtdparent: z
+    .string()
+    .nullable()
+    .optional()
+    .describe('Uuid of a parent task (gtdparent, not the reserved `parent`); null clears it.'),
+});
+
 /** @implements {import('../types/IServerTool.mjs').IServerTool} */
 export class ModifyTaskTool {
   name = 'modify_task';
@@ -48,82 +127,7 @@ Returns:
   - JSON object of the modified task, or null if it could not be read back.
   `.trim();
 
-  inputSchema = z.object({
-    uuid: z
-      .string()
-      .min(1)
-      .describe('Task uuid: full UUID or a leading prefix (NOT a last-4 suffix — that fails to match). Never an integer id.'),
-    description: z.string().min(1).optional().describe('New title — one short line; context goes in annotations.'),
-    project: z
-      .string()
-      .nullable()
-      .optional()
-      .describe('Project name to file the task under; null/"" clears it.'),
-    priority: z
-      .enum(['H', 'M', 'L'])
-      .nullable()
-      .optional()
-      .describe('Task priority; null clears it.'),
-    due: z
-      .string()
-      .nullable()
-      .optional()
-      .describe('Due date — ISO-8601 or a Taskwarrior synonym (eod, friday); null clears it.'),
-    wait: z
-      .string()
-      .nullable()
-      .optional()
-      .describe('Wait date — task is hidden until then; null clears it.'),
-    tags: z
-      .array(z.string())
-      .optional()
-      .describe('The complete desired tag set (replaces all existing tags; [] clears them).'),
-    addTags: z
-      .array(z.string())
-      .optional()
-      .describe('Tags to add, without the leading +.'),
-    removeTags: z
-      .array(z.string())
-      .optional()
-      .describe('Tags to remove, without the leading -.'),
-    // The GTD UDAs. Validating the closed sets here turns what would be a raw
-    // Taskwarrior CLI error into one that names the field and its accepted values.
-    context: z
-      .string()
-      .nullable()
-      .optional()
-      .describe('GTD context, e.g. "@computer"; null clears it.'),
-    energy: z
-      .enum(ENERGY_VALUES)
-      .nullable()
-      .optional()
-      .describe(`Energy required — one of ${quoted(ENERGY_VALUES)}; null clears it.`),
-    brainpower: z
-      .enum(BRAINPOWER_VALUES)
-      .nullable()
-      .optional()
-      .describe(`Brainpower required — one of ${quoted(BRAINPOWER_VALUES)}; null clears it.`),
-    estimate: z
-      .number()
-      .nullable()
-      .optional()
-      .describe('Time estimate in minutes; null clears it.'),
-    waitingon: z
-      .string()
-      .nullable()
-      .optional()
-      .describe('Who the task is blocked on; requires the task to end up tagged "waiting"; null clears it.'),
-    gtdnote: z
-      .string()
-      .nullable()
-      .optional()
-      .describe('Free-text note; null clears it.'),
-    gtdparent: z
-      .string()
-      .nullable()
-      .optional()
-      .describe('Uuid of a parent task (gtdparent, not the reserved `parent`); null clears it.'),
-  });
+  inputSchema = MODIFY_TASK_SCHEMA;
 
   constructor(tasks) {
     this.tasks = tasks;

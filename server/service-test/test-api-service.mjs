@@ -126,6 +126,18 @@ export class TestApiService {
     return this.#json('GET', `/api/v1/tasks/${encodeURIComponent(id)}`);
   }
 
+  // POST /api/v1/tasks/bulk/preview — body is the filter ({ status, project,
+  // tag, search, gtdparent }); answers the matched { uuid, description } rows.
+  bulkPreview(filter = {}) {
+    return this.#json('POST', '/api/v1/tasks/bulk/preview', filter);
+  }
+
+  // POST /api/v1/tasks/bulk — body { uuids, ...PATCH body fields }; answers the
+  // per-uuid results.
+  bulkModify(body) {
+    return this.#json('POST', '/api/v1/tasks/bulk', body);
+  }
+
   // --- /api/v1 GTD contract (the PATCH tag/attribute path) ---
   patchTask(id, body) {
     return this.#json('PATCH', `/api/v1/tasks/${id}`, body);

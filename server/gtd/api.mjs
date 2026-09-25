@@ -12,6 +12,8 @@ import {
   ERR_ANNOTATION_UNRESOLVED,
   ERR_COMMAND_REFUSED,
   ERR_INVALID_BUCKET,
+  ERR_EMPTY_SPEC,
+  ERR_BULK_TOO_LARGE,
 } from '../../mcp/services/TaskService.mjs';
 import {
   ERR_CONTEXT_EXISTS,
@@ -72,6 +74,7 @@ const EVENT_TASK_EDITED = 'task_edited';
 const EVENT_STARTED = 'started';
 const EVENT_STOPPED = 'stopped';
 const EVENT_REOPENED = 'reopened';
+const EVENT_BULK_MODIFIED = 'bulk_modified';
 
 // HTTP status codes.
 const HTTP_CREATED = 201;
@@ -90,6 +93,8 @@ const SERVICE_ERROR_STATUS = {
   [ERR_ANNOTATION_UNRESOLVED]: HTTP_BAD_REQUEST,
   [ERR_COMMAND_REFUSED]: HTTP_BAD_REQUEST,
   [ERR_INVALID_BUCKET]: HTTP_BAD_REQUEST,
+  [ERR_EMPTY_SPEC]: HTTP_BAD_REQUEST,
+  [ERR_BULK_TOO_LARGE]: HTTP_BAD_REQUEST,
   [ERR_CONTEXT_EXISTS]: HTTP_CONFLICT,
   [ERR_CONTEXT_NOT_FOUND]: HTTP_NOT_FOUND,
 };
@@ -174,6 +179,27 @@ function buildModifySpec(body) {
   if (addTags.length) spec.addTags = addTags;
   if (finalRemove.length) spec.removeTags = finalRemove;
   return spec;
+}
+
+// A bulk body's `status` must be a bucket move. PATCH handles done/dropped
+// outside the modify spec, which a bulk apply has no path for, so they are
+// refused here rather than silently dropped by buildModifySpec.
+function assertBulkStatus(body) {
+  if (body.status === undefined || STATUS_TO_TAG[body.status]) return;
+  throw httpError(
+    HTTP_BAD_REQUEST,
+    `bulk status must be one of ${Object.keys(STATUS_TO_TAG).join(', ')}`,
+  );
+}
+
+function assertUuidList(uuids) {
+  if (Array.isArray(uuids)) return;
+  throw httpError(HTTP_BAD_REQUEST, 'uuids must be an array of task uuids');
+}
+
+// A bulk result with its task as a /api/v1 record, like every other route.
+function toBulkResultRecord(result) {
+  return result.ok ? { ...result, task: toTaskRecord(result.task) } : result;
 }
 
 export function registerGtdApi(app, { tasks, sidecar }) {
@@ -315,6 +341,35 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.json(toTaskRecord(tw));
   }));
 
+  // One event per task the apply actually changed; a refused uuid has no edit
+  // to record.
+  const recordBulkEvents = async (results, body) => {
+    for (const { uuid, ok } of results) {
+      if (ok) await appendEvent(uuid, null, EVENT_BULK_MODIFIED, { changes: Object.keys(body) });
+    }
+  };
+
+  // Bulk modify, step one: the { uuid, description } rows a filter matches.
+  // Parity for preview_bulk_modify. The body is TaskService.list's filter
+  // (status here is the Taskwarrior status — pending/completed/all).
+  r.post('/tasks/bulk/preview', json, asyncRoute(async (req, res) => {
+    res.json(await tasks.bulkPreview(req.body ?? {}));
+  }));
+
+  // Bulk modify, step two: one change applied to the exact uuids previewed.
+  // Parity for bulk_modify_tasks. The change uses the PATCH body's field names
+  // (via buildModifySpec); per-uuid refusals come back in the 200 body, since
+  // the rest of the batch still landed.
+  r.post('/tasks/bulk', json, asyncRoute(async (req, res) => {
+    const { uuids, ...body } = req.body ?? {};
+    assertUuidList(uuids);
+    assertBulkStatus(body);
+    if (body.context !== undefined) validateContext(await sidecar.getContexts(), body.context);
+    const results = await tasks.bulkModify(uuids, buildModifySpec(body));
+    await recordBulkEvents(results, body);
+    res.json(results.map(toBulkResultRecord));
+  }));
+
   r.get('/tasks', asyncRoute(async (req, res) => {
     const now = Date.now();
     const q = req.query;
@@ -323,6 +378,8 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     if (q.context) items = items.filter((t) => t.context === q.context);
     if (q.project_id) items = items.filter((t) => t.projectId === q.project_id);
     else if (q.include_unscoped === 'true') items = items.filter((t) => !t.projectId);
+    // A leading prefix, like list_tasks — Taskwarrior left-matches `gtdparent:`.
+    if (q.gtdparent) items = items.filter((t) => (t.parentTaskId || '').startsWith(q.gtdparent));
     if (q.due_before) items = items.filter((t) => t.dueAt && t.dueAt < q.due_before);
     items = applyCapacityFilters(items, q);
     const tagFilter = [].concat(q.tag || []);

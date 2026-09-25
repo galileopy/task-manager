@@ -16,6 +16,8 @@ import { ReopenTaskTool } from './tools/ReopenTaskTool.mjs';
 import { AnnotateTaskTool } from './tools/AnnotateTaskTool.mjs';
 import { DenotateTaskTool } from './tools/DenotateTaskTool.mjs';
 import { ModifyTaskTool } from './tools/ModifyTaskTool.mjs';
+import { PreviewBulkModifyTool } from './tools/PreviewBulkModifyTool.mjs';
+import { BulkModifyTasksTool } from './tools/BulkModifyTasksTool.mjs';
 import { DeleteTaskTool } from './tools/DeleteTaskTool.mjs';
 import { ListProjectsTool } from './tools/ListProjectsTool.mjs';
 import { CaptureTaskTool } from './tools/CaptureTaskTool.mjs';
@@ -55,6 +57,8 @@ function buildTools(tasks) {
     new AnnotateTaskTool(tasks),
     new DenotateTaskTool(tasks),
     new ModifyTaskTool(tasks),
+    new PreviewBulkModifyTool(tasks),
+    new BulkModifyTasksTool(tasks),
     new DeleteTaskTool(tasks),
     new ListProjectsTool(tasks),
     new CaptureTaskTool(tasks),
