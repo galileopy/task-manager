@@ -6,6 +6,9 @@
 
 import assert from 'node:assert/strict';
 
+// Spelled here rather than imported: the oracle must not be the constant under test.
+export const FLOW_STAGE_ORDER = ['inbox', 'refined', 'dispatched', 'reviewed', 'merged'];
+
 export function assertDecoratedRow(row) {
   for (const key of [
     'cardClass',
@@ -24,7 +27,12 @@ export function assertDecoratedRow(row) {
     'dueISO',
     'doneISO',
     'searchText',
+    'flowStage',
+    'flowStages',
   ]) {
     assert.equal(key in row, true, `decorated row is missing "${key}"`);
   }
+  // Catalog renders the flow breadcrumb from the row alone, so every row must
+  // carry the whole ordered list, not only the rows that have a stage.
+  assert.deepEqual(row.flowStages, FLOW_STAGE_ORDER);
 }

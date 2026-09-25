@@ -48,20 +48,11 @@ type alias Progress =
     { done : Int, total : Int }
 
 
-{-| A chain step and its flow stage — the one field the page reads that the
-shared row shape does not carry.
--}
-type alias Row =
-    { task : Catalog.Task
-    , flowStage : Maybe String
-    }
-
-
 type alias Payload =
     { card : Catalog.Task
     , progress : Progress
     , flowStages : List String
-    , rows : List Row
+    , rows : List Catalog.Task
     }
 
 
@@ -184,14 +175,7 @@ payloadDecoder =
         |> required "card" Catalog.taskDecoder
         |> required "progress" progressDecoder
         |> required "flowStages" (D.list D.string)
-        |> required "tasks" (D.list rowDecoder)
-
-
-rowDecoder : D.Decoder Row
-rowDecoder =
-    D.map2 Row
-        Catalog.taskDecoder
-        (D.field "flowStage" (D.nullable D.string))
+        |> required "tasks" (D.list Catalog.taskDecoder)
 
 
 progressDecoder : D.Decoder Progress
@@ -283,7 +267,7 @@ sections payload =
         |> List.map
             (\stage ->
                 { stage = stage
-                , tasks = List.filter (\r -> r.flowStage == stage) payload.rows |> List.map .task
+                , tasks = List.filter (\r -> r.flowStage == stage) payload.rows
                 }
             )
         |> List.filter (not << List.isEmpty << .tasks)

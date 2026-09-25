@@ -533,6 +533,7 @@ rowView config model t =
             [ Catalog.copyIdButton CopyUuid copyStage t ]
          , td [ class "c-desc" ]
             [ div [ class "desc-line" ] [ titleView t ]
+            , Catalog.flowCrumb t
             , blockerLine t
             , Catalog.notesView t.notes
             , Catalog.pillsRow t.pills

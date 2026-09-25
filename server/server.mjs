@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { registerMcp } from '../mcp/server.mjs';
-import { ERR_TASK_NOT_FOUND, TaskService } from '../mcp/services/TaskService.mjs';
+import { ERR_TASK_NOT_FOUND, FLOW_STAGES, TaskService } from '../mcp/services/TaskService.mjs';
 import {
   resolveStore,
   assertStoreReady,
@@ -246,9 +246,13 @@ function decorateTask(t, todayISO, variant = '') {
     // Meaningful only alongside the `waiting` tag (TaskService clears it when
     // that tag comes off), so the client keys off the tag, not this field.
     waitingOn: t.waitingon || null,
-    // The coding-work flow stage; the dashboard payload's `flowStages` gives
-    // its place among the rest.
+    // The coding-work flow stage, and the ordered stages it sits among. The
+    // list rides on every row (not only on the payloads that have one) so the
+    // shared catalog row can draw its breadcrumb on any page without each page
+    // threading the list through its own model. FLOW_STAGES is the constant
+    // tasks.flowStages() copies, so there is still one list.
     flowStage: t.flowstage || null,
+    flowStages: FLOW_STAGES,
     urgency: t.urgency ?? 0,
     dueISO: parseTwDate(t.due)?.toISOString() ?? null,
     // When the task was closed — the Done page's default sort key. Null on

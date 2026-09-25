@@ -7,6 +7,7 @@
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestContext } from './test-context.mjs';
+import { assertDecoratedRow, FLOW_STAGE_ORDER } from './decorated-row-assertion.mjs';
 
 describe('dashboard partition', () => {
   let ctx;
@@ -116,5 +117,24 @@ describe('dashboard partition', () => {
     assert.ok(plainRow, 'plain task should be in the next bucket');
     assert.equal('waitingOn' in plainRow, true, 'field present even when unset');
     assert.equal(plainRow.waitingOn, null);
+  });
+
+  // The flow breadcrumb is drawn from each row's own copy of the stage list, so
+  // a row with no stage still carries the list (and a null stage), and a staged
+  // row names its stage.
+  it('carries the ordered flow stages on every row, in progress included', async () => {
+    const staged = (await ctx.mcp.addTask({ description: 'dash staged', tags: ['next'] })).uuid;
+    await ctx.api.setFlowStage(staged, 'refined');
+    const plain = (await ctx.mcp.addTask({ description: 'dash unstaged', tags: ['next'] })).uuid;
+    const started = (await ctx.mcp.addTask({ description: 'dash started', tags: ['next'] })).uuid;
+    await ctx.mcp.startTask(started);
+
+    const dash = (await ctx.api.dashboard()).body;
+
+    const rows = [...dash.inProgress.tasks, ...Object.values(dash.states).flat()];
+    rows.forEach(assertDecoratedRow);
+    assert.equal(rows.find((t) => t.uuid === staged).flowStage, 'refined');
+    assert.equal(rows.find((t) => t.uuid === plain).flowStage, null);
+    assert.deepEqual(dash.inProgress.tasks.find((t) => t.uuid === started).flowStages, FLOW_STAGE_ORDER);
   });
 });

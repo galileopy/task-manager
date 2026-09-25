@@ -7,7 +7,7 @@ module Catalog exposing
     , Filters, applyFilters, filterByQuery, filterLabel
     , sortByDue, sortByProject, sortByUrgency, sortByDoneDesc
     , searchControl, searchControlWith, projectControl, tagControl, sortControl, selectControl
-    , CopyStage(..), copyIdButton, keyedRows, pillsRow, notesView, annotationsView, rawHtml
+    , CopyStage(..), copyIdButton, keyedRows, flowCrumb, pillsRow, notesView, annotationsView, rawHtml
     )
 
 {-| The catalog table: the row shape `GET /api/v1/dashboard` and
@@ -67,6 +67,12 @@ type alias Task =
     -- When the task was closed; null on every pending row.
     , doneISO : Maybe String
     , searchText : String
+
+    -- The coding-work flow stage (null when unset) and the ordered stages it
+    -- sits among. The server sends the list on every row, so the breadcrumb
+    -- needs no page-level plumbing and Elm keeps no copy of the stages.
+    , flowStage : Maybe String
+    , flowStages : List String
     }
 
 
@@ -89,6 +95,8 @@ taskDecoder =
         |> required "dueISO" (D.nullable D.string)
         |> required "doneISO" (D.nullable D.string)
         |> required "searchText" D.string
+        |> required "flowStage" (D.nullable D.string)
+        |> required "flowStages" (D.list D.string)
 
 
 pillDecoder : D.Decoder Pill
@@ -559,6 +567,67 @@ every row's DOM (the visible "flicker" / relayout on every interaction). -}
 keyedRows : (Task -> Html msg) -> List Task -> Html msg
 keyedRows render tasks =
     Html.Keyed.node "tbody" [] (List.map (\t -> ( t.uuid, render t )) tasks)
+
+
+{-| The flow breadcrumb: every stage in order, the row's own highlighted, the
+ones before it marked passed. Nothing at all for a row with no stage, so an
+ordinary task's row is unchanged. -}
+flowCrumb : Task -> Html msg
+flowCrumb t =
+    case t.flowStage of
+        Nothing ->
+            text ""
+
+        Just current ->
+            let
+                -- Stages before the current one; an unknown stage (never
+                -- sent, but not unrepresentable) marks nothing passed.
+                passed =
+                    if List.member current t.flowStages then
+                        takeWhile ((/=) current) t.flowStages
+
+                    else
+                        []
+
+                step stage =
+                    Html.li
+                        (class
+                            ("flow-crumb-step"
+                                ++ (if stage == current then
+                                        " is-current"
+
+                                    else if List.member stage passed then
+                                        " is-passed"
+
+                                    else
+                                        ""
+                                   )
+                            )
+                            :: (if stage == current then
+                                    [ A.attribute "aria-current" "step" ]
+
+                                else
+                                    []
+                               )
+                        )
+                        [ text stage ]
+            in
+            Html.ol [ class "flow-crumb", A.attribute "aria-label" "flow stage" ]
+                (List.map step t.flowStages)
+
+
+takeWhile : (a -> Bool) -> List a -> List a
+takeWhile keep list =
+    case list of
+        x :: rest ->
+            if keep x then
+                x :: takeWhile keep rest
+
+            else
+                []
+
+        [] ->
+            []
 
 
 {-| Pills get their own row under the title (not inline with it). -}

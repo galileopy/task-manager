@@ -690,6 +690,36 @@
     @apply border-warn text-warn;
   }
 
+  /* The flow breadcrumb under a staged row's title (Catalog.flowCrumb). Kept
+     quieter than the pills below it: it says where the ticket is in the flow,
+     so later stages stay muted, passed ones read as done, and only the current
+     stage takes the accent. Passed steps are not struck through: a closed
+     row's title already is, and the two must not read alike. */
+  .flow-crumb {
+    @apply flex flex-wrap items-center gap-1 mt-1 mb-0 text-label text-muted;
+    /* It is an <ol> for the step semantics, not for list styling: undo the
+       base ol/li spacing so it sits as tightly as the pills row. */
+    list-style: none;
+    padding: 0;
+  }
+
+  .flow-crumb-step {
+    margin: 0;
+  }
+
+  .flow-crumb-step + .flow-crumb-step::before {
+    content: "›";
+    @apply mr-1 text-muted;
+  }
+
+  .flow-crumb-step.is-passed {
+    @apply text-fg-2;
+  }
+
+  .flow-crumb-step.is-current {
+    @apply text-accent font-semibold;
+  }
+
   .tab-btn {
     font: inherit;
     @apply text-em cursor-pointer text-ui py-2 px-3 -mb-px hover:text-strong;

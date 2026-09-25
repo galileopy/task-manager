@@ -12,6 +12,7 @@
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestContext } from './test-context.mjs';
+import { assertDecoratedRow } from './decorated-row-assertion.mjs';
 
 describe('done read model', () => {
   let ctx;
@@ -46,6 +47,7 @@ describe('done read model', () => {
     assert.equal(row.searchText.includes('shaped row'), true);
     assert.equal(typeof row.shortUuid, 'string');
     assert.equal(typeof row.doneISO, 'string');
+    assertDecoratedRow(row);
   });
 
   it('labels the row with when it was closed, not with its due date', async () => {

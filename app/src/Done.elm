@@ -595,6 +595,7 @@ taskRow state t =
         [ td [ class "c-copyid" ] [ Catalog.copyIdButton CopyUuid copyStage t ]
         , td [ class "c-desc" ]
             [ div [ class "desc-line" ] [ span [ class "desc font-semibold" ] [ text t.desc ] ]
+            , Catalog.flowCrumb t
             , Catalog.notesView t.notes
             , Catalog.pillsRow t.pills
             , Catalog.annotationsView t.annotations
