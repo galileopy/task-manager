@@ -111,6 +111,20 @@ describe('a reference card\'s child tasks', () => {
       assert.deepEqual(viaRest.progress, { done: 1, total: 2 });
     });
 
+    // A future `wait` moves a child to Taskwarrior's `waiting` status, out of the
+    // pending export — but it is still a step of the chain, and dropping it
+    // made the total lie about how far the chain had got.
+    it('a child parked in the tickler stays in the chain', async () => {
+      const parent = await card();
+      const [first, second] = await children(parent, ['[1/2] a', '[2/2] b']);
+      await ctx.mcp.setTickler(second, '2099-01-01');
+
+      const viaMcp = await ctx.mcp.listChildren({ uuid: parent });
+
+      assert.deepEqual(viaMcp.children.map((t) => t.uuid), [first, second]);
+      assert.deepEqual(viaMcp.progress, { done: 0, total: 2 });
+    });
+
     it('a task with no children answers an empty chain at 0 / 0', async () => {
       const parent = await card('childless');
 

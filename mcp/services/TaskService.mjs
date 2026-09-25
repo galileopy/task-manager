@@ -536,11 +536,14 @@ export class TaskService {
   async children(cardUuid, { fields } = {}) {
     const [card] = await this.get(cardUuid);
     if (!card) throw taskNotFound(cardUuid);
-    const [pending, completed] = await Promise.all([
+    // Three statuses, because a child asleep in the tickler is Taskwarrior
+    // `waiting` (out of the pending export) yet still a step of the chain.
+    const [pending, waiting, completed] = await Promise.all([
       this.#childrenWithStatus(card.uuid, STATUS.PENDING),
+      this.#childrenWithStatus(card.uuid, STATUS.WAITING),
       this.#childrenWithStatus(card.uuid, STATUS.COMPLETED),
     ]);
-    const chain = [...pending, ...completed].sort(byChainOrder);
+    const chain = [...pending, ...waiting, ...completed].sort(byChainOrder);
     const shape = (task) => (fields && fields.length ? projectFields(task, fields) : task);
     return {
       card: shape(card),
@@ -549,9 +552,10 @@ export class TaskService {
     };
   }
 
-  // `rc.context=none` for the same determinism as inbox().
+  // `rc.context=none` for the same determinism as inbox(); `rc.gc=off` so the
+  // read of a waiting child cannot wake it mid-export (see tickler()).
   #childrenWithStatus(parentUuid, status) {
-    return this.export([RC_CONTEXT_NONE, `status:${status}`, `gtdparent:${parentUuid}`]);
+    return this.export([RC_GC_OFF, RC_CONTEXT_NONE, `status:${status}`, `gtdparent:${parentUuid}`]);
   }
 
   /**
