@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Galileo Sanchez
 import { commands, GROUPS, hotkeyLabel } from './commands.js';
+import { api } from './api.js';
 
 const HIDDEN_CLASS = 'hidden';
 
@@ -172,6 +173,7 @@ export function initPage() {
   ensurePalette();
   initTheme();
   mountAsideNav();
+  mountReferenceNav(); // not awaited: the static nav above renders without it
   initNavCollapse();
   mountPaletteToggle();
   document.querySelectorAll('.js-open-palette').forEach((button) => {
@@ -180,6 +182,19 @@ export function initPage() {
   document.querySelectorAll('[data-hotkey]').forEach((node) => {
     node.textContent = hotkeyLabel();
   });
+}
+
+// .aside-nav* rules were inlined (phase D5c). Base link utilities live in
+// A_LINK; the active link swaps the hover set for the solid-accent state
+// (matching the old .aside-nav a.active override, which won on hover too).
+const A_LINK = 'block py-2 px-3 rounded-1 no-underline text-ui leading-[1.3]';
+const A_REST = 'text-fg hover:bg-accent-soft hover:text-accent';
+const A_ACTIVE = 'bg-accent text-on-accent font-semibold';
+const HEADING = 'text-label font-semibold tracking-label uppercase text-muted mb-3';
+
+function navLink(href, label, active) {
+  const cls = active ? `${A_LINK} ${A_ACTIVE}` : `${A_LINK} ${A_REST}`;
+  return `<li class="m-0"><a class="${cls}" href="${href}"${active ? ' aria-current="page"' : ''}>${label}</a></li>`;
 }
 
 // Surface every command-palette destination as a persistent list in the right
@@ -193,19 +208,10 @@ function mountAsideNav() {
 
   const here = window.location.pathname;
   const search = window.location.search;
-  // .aside-nav* rules were inlined (phase D5c). Base link utilities live in
-  // A_LINK; the active link swaps the hover set for the solid-accent state
-  // (matching the old .aside-nav a.active override, which won on hover too).
-  const A_LINK = 'block py-2 px-3 rounded-1 no-underline text-ui leading-[1.3]';
-  const A_REST = 'text-fg hover:bg-accent-soft hover:text-accent';
-  const A_ACTIVE = 'bg-accent text-on-accent font-semibold';
-  const HEADING = 'text-label font-semibold tracking-label uppercase text-muted mb-3';
-
   const linkFor = (c) => {
     const url = new URL(c.href, window.location.origin);
     const active = url.pathname === here && (!url.search || url.search === search);
-    const cls = active ? `${A_LINK} ${A_ACTIVE}` : `${A_LINK} ${A_REST}`;
-    return `<li class="m-0"><a class="${cls}" href="${c.href}"${active ? ' aria-current="page"' : ''}>${c.label}</a></li>`;
+    return navLink(c.href, c.label, active);
   };
 
   // One section per group, in GROUPS order. A group with no commands renders
@@ -229,6 +235,82 @@ function mountAsideNav() {
   const tools = aside.querySelector('.aside-tools');
   if (tools) tools.after(nav);
   else aside.prepend(nav);
+}
+
+// --- reference cards in the nav -------------------------------------------
+// A project's reference card (its links, paths, resume commands) is something
+// you jump to from anywhere, so the nav lists every pending card under its
+// project. It is fetched after the static nav has rendered and appended to it
+// on arrival — the destinations above never wait on this request. No cards (or
+// a failed fetch) means no section: an empty heading would only be noise.
+const REFERENCE_PATH = '/api/v1/tasks/reference';
+const CARD_PAGE = '/card.html';
+const UNSCOPED = '(none)';
+
+async function mountReferenceNav() {
+  const nav = document.querySelector('.aside-nav');
+  if (!nav) return;
+  const cards = await fetchReferenceCards();
+  // Re-checked after the await: a second initPage() may have mounted it meanwhile.
+  if (!cards.length || nav.querySelector('.js-nav-reference')) return;
+  nav.appendChild(renderReferenceSection(groupByProject(cards)));
+}
+
+// A nav that cannot load its cards still works as a nav, so a failure is
+// swallowed into "no cards" rather than surfaced on every page.
+async function fetchReferenceCards() {
+  try {
+    const body = await api.get(REFERENCE_PATH);
+    return body?.items ?? [];
+  } catch {
+    return [];
+  }
+}
+
+// [[projectName, cards]], sorted by project name; unscoped cards group under
+// UNSCOPED and sort with the rest.
+function groupByProject(cards) {
+  const groups = new Map();
+  for (const card of cards) {
+    const project = card.projectId || UNSCOPED;
+    if (!groups.has(project)) groups.set(project, []);
+    groups.get(project).push(card);
+  }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
+function renderReferenceSection(groups) {
+  const section = document.createElement('section');
+  section.className = 'js-nav-reference mt-5';
+  const activeId = currentCardId();
+  const body = groups
+    .map(([project, cards]) => {
+      const links = cards
+        .map((c) => navLink(cardHref(c.id), escapeHtml(c.title), c.id === activeId))
+        .join('');
+      return `<div class="nav-group"><p class="nav-group-title">${escapeHtml(project)}</p><ul class="list-none m-0 p-0">${links}</ul></div>`;
+    })
+    .join('');
+  section.innerHTML = `<p class="${HEADING}">Reference</p>${body}`;
+  return section;
+}
+
+function cardHref(id) {
+  return `${CARD_PAGE}?id=${encodeURIComponent(id)}`;
+}
+
+// The card this page shows, if it is a card page — its nav link is marked
+// active the way mountAsideNav marks the current destination.
+function currentCardId() {
+  if (window.location.pathname !== CARD_PAGE) return null;
+  return new URLSearchParams(window.location.search).get('id');
+}
+
+// Card titles and project names are user text headed for innerHTML.
+function escapeHtml(text) {
+  const div = document.createElement('div');
+  div.textContent = text ?? '';
+  return div.innerHTML;
 }
 
 // --- collapsible sidebar --------------------------------------------------

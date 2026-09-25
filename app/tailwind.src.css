@@ -289,6 +289,16 @@
       visibility 0.18s ease;
   }
 
+  /* The nav's Reference section: one group per project, the project name as a
+     small heading over its cards' links (base.js mountReferenceNav). */
+  .nav-group {
+    @apply mt-3 first-of-type:mt-0;
+  }
+
+  .nav-group-title {
+    @apply text-label text-muted px-3 mb-1 truncate;
+  }
+
   /* In the rail, only the toggle survives — the "Go to" list fades out and the
      aside's overflow-hidden clips it as the track narrows (kept in flow so the
      fade can animate; display:none would snap). */

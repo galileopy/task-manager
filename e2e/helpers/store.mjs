@@ -111,6 +111,11 @@ export const seed = {
     const t = await createInbox(request, title);
     return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'reference' });
   },
+  // A reference card scoped to a project (the nav groups cards by project).
+  async projectReference(request, title, projectId) {
+    const t = await createInbox(request, title);
+    return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'reference', projectId });
+  },
   // Waiting-on (waitingOn is required by the API for this status).
   async waiting(request, title, waitingOn = 'someone') {
     const t = await createInbox(request, title);
