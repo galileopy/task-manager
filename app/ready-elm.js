@@ -9120,7 +9120,7 @@ var $elm$core$List$concatMap = F2(
 			A2($elm$core$List$map, f, list));
 	});
 var $author$project$Catalog$stateTags = _List_fromArray(
-	['in', 'next', 'waiting', 'someday']);
+	['in', 'next', 'waiting', 'someday', 'reference']);
 var $author$project$Catalog$tagOptions = function (tasks) {
 	return $elm$core$List$sort(
 		$author$project$Catalog$distinct(

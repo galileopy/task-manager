@@ -8692,7 +8692,7 @@ var $author$project$Dashboard$rowsForState = F2(
 			A2($elm$core$Dict$get, s, byState));
 	});
 var $author$project$Catalog$stateTags = _List_fromArray(
-	['in', 'next', 'waiting', 'someday']);
+	['in', 'next', 'waiting', 'someday', 'reference']);
 var $author$project$Catalog$tagOptions = function (tasks) {
 	return $elm$core$List$sort(
 		$author$project$Catalog$distinct(

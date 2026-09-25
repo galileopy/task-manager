@@ -3,13 +3,13 @@
 
 module BucketPage exposing (Model, Msg, Options, program)
 
-{-| The program factory behind the three single-bucket pages — Someday, Tickler
-and Waiting. Each is the same shell: read one bucket of the dashboard view model
+{-| The program factory behind the four single-bucket pages — Someday, Tickler,
+Waiting and Reference. Each is the same shell: read one bucket of the dashboard view model
 and render it as a `CatalogTable`, with its own empty message and row options.
 
 There is no per-bucket endpoint, on purpose. `GET /api/v1/dashboard` already
 returns every bucket in the decorated row shape the table needs, and this is a
-single-user local app — one request that carries four lists it doesn't show is
+single-user local app — one request that carries the lists it doesn't show is
 cheaper than four endpoints to keep in step with the dashboard's decoration.
 
 `TaskList.program` used to fill this role over the record endpoints

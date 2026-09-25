@@ -10,7 +10,7 @@ export class ListInboxTool {
   description = `
 List the GTD inbox — pending tasks awaiting clarification.
 
-A task is in the inbox when it carries no GTD-state tag (next/waiting/someday):
+A task is in the inbox when it carries no GTD-state tag (next/waiting/someday/reference):
 that includes a decision-free capture (+in), a bare task, and one carrying only
 topic tags. A still-asleep tickler (a future return date) is excluded. This is
 the same reading as the dashboard's inbox bucket and the REST /tasks/inbox route.

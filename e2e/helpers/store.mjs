@@ -19,12 +19,14 @@
 
 import { expect } from '@playwright/test';
 
-// The GTD list endpoints. `inbox` wraps its array in { count, items }; the rest
+// The GTD list endpoints. `inbox` and `reference` wrap their array in
+// { count, items }; the rest
 // return a bare array. `unwrap` normalizes both to an array of task records.
 const LIST_PATHS = {
   inbox: '/api/v1/tasks/inbox',
   next: '/api/v1/tasks/ready',
   someday: '/api/v1/tasks/someday',
+  reference: '/api/v1/tasks/reference',
   waiting: '/api/v1/tasks/waiting',
   tickler: '/api/v1/tasks/tickler',
   all: '/api/v1/tasks',
@@ -103,6 +105,11 @@ export const seed = {
   async someday(request, title) {
     const t = await createInbox(request, title);
     return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'someday' });
+  },
+  // A project reference card — filed like a bucket, but not work.
+  async reference(request, title) {
+    const t = await createInbox(request, title);
+    return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'reference' });
   },
   // Waiting-on (waitingOn is required by the API for this status).
   async waiting(request, title, waitingOn = 'someone') {

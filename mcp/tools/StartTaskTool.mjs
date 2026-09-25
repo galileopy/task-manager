@@ -13,7 +13,8 @@ Start working on a Taskwarrior task (marks it active).
 A started task is "In Progress" and nothing else, so starting one that is parked
 first promotes it to the "next" bucket: the in/waiting/someday/tick tag comes
 off, along with any blocker (waitingon) and any tickler defer date. A task
-already in "next" is only timed.
+already in "next" is only timed, and so is a "reference" card: it holds no work
+to unpark, so it stays a card.
 
 Parameters:
   - uuid: The task uuid (full UUID or a leading prefix — Taskwarrior matches the START of the uuid, so a last-4 SUFFIX does not resolve). Never an integer id — those are relative and shift.

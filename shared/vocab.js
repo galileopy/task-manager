@@ -12,6 +12,9 @@ export const STATUS = Object.freeze({
   NEXT: 'next',
   WAITING: 'waiting',
   SOMEDAY: 'someday',
+  // A project's reference card — its links, paths and resume commands. Filed
+  // like a bucket, but it holds no work, so no list of work shows it.
+  REFERENCE: 'reference',
   DONE: 'done',
   DROPPED: 'dropped',
 });
@@ -22,6 +25,7 @@ export const TAG = Object.freeze({
   NEXT: 'next',
   WAITING: 'waiting',
   SOMEDAY: 'someday',
+  REFERENCE: 'reference',
   TICK: 'tick',
   LEGACY: 'legacy',
 });

@@ -46,7 +46,14 @@ const STATUS = {
 // local rather than importing @task-manager/shared so this service stays a
 // dependency-light CLI wrapper usable as the standalone stdio MCP. Mirrors
 // @task-manager/shared/vocab TAG — keep the two in sync.
-const GTD_TAG = { IN: 'in', NEXT: 'next', WAITING: 'waiting', SOMEDAY: 'someday', TICK: 'tick' };
+const GTD_TAG = {
+  IN: 'in',
+  NEXT: 'next',
+  WAITING: 'waiting',
+  SOMEDAY: 'someday',
+  REFERENCE: 'reference',
+  TICK: 'tick',
+};
 // The coding-work flow a task moves through, in order. Local for the same
 // reason as GTD_TAG — mirrors @task-manager/shared/vocab FLOW_STAGES and
 // uda.flowstage.values in the contract snippet, keep the three in sync.
@@ -54,8 +61,10 @@ const GTD_TAG = { IN: 'in', NEXT: 'next', WAITING: 'waiting', SOMEDAY: 'someday'
 export const FLOW_STAGES = Object.freeze(['inbox', 'refined', 'dispatched', 'reviewed', 'merged']);
 // The mutually-exclusive bucket tags a clarify swaps between (tick is dateless
 // here — a dated tickler defer goes through tickle()).
-const GTD_STATE_TAGS = [GTD_TAG.IN, GTD_TAG.NEXT, GTD_TAG.WAITING, GTD_TAG.SOMEDAY];
-const CLARIFY_BUCKETS = new Set([GTD_TAG.NEXT, GTD_TAG.WAITING, GTD_TAG.SOMEDAY]);
+const GTD_STATE_TAGS = [GTD_TAG.IN, GTD_TAG.NEXT, GTD_TAG.WAITING, GTD_TAG.SOMEDAY, GTD_TAG.REFERENCE];
+// Every state but the inbox — clarifying is what takes a task out of it.
+// Exported so the clarify_task tool's schema enumerates the same list.
+export const CLARIFY_BUCKETS = GTD_STATE_TAGS.filter((t) => t !== GTD_TAG.IN);
 // A reopen may also send a task back to the inbox to be re-clarified. Exported
 // so the reopen_task tool's schema enumerates the same list.
 export const REOPEN_BUCKETS = [...GTD_STATE_TAGS];
@@ -203,7 +212,9 @@ export const ERR_TASK_STARTED = 'TASK_STARTED';
 
 // The buckets that park a task, i.e. declare it not-being-worked-on, mapped to
 // how the refusal names them. `next` is absent on purpose: it is where a started
-// task belongs, so promoting one is not parking it.
+// task belongs, so promoting one is not parking it. So is `reference`: a card
+// holds no work to park, and starting one (to time a resume) must not turn it
+// into a next action.
 const PARKING_LABELS = {
   [GTD_TAG.IN]: 'the inbox',
   [GTD_TAG.WAITING]: 'waiting',
@@ -498,6 +509,17 @@ export class TaskService {
   }
 
   /**
+   * The reference cards: pending tasks carrying the reference tag, each one a
+   * project's links, paths and resume commands rather than work. The reading
+   * behind the list_reference tool and the REST /tasks/reference route, with
+   * inbox()'s `rc.context=none` for the same determinism.
+   */
+  async reference() {
+    const pending = await this.export([RC_CONTEXT_NONE, `status:${STATUS.PENDING}`]);
+    return pending.filter((tw) => classifyState(tw) === STATE.REFERENCE);
+  }
+
+  /**
    * The tickler: every task still asleep, whichever way it was put to sleep.
    *
    * A task defers two ways, and they land in different Taskwarrior statuses:
@@ -733,12 +755,12 @@ export class TaskService {
    * GTD clarify — sort an inbox (`+in`) task into a bucket. Clears every
    * GTD-state tag (including `tick`) and sets the target bucket tag; optionally
    * assigns a project and, for `waiting`, records who it's blocked on. `bucket`
-   * is one of next/waiting/someday. A dated tickler defer is tickle()'s job, not
+   * is one of CLARIFY_BUCKETS. A dated tickler defer is tickle()'s job, not
    * a clarify bucket.
    */
   async clarify(uuid, { bucket, project, waitingOn } = {}) {
-    if (!CLARIFY_BUCKETS.has(bucket)) {
-      throw new Error(`clarify: bucket must be one of ${[...CLARIFY_BUCKETS].join(', ')}`);
+    if (!CLARIFY_BUCKETS.includes(bucket)) {
+      throw new Error(`clarify: bucket must be one of ${CLARIFY_BUCKETS.join(', ')}`);
     }
     const spec = bucketMoveSpec(bucket);
     if (project !== undefined) spec.project = project;

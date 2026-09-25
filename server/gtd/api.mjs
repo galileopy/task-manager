@@ -42,8 +42,6 @@ import {
 // response field name is dictated by the coder_c frontend (gtd-app/public);
 // see serialize.mjs for the field-by-field justification.
 
-const GTD_STATE_TAGS = [TAG.IN, TAG.NEXT, TAG.WAITING, TAG.SOMEDAY];
-
 // GTD task statuses (the frontend's vocabulary; STATUS_TO_TAG maps the
 // bucket statuses onto the Taskwarrior tags above).
 const STATUS_TO_TAG = {
@@ -51,6 +49,7 @@ const STATUS_TO_TAG = {
   [STATUS.NEXT]: TAG.NEXT,
   [STATUS.WAITING]: TAG.WAITING,
   [STATUS.SOMEDAY]: TAG.SOMEDAY,
+  [STATUS.REFERENCE]: TAG.REFERENCE,
 };
 
 // Taskwarrior export flags / filters.
@@ -175,7 +174,8 @@ function buildModifySpec(body) {
   if (Array.isArray(body.tags)) spec.tags = body.tags;
 
   // A tag must never be in both lists — the target state tag is also a member
-  // of GTD_STATE_TAGS, so without this the removal would cancel the add.
+  // of the state tags a bucket move clears (a deferUntil clear can remove it
+  // too), so without this the removal would cancel the add.
   const finalRemove = removeTags.filter((t) => !addTags.includes(t));
   if (addTags.length) spec.addTags = addTags;
   if (finalRemove.length) spec.removeTags = finalRemove;
@@ -188,6 +188,16 @@ function buildModifySpec(body) {
 function flowStageOf(stage) {
   if (stage == null || FLOW_STAGES.includes(stage)) return stage;
   throw httpError(HTTP_BAD_REQUEST, `flowStage must be one of ${FLOW_STAGES.join(', ')}`);
+}
+
+// A PATCH `status` must be one the API knows. buildModifySpec skips any status
+// that is not a bucket, so an unknown one used to answer 200 with nothing
+// written — which is how `status: 'reference'` read as saved before it was a
+// bucket.
+function assertKnownStatus(body) {
+  const known = Object.values(STATUS);
+  if (body.status === undefined || known.includes(body.status)) return;
+  throw httpError(HTTP_BAD_REQUEST, `status must be one of ${known.join(', ')}`);
 }
 
 // A bulk body's `status` must be a bucket move. PATCH handles done/dropped
@@ -264,6 +274,13 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.json({ count: items.length, items });
   }));
 
+  r.get('/tasks/reference', asyncRoute(async (_req, res) => {
+    // TaskService.reference — the same reading as the list_reference tool and
+    // the dashboard's reference bucket.
+    const items = (await tasks.reference()).map(toTaskRecord);
+    res.json({ count: items.length, items });
+  }));
+
   r.get('/tasks/ready', asyncRoute(async (req, res) => {
     const now = Date.now();
     const context = req.query.context || undefined;
@@ -330,7 +347,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.status(HTTP_CREATED).json(tasks.titleAdvisory(record, description));
   }));
 
-  // Clarify: sort an inbox task into a bucket (next/waiting/someday). Parity
+  // Clarify: sort an inbox task into a bucket (TaskService CLARIFY_BUCKETS). Parity
   // for the clarify_task tool.
   r.post('/tasks/clarify', json, asyncRoute(async (req, res) => {
     const { uuid, bucket, project, waitingOn } = req.body ?? {};
@@ -449,6 +466,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     if (!current) throw httpError(HTTP_NOT_FOUND, 'task not found');
     const body = req.body || {};
 
+    assertKnownStatus(body);
     if (body.context !== undefined) {
       validateContext(await sidecar.getContexts(), body.context);
     }

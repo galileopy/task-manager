@@ -20,6 +20,10 @@ const ENERGY_RANK = { low: 1, medium: 2, high: 3 };
 
 const MS_PER_DAY = 86400000;
 
+// Statuses that can never be overdue: an unclarified capture has made no
+// commitment yet, and a reference card holds no work to be late on.
+const NEVER_OVERDUE = new Set([STATUS.INBOX, STATUS.REFERENCE]);
+
 /** The records a review looks at: everything not still asleep in the tickler. */
 export function awakeRecords(records, nowMs) {
   return records.filter((t) => !isDeferredFuture(t, nowMs));
@@ -73,12 +77,12 @@ export function readyTasks(records, nowMs, context) {
   );
 }
 
-/** Awake, clarified tasks whose due date has passed. Carries `ageDays`. */
+/** Awake, clarified work whose due date has passed. Carries `ageDays`. */
 export function overdueTasks(records, nowMs) {
   return records
     .filter(
       (t) =>
-        t.status !== STATUS.INBOX &&
+        !NEVER_OVERDUE.has(t.status) &&
         !isDeferredFuture(t, nowMs) &&
         t.dueAt &&
         new Date(t.dueAt).getTime() < nowMs,

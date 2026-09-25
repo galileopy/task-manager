@@ -120,7 +120,7 @@ closed" on the Done page), so offering them as tags would be a second, weaker
 copy of that control. -}
 stateTags : List String
 stateTags =
-    [ "in", "next", "waiting", "someday" ]
+    [ "in", "next", "waiting", "someday", "reference" ]
 
 
 type alias ProjectOpts =

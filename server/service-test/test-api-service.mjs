@@ -67,6 +67,24 @@ export class TestApiService {
     return this.#json('GET', '/api/v1/tasks/inbox');
   }
 
+  // GET /api/v1/tasks/reference — the project reference cards ({ count, items }).
+  reference() {
+    return this.#json('GET', '/api/v1/tasks/reference');
+  }
+
+  // GET /api/v1/tasks/ready — the record route (a bare array of next records),
+  // apart from ready() above, which is the decorated view model.
+  readyRecords(query = {}) {
+    const qs = new URLSearchParams(query).toString();
+    return this.#json('GET', `/api/v1/tasks/ready${qs ? `?${qs}` : ''}`);
+  }
+
+  // GET /api/v1/tasks/today — the record route ({ inboxCount, ready, overdue }),
+  // apart from today() above, which is the decorated view model.
+  todayRecords() {
+    return this.#json('GET', '/api/v1/tasks/today');
+  }
+
   // GET /api/v1/today — the Today page's decorated view model
   // ({ inboxCount, ready, overdue }).
   today() {

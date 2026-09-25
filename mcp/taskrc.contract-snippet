@@ -24,6 +24,7 @@
 #   +next      next action: clarified, on the active list
 #   +waiting   blocked on someone else (who/what goes in the `waitingon` UDA)
 #   +someday   parked, no date
+#   +reference a project's reference card (links, paths, resume commands), not work
 #   +tick      tickler — a deferral marker on top of a state, paired with wait:
 #   +legacy    pre-GTD task not yet triaged
 # These strings are shared by the app (`@task-manager/shared/vocab` TAG, and the

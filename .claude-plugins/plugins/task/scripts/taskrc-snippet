@@ -9,6 +9,7 @@
 #   +next      next action (clarified, ready to do)
 #   +waiting   delegated / waiting on someone
 #   +someday   someday/maybe
+#   +reference project reference card (links, paths, resume commands), not work
 #   +tick      tickler (re-surfaces on `wait` date)
 #   +legacy    pre-GTD task left untriaged (see /task:import / /task:review)
 #   +@<ctx>    context (computer, office, home, phone, online, errands, anywhere)

@@ -115,6 +115,10 @@ export class TestMcpClient {
   listInbox(args) {
     return this.#call('list_inbox', args);
   }
+  // The project reference cards — MCP twin of GET /api/v1/tasks/reference.
+  listReference() {
+    return this.#call('list_reference', {});
+  }
   // The deferred (asleep) set — MCP twin of GET /api/v1/tasks/tickler.
   listTickler() {
     return this.#call('list_tickler', {});

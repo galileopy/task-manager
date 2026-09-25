@@ -21,6 +21,7 @@ export const commands = [
   { group: 'catalog', label: 'Ready', href: '/ready.html', keywords: ['engage', 'ready', 'context'] },
   { group: 'catalog', label: 'Waiting on', href: '/waiting.html', keywords: ['waiting', 'blocked'] },
   { group: 'catalog', label: 'Someday / Maybe', href: '/someday.html', keywords: ['someday', 'maybe'] },
+  { group: 'catalog', label: 'Reference', href: '/reference.html', keywords: ['reference', 'cards', 'links'] },
   { group: 'catalog', label: 'Tickler', href: '/tickler.html', keywords: ['deferred', 'tickler'] },
   { group: 'catalog', label: 'Done', href: '/done.html', keywords: ['done', 'completed', 'archive', 'finished'] },
   { group: 'workflow', label: 'Capture', href: '/capture.html', keywords: ['capture', 'inbox count'] },

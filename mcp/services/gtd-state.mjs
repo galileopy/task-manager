@@ -16,7 +16,14 @@
 // @task-manager/shared/vocab TAG — keep the two in sync (same rule as
 // TaskService's local GTD_TAG).
 
-const TAG = { IN: 'in', NEXT: 'next', WAITING: 'waiting', SOMEDAY: 'someday', TICK: 'tick' };
+const TAG = {
+  IN: 'in',
+  NEXT: 'next',
+  WAITING: 'waiting',
+  SOMEDAY: 'someday',
+  REFERENCE: 'reference',
+  TICK: 'tick',
+};
 
 // GTD buckets a pending task classifies into. Values match the frontend's
 // STATUS vocabulary and the dashboard's bucket keys.
@@ -25,6 +32,7 @@ export const STATE = Object.freeze({
   NEXT: 'next',
   WAITING: 'waiting',
   SOMEDAY: 'someday',
+  REFERENCE: 'reference',
 });
 
 // Taskwarrior stamps: 20260622T073516Z -> 2026-06-22T07:35:16Z (ISO-8601).
@@ -41,10 +49,12 @@ export function twToIso(s) {
 }
 
 /**
- * The GTD bucket a task's tags place it in — inbox / next / waiting / someday.
+ * The GTD bucket a task's tags place it in — inbox / next / waiting / someday /
+ * reference.
  *
  * A GTD-state tag wins (IN first, matching the dashboard and serializer
- * precedence). Anything else — a bare task OR one carrying only topic tags —
+ * precedence). REFERENCE comes straight after it: a reference card is not work,
+ * so a stray next/waiting/someday tag beside it must not put it on a work list. Anything else — a bare task OR one carrying only topic tags —
  * falls into the inbox, so a capture is never silently dropped. This answers
  * "what state is it", independent of whether a deferred task is awake yet;
  * callers layer isDeferredFutureTw on top to hide a still-asleep tickler.
@@ -52,6 +62,7 @@ export function twToIso(s) {
 export function classifyState(tw) {
   const tags = new Set(tw.tags || []);
   if (tags.has(TAG.IN)) return STATE.INBOX;
+  if (tags.has(TAG.REFERENCE)) return STATE.REFERENCE;
   if (tags.has(TAG.WAITING)) return STATE.WAITING;
   if (tags.has(TAG.SOMEDAY)) return STATE.SOMEDAY;
   if (tags.has(TAG.NEXT)) return STATE.NEXT;

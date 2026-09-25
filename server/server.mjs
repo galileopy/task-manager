@@ -72,6 +72,7 @@ const STATE_NEXT = 'next';
 const TAB_INBOX = 'inbox';
 const TAB_WAITING = 'waiting';
 const TAB_SOMEDAY = 'someday';
+const TAB_REFERENCE = 'reference';
 const TAB_TICKLER = 'tickler';
 
 // Due-label severity classes.
@@ -302,7 +303,7 @@ function sortInProgress(active, todayISO) {
 }
 
 async function partition(tasks, nowMs) {
-  const [active, allPending, tickler] = await Promise.all([
+  const [started, allPending, tickler] = await Promise.all([
     tasks.export([FILTER_PENDING, 'start.any:']),
     tasks.export([FILTER_PENDING]),
     // The tickler set, from the service — the same reading as GET
@@ -312,8 +313,11 @@ async function partition(tasks, nowMs) {
     // on the dashboard entirely.
     tasks.tickler({ nowMs }),
   ]);
+  // A started reference card is being timed, not worked: it holds no work, so it
+  // stays in its own bucket rather than showing under In progress.
+  const active = started.filter((t) => classifyState(t) !== STATE.REFERENCE);
   const activeUuids = new Set(active.map((t) => t.uuid));
-  const buckets = { next: [], inbox: [], waiting: [], someday: [] };
+  const buckets = Object.fromEntries(Object.values(STATE).map((state) => [state, []]));
   for (const t of allPending) {
     if (activeUuids.has(t.uuid)) continue;
     // One classifier, shared with the serializer and TaskService.inbox — so a
@@ -328,8 +332,7 @@ async function partition(tasks, nowMs) {
     if (state === STATE.INBOX && isDeferredFutureTw(t, nowMs)) continue;
     buckets[state].push(t);
   }
-  const { next, inbox, waiting, someday } = buckets;
-  return { active, next, inbox, waiting, someday, tickler };
+  return { active, ...buckets, tickler };
 }
 
 async function buildViewModel(tasks) {
@@ -342,10 +345,13 @@ async function buildViewModel(tasks) {
     day: 'numeric',
   });
 
-  const { active, next, inbox, waiting, someday, tickler } = await partition(tasks, today.getTime());
+  const { active, next, inbox, waiting, someday, reference, tickler } = await partition(
+    tasks,
+    today.getTime(),
+  );
   const activeSorted = sortInProgress(active, todayISO);
 
-  // The four filterable buckets as flat decorated lists (no project grouping —
+  // The filterable buckets as flat decorated lists (no project grouping —
   // the client renders one table and sorts/filters it). Each row carries
   // project/urgency/dueISO so the client can sort by due/project/urgency and
   // filter by project, composably with the single-select state.
@@ -365,6 +371,8 @@ async function buildViewModel(tasks) {
       [TAB_INBOX]: decorate(inbox),
       [TAB_WAITING]: decorate(waiting),
       [TAB_SOMEDAY]: decorate(someday),
+      // Not a dashboard chip — the Reference page reads it (BucketPage).
+      [TAB_REFERENCE]: decorate(reference),
       [TAB_TICKLER]: decorate(tickler),
     },
     counts: {
@@ -372,6 +380,7 @@ async function buildViewModel(tasks) {
       [TAB_INBOX]: inbox.length,
       [TAB_WAITING]: waiting.length,
       [TAB_SOMEDAY]: someday.length,
+      [TAB_REFERENCE]: reference.length,
       [TAB_TICKLER]: tickler.length,
     },
   };

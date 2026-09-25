@@ -5,7 +5,7 @@
 // load-bearing — the frontend reads them directly (see gtd-app/public/base.js
 // `taskMetaFragments` and the view files), so renaming one breaks the UI.
 
-import { TW_STATUS } from '../../shared/vocab.js';
+import { TAG, TW_STATUS } from '../../shared/vocab.js';
 import { classifyState, deferUntilTw, parseTwDate, twToIso, isDeferredFutureTw } from '../../mcp/services/gtd-state.mjs';
 
 // Date + tickler primitives and the GTD-state classifier are owned by
@@ -18,7 +18,7 @@ const DAY_MS = 24 * 3600 * 1000;
 
 // Tags that encode GTD state (or migration bookkeeping) rather than being
 // user-facing labels. Stripped from the TaskRecord.tags array.
-const RESERVED_TAGS = new Set(['in', 'next', 'waiting', 'someday', 'tick', 'legacy']);
+const RESERVED_TAGS = new Set(Object.values(TAG));
 
 // Record `status` values the frontend consumes.
 const RECORD_STATUS = {
@@ -27,6 +27,7 @@ const RECORD_STATUS = {
   INBOX: 'inbox',
   WAITING: 'waiting',
   SOMEDAY: 'someday',
+  REFERENCE: 'reference',
   NEXT: 'next',
 };
 
@@ -51,7 +52,7 @@ export function priorityToTw(p) {
 
 // A record's status: the terminal TW statuses first, then the shared GTD-state
 // classifier for anything still live (its values line up with RECORD_STATUS —
-// inbox/next/waiting/someday, topic-tagged-or-bare falling into inbox).
+// inbox/next/waiting/someday/reference, topic-tagged-or-bare falling into inbox).
 function statusOf(tw) {
   if (tw.status === TW_STATUS.COMPLETED) return RECORD_STATUS.DONE;
   if (tw.status === TW_STATUS.DELETED) return RECORD_STATUS.DROPPED;
