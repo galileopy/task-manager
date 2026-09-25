@@ -25,6 +25,7 @@ import { ClarifyTaskTool } from './tools/ClarifyTaskTool.mjs';
 import { TickleTaskTool } from './tools/TickleTaskTool.mjs';
 import { AddTicklerTool } from './tools/AddTicklerTool.mjs';
 import { StoreContractTool } from './tools/StoreContractTool.mjs';
+import { ListFlowStagesTool } from './tools/ListFlowStagesTool.mjs';
 
 const SERVER_NAME = 'taskwarrior-mcp';
 const SERVER_VERSION = '0.1.0';
@@ -66,6 +67,7 @@ function buildTools(tasks) {
     new TickleTaskTool(tasks),
     new AddTicklerTool(tasks),
     new StoreContractTool(tasks),
+    new ListFlowStagesTool(tasks),
   ];
 }
 

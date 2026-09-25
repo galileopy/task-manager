@@ -58,7 +58,7 @@ Two gates where it **stops instead of guessing**:
 
 Under `scripts/`, installed by `/task:setup`:
 
-- `taskrc-snippet` — the `.taskrc` contract: the GTD UDAs (`context`, `energy`, `brainpower`, `estimate`, `waitingon`, `gtdnote`), urgency coefficients, and report definitions.
+- `taskrc-snippet` — the `.taskrc` contract: the GTD UDAs (`context`, `energy`, `brainpower`, `estimate`, `waitingon`, `gtdnote`, `gtdparent`, `flowstage`), urgency coefficients, and report definitions.
 - `process-inbox` — deterministic inbox clarify, no AI in the loop. Copied to `$PATH`.
 - `aliases.sh` — **optional** shell aliases and functions (`in`, `next`, `waiting`, `someday-list`, `ready`, `daily`, `tickle`, `ctx-work`/`ctx-home`, `gtd-done`, …) over plain `task`, installed to a user-owned copy and sourced from the shell rc. Typing shortcuts only — every skill works without them.
 

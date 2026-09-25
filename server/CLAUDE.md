@@ -23,6 +23,7 @@ ESM throughout (`.mjs`, `"type": "module"`). Part of the `tasks-workspace` **pnp
 
 ```
 { dateStr,
+  flowStages: [...],                                      // the ordered flow stages a row's flowStage is one of
   inProgress: { count, tasks: [decorated] },              // started tasks, pinned on top
   states:  { next:[…], inbox:[…], waiting:[…], someday:[…] },  // one flat list per bucket
   counts:  { next, inbox, waiting, someday } }             // full per-bucket totals (chip badges)
@@ -40,7 +41,7 @@ The client (`../app/src/Dashboard.elm`, compiled to `../app/dashboard-elm.js`) r
 
 ## Setup on a fresh machine
 
-The seven core read tools run against any stock Taskwarrior. Everything else needs the store to carry the **.taskrc contract** — the seven UDAs the modify / `/api/v1` PATCH path sets (without them `task modify gtdparent:..` errors), plus the urgency coefficients `TaskService.list()` and the dashboard rank by. Install it:
+The seven core read tools run against any stock Taskwarrior. Everything else needs the store to carry the **.taskrc contract** — the eight UDAs the modify / `/api/v1` PATCH path sets (without them `task modify gtdparent:..` errors), plus the urgency coefficients `TaskService.list()` and the dashboard rank by. Install it:
 
 ```bash
 pnpm run setup                              # from the workspace root; idempotent (uses the default store)
@@ -99,7 +100,7 @@ curl -s http://localhost:1024/mcp \
   -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"curl","version":"0"}}}'
 ```
 
-Expect a result naming `taskwarrior-mcp`; then `tools/list` returns the eighteen tools.
+Expect a result naming `taskwarrior-mcp`; then `tools/list` returns the twenty-two tools.
 
 ## Auto-start: launchd service
 

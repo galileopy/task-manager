@@ -115,6 +115,11 @@ export class TestApiService {
     return this.#json('GET', '/api/v1/contract');
   }
 
+  // GET /api/v1/flow/stages — the ordered coding-work flow stages ({ stages }).
+  flowStages() {
+    return this.#json('GET', '/api/v1/flow/stages');
+  }
+
   // GET /api/v1/tasks with an optional query object (e.g. { search, tag }).
   listTasks(query = {}) {
     const qs = new URLSearchParams(query).toString();

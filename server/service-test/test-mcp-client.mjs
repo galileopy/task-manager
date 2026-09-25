@@ -122,6 +122,10 @@ export class TestMcpClient {
   listProjects() {
     return this.#call('list_projects', {});
   }
+  // The ordered flow stages — MCP twin of GET /api/v1/flow/stages.
+  listFlowStages() {
+    return this.#call('list_flow_stages', {});
+  }
   storeContract() {
     return this.#call('store_contract', {});
   }

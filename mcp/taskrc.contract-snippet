@@ -1,5 +1,5 @@
 # === gtd-taskrc-contract ===
-# contract-version=1
+# contract-version=2
 #
 # The Taskwarrior configuration the tasks app (web + MCP) owns and depends on.
 # Installed by `pnpm run setup`, which appends this file verbatim.
@@ -77,6 +77,13 @@ uda.brainpower.type=string
 uda.brainpower.label=BrainPower
 uda.brainpower.values=H,M,L
 uda.brainpower.default=M
+
+# The coding-work flow stage, in flow order (@task-manager/shared/vocab
+# FLOW_STAGES — keep the two in sync). No default: a task outside the coding
+# flow has no stage. Added in contract-version=2.
+uda.flowstage.type=string
+uda.flowstage.label=FlowStage
+uda.flowstage.values=inbox,refined,dispatched,reviewed,merged
 
 # ============================================================================
 # URGENCY COEFFICIENTS — the app's ranking, not a display preference.

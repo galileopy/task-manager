@@ -27,6 +27,7 @@ const MODIFY_ATTRS = new Set([
   'waitingon',
   'gtdnote',
   'gtdparent',
+  'flowstage',
 ]);
 
 // Taskwarrior `status:` values used as filters across queries, and as the end
@@ -46,6 +47,11 @@ const STATUS = {
 // dependency-light CLI wrapper usable as the standalone stdio MCP. Mirrors
 // @task-manager/shared/vocab TAG — keep the two in sync.
 const GTD_TAG = { IN: 'in', NEXT: 'next', WAITING: 'waiting', SOMEDAY: 'someday', TICK: 'tick' };
+// The coding-work flow a task moves through, in order. Local for the same
+// reason as GTD_TAG — mirrors @task-manager/shared/vocab FLOW_STAGES and
+// uda.flowstage.values in the contract snippet, keep the three in sync.
+// Exported so modify_task's schema enumerates the same list.
+export const FLOW_STAGES = Object.freeze(['inbox', 'refined', 'dispatched', 'reviewed', 'merged']);
 // The mutually-exclusive bucket tags a clarify swaps between (tick is dateless
 // here — a dated tickler defer goes through tickle()).
 const GTD_STATE_TAGS = [GTD_TAG.IN, GTD_TAG.NEXT, GTD_TAG.WAITING, GTD_TAG.SOMEDAY];
@@ -1026,6 +1032,15 @@ export class TaskService {
     return this.#command(uuid, 'delete');
   }
 
+  /**
+   * The ordered flow stages — the one list both transports answer with, so a
+   * client renders every step without keeping a copy of its own. Pure: the
+   * stages are the contract's vocabulary, not store state.
+   */
+  flowStages() {
+    return [...FLOW_STAGES];
+  }
+
   async projects() {
     const tasks = await this.export([`status:${STATUS.PENDING}`]);
     const counts = {};
@@ -1053,6 +1068,7 @@ export class TaskService {
       tickler: (opts) => this.tickler(opts),
       projects: () => this.projects(),
       contractStatus: () => this.contractStatus(),
+      flowStages: () => this.flowStages(),
     });
   }
 }

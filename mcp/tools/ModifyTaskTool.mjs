@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { present, stripId } from './present.mjs';
 import { TITLE_RULE } from '../services/title.mjs';
+import { FLOW_STAGES } from '../services/TaskService.mjs';
 
 // The closed value sets Taskwarrior declares for these UDAs (uda.energy.values /
 // uda.brainpower.values in mcp/taskrc.contract-snippet) — keep the two in sync. Held
@@ -92,6 +93,11 @@ export const MODIFY_TASK_SCHEMA = z.object({
     .nullable()
     .optional()
     .describe('Uuid of a parent task (gtdparent, not the reserved `parent`); null clears it.'),
+  flowstage: z
+    .enum(FLOW_STAGES)
+    .nullable()
+    .optional()
+    .describe(`Coding-work flow stage — one of ${quoted(FLOW_STAGES)}; null clears it.`),
 });
 
 /** @implements {import('../types/IServerTool.mjs').IServerTool} */
@@ -120,6 +126,7 @@ The GTD user-defined attributes, named exactly as list_tasks reports them. Pass 
   - waitingon: Who the task is blocked on. Only valid on a task that ends the call tagged "waiting" — pass the tag in the same call if it isn't already there; a call that names a blocker while the task is (or ends up) outside that bucket is rejected. Leaving the bucket clears it automatically.
   - gtdnote: A free-text note.
   - gtdparent: The uuid of a parent task (NOT "parent", which is a reserved Taskwarrior attribute).
+  - flowstage: The coding-work flow stage — one of ${quoted(FLOW_STAGES)}, in flow order (list_flow_stages returns the same list). Setting it changes nothing else about the task.
 
 Only the fields you pass are changed; omitted fields are left untouched. At least one change must be supplied — a call that carries no recognized change is rejected rather than silently doing nothing (which is also what a misspelled parameter name looks like, since unknown parameters are dropped during validation).
 

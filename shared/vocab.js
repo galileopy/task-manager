@@ -39,3 +39,9 @@ export const TW_STATUS = Object.freeze({
   // TaskService.tickler() for the set instead of filtering on this.
   WAITING: 'waiting',
 });
+
+// The coding-work flow a task moves through, in order — the stages the
+// `flowstage` UDA holds (uda.flowstage.values in mcp/taskrc.contract-snippet;
+// keep the two in sync). Ordered, so a UI can render every step and place the
+// current one among them.
+export const FLOW_STAGES = Object.freeze(['inbox', 'refined', 'dispatched', 'reviewed', 'merged']);

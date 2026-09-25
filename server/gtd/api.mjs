@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Galileo Sanchez
 import express from 'express';
-import { STATUS, TAG, TW_STATUS } from '../../shared/vocab.js';
+import { FLOW_STAGES, STATUS, TAG, TW_STATUS } from '../../shared/vocab.js';
 import {
   bucketMoveSpec,
   ERR_TASK_NOT_FOUND,
@@ -152,6 +152,7 @@ function buildModifySpec(body) {
   set('waitingon', body.waitingOn);
   set('gtdnote', body.notes);
   set('gtdparent', body.parentTaskId);
+  set('flowstage', flowStageOf(body.flowStage));
   if (body.dueAt !== undefined) spec.due = body.dueAt ? isoToTw(body.dueAt) : null;
   if (body.priority !== undefined) spec.priority = priorityToTw(body.priority);
 
@@ -179,6 +180,14 @@ function buildModifySpec(body) {
   if (addTags.length) spec.addTags = addTags;
   if (finalRemove.length) spec.removeTags = finalRemove;
   return spec;
+}
+
+// The body's flowStage, checked against the flow's stages: null clears it,
+// undefined leaves it alone. Checked here rather than left to Taskwarrior's
+// uda.flowstage.values refusal so the 400 names the field and its stages.
+function flowStageOf(stage) {
+  if (stage == null || FLOW_STAGES.includes(stage)) return stage;
+  throw httpError(HTTP_BAD_REQUEST, `flowStage must be one of ${FLOW_STAGES.join(', ')}`);
 }
 
 // A bulk body's `status` must be a bucket move. PATCH handles done/dropped
@@ -369,6 +378,11 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     await recordBulkEvents(results, body);
     res.json(results.map(toBulkResultRecord));
   }));
+
+  // The ordered flow stages, from the service. Parity for list_flow_stages.
+  r.get('/flow/stages', (_req, res) => {
+    res.json({ stages: tasks.flowStages() });
+  });
 
   r.get('/tasks', asyncRoute(async (req, res) => {
     const now = Date.now();

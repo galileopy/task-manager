@@ -133,7 +133,7 @@ names in this table are the workspace's, for `pnpm --filter`.
   default (`mcp/config.mjs`, `TASKS_ROOT` defaulting to `$HOME`), so pointing Taskwarrior
   elsewhere (`data.location`, `TASKRC`/`TASKDATA`) moves both. `TASK_BIN` moves only the
   app, and `task-manager doctor` warns when that splits them. `mcp/taskrc.contract-snippet` is our half, spelled once:
-  the seven UDAs `TaskService.modify()` / the PATCH path write, and the urgency
+  the eight UDAs `TaskService.modify()` / the PATCH path write, and the urgency
   coefficients `TaskService.list()` and the dashboard rank by. The plugin's reports,
   contexts, aliases and theme are **not** ours — only its skills read them.
   - The block is delimited (`# === gtd-taskrc-contract ===`) and carries
@@ -156,7 +156,7 @@ names in this table are the workspace's, for `pnpm --filter`.
     contract-wrapped portion out and installs only what is *its* — reports, contexts,
     settings, theme, aliases. So *plugin-then-app* and *app-then-plugin* both end with
     exactly one contract block. The dependency runs both ways: if the app's
-    `contract-version` moves past 1, the plugin's `scripts/taskrc-snippet` needs the same
+    `contract-version` moves past 2, the plugin's `scripts/taskrc-snippet` needs the same
     bump — same repo now, same commit.
 
 - **We own the operations, so we don't brand them.** Every MCP tool is `verb_noun`

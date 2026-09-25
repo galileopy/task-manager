@@ -53,6 +53,10 @@ const PLUGIN_UDAS = [
   'uda.brainpower.label=BrainPower',
   'uda.brainpower.values=H,M,L',
   'uda.brainpower.default=M',
+  // contract-version=2
+  'uda.flowstage.type=string',
+  'uda.flowstage.label=FlowStage',
+  'uda.flowstage.values=inbox,refined,dispatched,reviewed,merged',
 ].join('\n');
 
 const PLUGIN_URGENCY = [

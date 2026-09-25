@@ -90,6 +90,7 @@ export function toTaskRecord(tw) {
     priority: PRIORITY_TW_TO_RECORD[tw.priority] ?? null,
     tags: userTags(tw),
     parentTaskId: tw.gtdparent ?? null,
+    flowStage: tw.flowstage ?? null,
     createdAt: twToIso(tw.entry),
     updatedAt: twToIso(tw.modified),
   };

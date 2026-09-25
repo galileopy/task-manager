@@ -244,6 +244,9 @@ function decorateTask(t, todayISO, variant = '') {
     // Meaningful only alongside the `waiting` tag (TaskService clears it when
     // that tag comes off), so the client keys off the tag, not this field.
     waitingOn: t.waitingon || null,
+    // The coding-work flow stage; the dashboard payload's `flowStages` gives
+    // its place among the rest.
+    flowStage: t.flowstage || null,
     urgency: t.urgency ?? 0,
     dueISO: parseTwDate(t.due)?.toISOString() ?? null,
     // When the task was closed — the Done page's default sort key. Null on
@@ -350,6 +353,9 @@ async function buildViewModel(tasks) {
 
   return {
     dateStr,
+    // The ordered stages, so the client can render every step of a row's
+    // flowStage without keeping its own copy of the list.
+    flowStages: tasks.flowStages(),
     inProgress: {
       count: activeSorted.length,
       tasks: activeSorted.map((t) => decorateTask(t, todayISO, VARIANT_IN_PROGRESS)),
