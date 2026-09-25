@@ -12,6 +12,7 @@ import { AddTaskTool } from './tools/AddTaskTool.mjs';
 import { CompleteTaskTool } from './tools/CompleteTaskTool.mjs';
 import { StartTaskTool } from './tools/StartTaskTool.mjs';
 import { StopTaskTool } from './tools/StopTaskTool.mjs';
+import { ReopenTaskTool } from './tools/ReopenTaskTool.mjs';
 import { AnnotateTaskTool } from './tools/AnnotateTaskTool.mjs';
 import { DenotateTaskTool } from './tools/DenotateTaskTool.mjs';
 import { ModifyTaskTool } from './tools/ModifyTaskTool.mjs';
@@ -50,6 +51,7 @@ function buildTools(tasks) {
     new CompleteTaskTool(tasks),
     new StartTaskTool(tasks),
     new StopTaskTool(tasks),
+    new ReopenTaskTool(tasks),
     new AnnotateTaskTool(tasks),
     new DenotateTaskTool(tasks),
     new ModifyTaskTool(tasks),

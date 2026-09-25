@@ -11,6 +11,7 @@ import {
   ERR_TICK_NEEDS_DEFER,
   ERR_ANNOTATION_UNRESOLVED,
   ERR_COMMAND_REFUSED,
+  ERR_INVALID_BUCKET,
 } from '../../mcp/services/TaskService.mjs';
 import {
   ERR_CONTEXT_EXISTS,
@@ -70,6 +71,7 @@ const EVENT_TASK_EDITED = 'task_edited';
 // timer event, and the status_changed for the promotion to `next`.
 const EVENT_STARTED = 'started';
 const EVENT_STOPPED = 'stopped';
+const EVENT_REOPENED = 'reopened';
 
 // HTTP status codes.
 const HTTP_CREATED = 201;
@@ -87,6 +89,7 @@ const SERVICE_ERROR_STATUS = {
   [ERR_TICK_NEEDS_DEFER]: HTTP_BAD_REQUEST,
   [ERR_ANNOTATION_UNRESOLVED]: HTTP_BAD_REQUEST,
   [ERR_COMMAND_REFUSED]: HTTP_BAD_REQUEST,
+  [ERR_INVALID_BUCKET]: HTTP_BAD_REQUEST,
   [ERR_CONTEXT_EXISTS]: HTTP_CONFLICT,
   [ERR_CONTEXT_NOT_FOUND]: HTTP_NOT_FOUND,
 };
@@ -452,6 +455,16 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     const tw = await tasks.stop(req.params.id);
     if (!tw) throw httpError(HTTP_NOT_FOUND, 'task not found');
     await appendEvent(req.params.id, null, EVENT_STOPPED, {});
+    res.json(toTaskRecord(tw));
+  }));
+
+  // Bring a completed or dropped task back to pending. Parity for reopen_task;
+  // the semantics (keep the closing tags, or re-file into `bucket`) live in
+  // TaskService.reopen.
+  r.post('/tasks/:id/reopen', json, asyncRoute(async (req, res) => {
+    const { bucket, waitingOn } = req.body ?? {};
+    const tw = await tasks.reopen(req.params.id, { bucket, waitingOn });
+    await appendEvent(req.params.id, null, EVENT_REOPENED, { bucket: bucket ?? null });
     res.json(toTaskRecord(tw));
   }));
 

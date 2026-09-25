@@ -79,6 +79,12 @@ export class TestMcpClient {
   completeTaskExpectingError(uuid) {
     return this.#callExpectingError('complete_task', { uuid });
   }
+  reopenTask(args) {
+    return this.#call('reopen_task', args);
+  }
+  reopenTaskExpectingError(args) {
+    return this.#callExpectingError('reopen_task', args);
+  }
   startTask(uuid) {
     return this.#call('start_task', { uuid });
   }

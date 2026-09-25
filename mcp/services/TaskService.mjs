@@ -50,6 +50,13 @@ const GTD_TAG = { IN: 'in', NEXT: 'next', WAITING: 'waiting', SOMEDAY: 'someday'
 // here — a dated tickler defer goes through tickle()).
 const GTD_STATE_TAGS = [GTD_TAG.IN, GTD_TAG.NEXT, GTD_TAG.WAITING, GTD_TAG.SOMEDAY];
 const CLARIFY_BUCKETS = new Set([GTD_TAG.NEXT, GTD_TAG.WAITING, GTD_TAG.SOMEDAY]);
+// A reopen may also send a task back to the inbox to be re-clarified. Exported
+// so the reopen_task tool's schema enumerates the same list.
+export const REOPEN_BUCKETS = [...GTD_STATE_TAGS];
+// Closed statuses a reopen brings back; anything else is already open.
+const CLOSED_STATUSES = new Set([STATUS.COMPLETED, STATUS.DELETED]);
+// Taskwarrior has no reopen verb; this is its spelling as `modify` args.
+const REOPEN_ARGS = [`status:${STATUS.PENDING}`, 'end:'];
 // A tickler date is a bare calendar day from the picker.
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 // A uuid or a leading uuid prefix: hex and dashes only, at least two chars so a
@@ -185,6 +192,16 @@ function waitingNeedsBlocker() {
     `a task moved to the ${GTD_TAG.WAITING} bucket must name a blocker (waitingon)`,
   );
   err.code = ERR_WAITING_NEEDS_BLOCKER;
+  return err;
+}
+
+// Marks a rejection caused by a verb naming a bucket it cannot file into — a
+// bad request, so a transport answers 400.
+export const ERR_INVALID_BUCKET = 'INVALID_BUCKET';
+
+function invalidBucket(verb, buckets) {
+  const err = new Error(`${verb}: bucket must be one of ${[...buckets].join(', ')}`);
+  err.code = ERR_INVALID_BUCKET;
   return err;
 }
 
@@ -572,6 +589,35 @@ export class TaskService {
 
   stop(uuid) {
     return this.#command(uuid, 'stop');
+  }
+
+  /**
+   * Bring a completed or dropped task back to pending. Clearing `end` matters:
+   * a pending task still carrying one reads as closed work.
+   *
+   * With no `bucket` the task keeps the tags it closed with, so it returns to
+   * the bucket it came from. A `bucket` re-files it via bucketMoveSpec. Every
+   * refusal is decided before the first write, so a bad request leaves the
+   * task closed instead of reopened with the requested move skipped.
+   *
+   * A task that is already open is left alone and returned — the same
+   * idempotent reading done() has.
+   */
+  async reopen(uuid, { bucket, waitingOn } = {}) {
+    const current = await this.#readTask(uuid);
+    if (!current) throw taskNotFound(uuid);
+    const move = this.#reopenMove(bucket, waitingOn);
+    if (CLOSED_STATUSES.has(current.status)) await this.#command(uuid, 'modify', REOPEN_ARGS);
+    return move ? this.modify(uuid, move) : this.#readTask(uuid);
+  }
+
+  #reopenMove(bucket, waitingOn) {
+    if (bucket === undefined) return null;
+    if (!REOPEN_BUCKETS.includes(bucket)) throw invalidBucket('reopen', REOPEN_BUCKETS);
+    if (bucket === GTD_TAG.WAITING && !waitingOn) throw waitingNeedsBlocker();
+    const move = bucketMoveSpec(bucket);
+    if (waitingOn !== undefined) move.waitingon = waitingOn;
+    return move;
   }
 
   annotate(uuid, note) {

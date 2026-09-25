@@ -40,6 +40,10 @@ export class TestApiService {
   tick(uuid, date) {
     return this.#json('POST', `/api/v1/tasks/${uuid}/tickler`, { date });
   }
+  // POST /api/v1/tasks/:id/reopen — body { bucket?, waitingOn? }.
+  reopen(uuid, body = {}) {
+    return this.#json('POST', `/api/v1/tasks/${uuid}/reopen`, body);
+  }
   annotate(uuid, note) {
     return this.#json('POST', `/api/v1/tasks/${uuid}/annotate`, { note });
   }
