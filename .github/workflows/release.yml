@@ -43,8 +43,17 @@ jobs:
       - run: pnpm test
       # Trusted Publishing needs npm ≥ 11.5.1; Node 22 ships an older one.
       - run: npm install -g npm@latest
+      # The first release is published by hand (see the header), so the tag
+      # that follows it must not fail on "version already exists".
       - name: Publish to npm (trusted publishing, with provenance)
-        run: npm publish --provenance --access public
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "$name@$version is already on npm — skipping publish"
+          else
+            npm publish --provenance --access public
+          fi
       - name: GitHub release with the tarball
         run: |
           npm pack
