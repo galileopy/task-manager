@@ -114,6 +114,12 @@ function projectFields(task, fields) {
   return out;
 }
 
+// A list shaped by an optional `fields` projection — every bucket read applies
+// the same rule, so a compact row looks the same whichever list it came from.
+function shapeRows(rows, fields) {
+  return fields && fields.length ? rows.map((t) => projectFields(t, fields)) : rows;
+}
+
 // Marks a rejection caused by the caller naming an annotation that can't be
 // resolved to exactly one — the caller's mistake, not a Taskwarrior failure. A
 // transport reads `err.code` to pick its status instead of parsing the message.
@@ -519,7 +525,7 @@ export class TaskService {
     const start = Number.isInteger(offset) && offset > 0 ? offset : 0;
     tasks = limit ? tasks.slice(start, start + limit) : tasks.slice(start);
 
-    if (fields && fields.length) tasks = tasks.map((t) => projectFields(t, fields));
+    tasks = shapeRows(tasks, fields);
     return tasks;
   }
 
@@ -536,7 +542,7 @@ export class TaskService {
     const id = String(uuid ?? '').trim();
     if (!UUID_PREFIX.test(id)) return [];
     const tasks = await this.export([RC_CONTEXT_NONE, id]);
-    return fields && fields.length ? tasks.map((t) => projectFields(t, fields)) : tasks;
+    return shapeRows(tasks, fields);
   }
 
   /**
@@ -547,11 +553,12 @@ export class TaskService {
    * inbox bucket. `rc.context=none` keeps it deterministic under an active TW
    * context, matching the REST read path.
    */
-  async inbox({ nowMs = Date.now() } = {}) {
+  async inbox({ nowMs = Date.now(), fields } = {}) {
     const pending = await this.export([RC_CONTEXT_NONE, `status:${STATUS.PENDING}`]);
-    return pending.filter(
+    const rows = pending.filter(
       (tw) => classifyState(tw) === STATE.INBOX && !isDeferredFutureTw(tw, nowMs),
     );
+    return shapeRows(rows, fields);
   }
 
   /**
@@ -560,9 +567,9 @@ export class TaskService {
    * behind the list_reference tool and the REST /tasks/reference route, with
    * inbox()'s `rc.context=none` for the same determinism.
    */
-  async reference() {
+  async reference({ fields } = {}) {
     const pending = await this.export([RC_CONTEXT_NONE, `status:${STATUS.PENDING}`]);
-    return pending.filter((tw) => classifyState(tw) === STATE.REFERENCE);
+    return shapeRows(pending.filter((tw) => classifyState(tw) === STATE.REFERENCE), fields);
   }
 
   /**
@@ -623,13 +630,14 @@ export class TaskService {
    * owns whether it has arrived — the same pair the buckets hide a tickler by,
    * so the two readings cannot disagree about what is asleep.
    */
-  async tickler({ nowMs = Date.now() } = {}) {
+  async tickler({ nowMs = Date.now(), fields } = {}) {
     const [waiting, pending] = await Promise.all([
       this.export([RC_GC_OFF, RC_CONTEXT_NONE, `status:${STATUS.WAITING}`]),
       this.export([RC_CONTEXT_NONE, `status:${STATUS.PENDING}`]),
     ]);
     // Disjoint by status, so this concatenation cannot double-count a row.
-    return [...waiting, ...pending.filter((tw) => isDeferredFutureTw(tw, nowMs))];
+    const rows = [...waiting, ...pending.filter((tw) => isDeferredFutureTw(tw, nowMs))];
+    return shapeRows(rows, fields);
   }
 
   /**

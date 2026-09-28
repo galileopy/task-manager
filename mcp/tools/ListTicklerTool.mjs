@@ -18,18 +18,26 @@ reading as the dashboard's tickler tab and the REST /tasks/tickler route.
 Use this to see what is parked and when it comes back; the inbox deliberately
 hides these, so this is the only list that shows them.
 
+Parameters:
+  - fields: Array of field names to return per task (compact output, e.g. ["description","project"]). uuid is always included.
+
 Returns:
   - JSON array of task objects (uuid, description, project, tags, status, urgency).
   `.trim();
 
-  inputSchema = z.object({});
+  inputSchema = z.object({
+    fields: z
+      .array(z.string())
+      .optional()
+      .describe('Return only these fields per task (uuid always kept). Compact output.'),
+  });
 
   constructor(tasks) {
     this.tasks = tasks;
   }
 
-  async execute() {
-    const rows = await this.tasks.tickler();
+  async execute({ fields }) {
+    const rows = await this.tasks.tickler({ fields });
     return present(stripId(rows));
   }
 }

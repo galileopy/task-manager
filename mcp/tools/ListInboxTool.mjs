@@ -17,18 +17,26 @@ the same reading as the dashboard's inbox bucket and the REST /tasks/inbox route
 
 Use this to find what needs clarifying, then clarify_task each item into a bucket.
 
+Parameters:
+  - fields: Array of field names to return per task (compact output, e.g. ["description","project"]). uuid is always included.
+
 Returns:
   - JSON array of task objects (uuid, description, project, tags, status, urgency).
   `.trim();
 
-  inputSchema = z.object({});
+  inputSchema = z.object({
+    fields: z
+      .array(z.string())
+      .optional()
+      .describe('Return only these fields per task (uuid always kept). Compact output.'),
+  });
 
   constructor(tasks) {
     this.tasks = tasks;
   }
 
-  async execute() {
-    const rows = await this.tasks.inbox();
+  async execute({ fields }) {
+    const rows = await this.tasks.inbox({ fields });
     return present(stripId(rows));
   }
 }
