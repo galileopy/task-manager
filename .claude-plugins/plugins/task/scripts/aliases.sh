@@ -10,15 +10,21 @@
 # CAPTURE — friction-free collection
 # ============================================================================
 
+# The capture text is deliberately unquoted, so every word reaches `task` as
+# its own argument — and Taskwarrior lexes any word shaped `attr:value` as an
+# attribute when it knows the name: `in fix the project:x bug` set the project
+# and stored "fix the bug", with no error. `--` ends option parsing, so
+# everything after it is text. It must come after the real attributes.
+
 # Quick inbox capture: `in <description>`. (`in` is a bash reserved word, so
 # this must be an alias rather than a function.)
-alias in='task add +in'
+alias in='task add +in --'
 
 # Tickler: re-surfaces in inbox on the given wait date.
 tickle() {
     local deadline="$1"
     shift
-    task add +in +tick wait:"$deadline" "$@"
+    task add +in +tick wait:"$deadline" -- "$@"
 }
 alias tick=tickle
 

@@ -128,7 +128,7 @@ process_item() {
         local first_action
         first_action=$(ask_input "What's the FIRST next action?")
 
-        task add "pro:$project_name" +next "$first_action"
+        task add "pro:$project_name" +next -- "$first_action"
         task "$uuid" done
 
         log_success "Project '$project_name' created with first action"
@@ -167,7 +167,7 @@ process_item() {
         waiting_note=$(ask_input "Who/what are you waiting for?")
 
         task "$uuid" modify -in +waiting +@waiting_for
-        task "$uuid" annotate "Waiting for: $waiting_note"
+        task "$uuid" annotate -- "Waiting for: $waiting_note"
 
         log_success "Marked as waiting"
         return

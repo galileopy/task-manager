@@ -92,7 +92,7 @@ When they accept or override, run the corresponding `task <uuid> modify ...` (or
 | Someday | `task <uuid> modify -in +someday` |
 | Tickle (defer) | `task <uuid> modify +tick wait:<date>` (keeps `+in` so it re-surfaces) |
 | 2-minute (do now) | tell the user to do it, wait for confirmation, then `task <uuid> done` |
-| Project | `task add pro:<name> +next "<first action>"` then `task <uuid> done` |
+| Project | `task add pro:<name> +next -- "<first action>"` then `task <uuid> done` |
 | Delete | `task <uuid> delete` |
 
 ### Contexts
