@@ -29,23 +29,10 @@ import { AddTicklerTool } from './tools/AddTicklerTool.mjs';
 import { StoreContractTool } from './tools/StoreContractTool.mjs';
 import { ListFlowStagesTool } from './tools/ListFlowStagesTool.mjs';
 import { SetFlowStageTool } from './tools/SetFlowStageTool.mjs';
+import { SERVER_INSTRUCTIONS } from './instructions.mjs';
 
 const SERVER_NAME = 'taskwarrior-mcp';
 const SERVER_VERSION = '0.1.0';
-
-// Announced to every session at initialize (surfaces as "MCP Server Instructions").
-const SERVER_INSTRUCTIONS = [
-  'Backend: these tools wrap the same Taskwarrior store as the `claude-tasks` alias —',
-  'the `task` CLI over the local `.task/` store (config `.taskrc`). The MCP tools, the',
-  '`claude-tasks` CLI, and the workspace web app are three inputs to ONE source of truth;',
-  'a task written by any of them is visible to all. Prefer these MCP tools for task',
-  'mutations.',
-  '',
-  'CLI-fallback rule: if a session ever needs an operation no MCP tool here covers and',
-  'falls back to the `claude-tasks` CLI, that gap is friction worth capturing — in the',
-  'same session, also write down a task to add the missing capability to this MCP, under',
-  '`project:tasks-app`, describing the operation the tools could not do.',
-].join('\n');
 
 function buildTools(tasks) {
   return [

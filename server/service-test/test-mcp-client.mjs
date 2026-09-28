@@ -49,6 +49,13 @@ export class TestMcpClient {
     return tools;
   }
 
+  // The `instructions` string the server sent at initialize — the prose a client
+  // puts in front of the model before any tools/list, so it is part of the
+  // contract clients see.
+  serverInstructions() {
+    return this.#client.getInstructions() ?? '';
+  }
+
   listTasks(args) {
     return this.#call('list_tasks', args);
   }
