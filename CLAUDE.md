@@ -328,4 +328,4 @@ Two habits that fall out of step 4 and are worth applying up front:
 - The MCP tools + their registration → **`mcp/tools/`** and **`mcp/server.mjs`**.
 - The (unbuilt) agent-orchestration contract → **`orchestrator/DESIGN.md`**.
 - Design spec / prototype / shared CSS tokens for the task UI → **`../html/CLAUDE.md`**.
-- Taskwarrior workflow, `claude-tasks`, review tracking → the repo-root **`../CLAUDE.md`**.
+- Taskwarrior workflow, review tracking → the repo-root **`../CLAUDE.md`**.
