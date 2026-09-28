@@ -368,12 +368,25 @@ const RC_CONTEXT_NONE = 'rc.context=none';
 // tickler read can't un-wait the rows it is reporting mid-export.
 const RC_GC_OFF = 'rc.gc=off';
 
+// Taskwarrior evaluates the FIRST element of a `tags:` value as a DOM expression
+// and stores the result; every later element is literal. So a leading tag whose
+// identifier is a column name is substituted — `tags:energy` stores the UDA's
+// default "medium", `tags:flowstage` stores nothing, `tags:flowstage-x` stores
+// "-x" (the reference is empty, the rest is kept) — while `next,flowstage-x` is
+// stored intact. Positional `+tag` is no escape: a hyphenated one is lexed as
+// text (see #resolveTags). So the value is rendered with a literal tag first,
+// and when every tag is column-led, with this sentinel first, removed by a
+// second write. Which identifiers are columns comes from `task _columns`.
+const TAGS_LEAD_SENTINEL = 'gtdlead';
+const LEADING_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*/;
+
 /**
  * Thin wrapper around the Taskwarrior CLI. Constructed once in the
  * composition root and injected into every tool. No tool reads
  * process.env or shells out on its own.
  */
 export class TaskService {
+  #columnsPromise;
   // An injected taskrc wins (the test harness and the e2e server pass a
   // disposable store); otherwise the configured store answers — never the
   // checkout's position on disk. See config.mjs.
@@ -478,13 +491,17 @@ export class TaskService {
     const filter = [];
     if (status && status !== STATUS.ALL) filter.push(`status:${status}`);
     if (project) filter.push(`project:${project}`);
-    if (tag) filter.push(`+${tag}`);
     if (gtdparent !== undefined) {
       const parent = String(gtdparent).trim();
       if (!UUID_PREFIX.test(parent)) return [];
       filter.push(`gtdparent:${parent}`);
     }
     let tasks = await this.export(filter);
+
+    // Applied here, not as a `+tag` filter: the CLI lexes that as an expression,
+    // so a tag like `flowstage-breadcrumb-001` fails with "Cannot subtract from
+    // a Boolean value", and `tags.word:` splits on hyphens so it is not exact.
+    if (tag) tasks = tasks.filter((t) => (t.tags || []).includes(tag));
 
     if (search) {
       const needle = String(search).toLowerCase();
@@ -631,7 +648,8 @@ export class TaskService {
     // Tags via the `tags:` attribute (comma list), NOT positional `+tag` args.
     // A hyphenated `+gc-refine` is parsed as replacement description text here,
     // clobbering the description and dropping the tag (same quirk as modify()).
-    if (tags.length) args.push(`tags:${tags.join(',')}`);
+    const rendered = tags.length ? await this.#renderTags(tags) : null;
+    if (rendered) args.push(rendered.arg);
     if (priority) args.push(`priority:${priority}`);
     if (due) args.push(`due:${due}`);
     // Attributes first, then the description as free text — a description of
@@ -641,9 +659,37 @@ export class TaskService {
     const m = /Created task (\d+)/.exec(out);
     if (m) {
       const [task] = await this.export([m[1]]);
-      if (task) return task;
+      if (task) return rendered?.sentinel ? this.#dropTagsLead(task.uuid) : task;
     }
     return { message: out.trim() };
+  }
+
+  /**
+   * The `tags:` argument for a desired set, led by a tag the lexer stores
+   * literally (see TAGS_LEAD_SENTINEL). `sentinel` says the value had to be led
+   * by the sentinel, which the caller removes with #dropTagsLead after the
+   * write. An empty set renders `tags:` — a clear, with nothing to evaluate.
+   */
+  async #renderTags(tags) {
+    const list = [...tags];
+    if (list.length === 0) return { arg: 'tags:', sentinel: false };
+    const columns = await this.#columns();
+    const literal = list.findIndex((t) => !columns.has(LEADING_IDENTIFIER.exec(t)?.[0]));
+    if (literal < 0) return { arg: `tags:${[TAGS_LEAD_SENTINEL, ...list].join(',')}`, sentinel: true };
+    const lead = list.splice(literal, 1);
+    return { arg: `tags:${[...lead, ...list].join(',')}`, sentinel: false };
+  }
+
+  #dropTagsLead(uuid) {
+    return this.#command(uuid, 'modify', [`-${TAGS_LEAD_SENTINEL}`]);
+  }
+
+  // The store's column names — built-ins and UDAs — read once per instance.
+  #columns() {
+    this.#columnsPromise ??= this.#run(['_columns']).then(
+      (out) => new Set(out.split('\n').map((s) => s.trim()).filter(Boolean)),
+    );
+    return this.#columnsPromise;
   }
 
   // Every mutation is addressed by uuid, so an unresolvable one is a not-found
@@ -882,11 +928,13 @@ export class TaskService {
     await this.#assertBlockerInWaiting(uuid, attrs, desiredTags);
     const withDue = await this.#withTicklerDueInvariant(uuid, attrs);
     const extra = this.#attrArgs(this.#withBlockerInvariant(withDue, desiredTags));
-    if (desiredTags) extra.push(`tags:${[...desiredTags].join(',')}`);
+    const rendered = desiredTags ? await this.#renderTags(desiredTags) : null;
+    if (rendered) extra.push(rendered.arg);
     // `task <uuid> modify` with no mods is an error; treat an empty spec as a
     // no-op read so callers can PATCH with nothing and still get the task back.
     if (extra.length === 0) return this.#readTask(uuid);
-    return this.#command(uuid, 'modify', extra);
+    const stored = await this.#command(uuid, 'modify', extra);
+    return rendered?.sentinel ? this.#dropTagsLead(uuid) : stored;
   }
 
   /**
