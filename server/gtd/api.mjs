@@ -13,6 +13,7 @@ import {
   ERR_COMMAND_REFUSED,
   ERR_INVALID_BUCKET,
   ERR_INVALID_STAGE,
+  ERR_INVALID_MOVE,
   ERR_EMPTY_SPEC,
   ERR_BULK_TOO_LARGE,
 } from '../../mcp/services/TaskService.mjs';
@@ -76,6 +77,7 @@ const EVENT_STOPPED = 'stopped';
 const EVENT_REOPENED = 'reopened';
 const EVENT_BULK_MODIFIED = 'bulk_modified';
 const EVENT_FLOWSTAGE_SET = 'flowstage_set';
+const EVENT_MOVED = 'moved';
 
 // HTTP status codes.
 const HTTP_CREATED = 201;
@@ -95,6 +97,7 @@ const SERVICE_ERROR_STATUS = {
   [ERR_COMMAND_REFUSED]: HTTP_BAD_REQUEST,
   [ERR_INVALID_BUCKET]: HTTP_BAD_REQUEST,
   [ERR_INVALID_STAGE]: HTTP_BAD_REQUEST,
+  [ERR_INVALID_MOVE]: HTTP_BAD_REQUEST,
   [ERR_EMPTY_SPEC]: HTTP_BAD_REQUEST,
   [ERR_BULK_TOO_LARGE]: HTTP_BAD_REQUEST,
   [ERR_CONTEXT_EXISTS]: HTTP_CONFLICT,
@@ -222,6 +225,11 @@ function assertUuidList(uuids) {
 // A bulk result with its task as a /api/v1 record, like every other route.
 function toBulkResultRecord(result) {
   return result.ok ? { ...result, task: toTaskRecord(result.task) } : result;
+}
+
+// A move event keeps the placement as asked, anchor included.
+function movePlacement({ before, after }) {
+  return before != null ? { before } : { after };
 }
 
 export function registerGtdApi(app, { tasks, sidecar }) {
@@ -538,6 +546,16 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     const tw = await tasks.setFlowStage(req.params.id, stage);
     await appendEvent(tw.uuid, null, EVENT_FLOWSTAGE_SET, { stage });
     if (tw.status === TW_STATUS.COMPLETED) await appendEvent(tw.uuid, null, EVENT_COMPLETED, {});
+    res.json(toTaskRecord(tw));
+  }));
+
+  // Place a task directly above or below an anchor in the work order. Parity
+  // for move_task; TaskService.move owns the placement rules, the not-founds
+  // and the ranks.
+  r.post('/tasks/:id/move', json, asyncRoute(async (req, res) => {
+    const { before, after } = req.body ?? {};
+    const tw = await tasks.move(req.params.id, { before, after });
+    await appendEvent(tw.uuid, null, EVENT_MOVED, movePlacement({ before, after }));
     res.json(toTaskRecord(tw));
   }));
 

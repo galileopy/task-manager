@@ -57,6 +57,9 @@ const PLUGIN_UDAS = [
   'uda.flowstage.type=string',
   'uda.flowstage.label=FlowStage',
   'uda.flowstage.values=inbox,refined,dispatched,reviewed,merged',
+  // contract-version=3
+  'uda.rank.type=numeric',
+  'uda.rank.label=Rank',
 ].join('\n');
 
 const PLUGIN_URGENCY = [

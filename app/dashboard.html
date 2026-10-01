@@ -48,8 +48,23 @@
         });
       }
 
+      // Storage can be unavailable (private window, blocked site data), so every
+      // access is guarded; Elm validates what it reads.
+      const PAGE_SIZE_KEY = 'dashboardPageSize';
+      let pageSize = null;
+      try {
+        pageSize = localStorage.getItem(PAGE_SIZE_KEY);
+      } catch (e) {}
+
       const app = Elm.Dashboard.init({
         node: document.getElementById('elm-dashboard'),
+        flags: { pageSize },
+      });
+
+      app.ports.savePageSize.subscribe((size) => {
+        try {
+          localStorage.setItem(PAGE_SIZE_KEY, size);
+        } catch (e) {}
       });
 
       // port out — Elm has no direct clipboard access; copy the uuid here.

@@ -1,5 +1,5 @@
 # === gtd-taskrc-contract ===
-# contract-version=2
+# contract-version=3
 #
 # The Taskwarrior configuration the tasks app (web + MCP) owns and depends on.
 # Installed by `pnpm run setup`, which appends this file verbatim.
@@ -85,6 +85,13 @@ uda.brainpower.default=M
 uda.flowstage.type=string
 uda.flowstage.label=FlowStage
 uda.flowstage.values=inbox,refined,dispatched,reviewed,merged
+
+# The manual work order: lower runs first, unranked tasks after every ranked one
+# (by urgency). Written by TaskService.move() only, and always an integer within
+# ±999999 — Taskwarrior keeps six significant digits of a numeric UDA, so a
+# fractional or wider rank would be silently rounded. Added in contract-version=3.
+uda.rank.type=numeric
+uda.rank.label=Rank
 
 # ============================================================================
 # URGENCY COEFFICIENTS — the app's ranking, not a display preference.

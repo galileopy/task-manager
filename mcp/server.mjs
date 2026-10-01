@@ -28,6 +28,7 @@ import { TickleTaskTool } from './tools/TickleTaskTool.mjs';
 import { AddTicklerTool } from './tools/AddTicklerTool.mjs';
 import { StoreContractTool } from './tools/StoreContractTool.mjs';
 import { ListFlowStagesTool } from './tools/ListFlowStagesTool.mjs';
+import { MoveTaskTool } from './tools/MoveTaskTool.mjs';
 import { SetFlowStageTool } from './tools/SetFlowStageTool.mjs';
 import { SERVER_INSTRUCTIONS } from './instructions.mjs';
 
@@ -60,6 +61,7 @@ function buildTools(tasks) {
     new AddTicklerTool(tasks),
     new StoreContractTool(tasks),
     new ListFlowStagesTool(tasks),
+    new MoveTaskTool(tasks),
     new SetFlowStageTool(tasks),
   ];
 }

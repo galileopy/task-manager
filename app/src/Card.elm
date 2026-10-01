@@ -142,7 +142,8 @@ update msg model =
                 CatalogTable.Reload ->
                     ( Loaded { state | table = table }, Cmd.batch [ Cmd.map TableMsg cmd, fetch state.cardId ] )
 
-                CatalogTable.None ->
+                -- None, and Reordered: this page renders no move column.
+                _ ->
                     ( Loaded { state | table = table }, Cmd.map TableMsg cmd )
 
         ( Advanced (Ok ()), Loaded state ) ->

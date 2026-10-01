@@ -12,7 +12,7 @@
 
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FLOW_STAGES } from '../../shared/vocab.js';
@@ -20,6 +20,7 @@ import { CONTRACT_BLOCK, CONTRACT_VERSION } from '../../mcp/contract.mjs';
 import { TaskService } from '../../mcp/services/TaskService.mjs';
 import { loadConfig } from './service-test.config.mjs';
 import { createTestContext } from './test-context.mjs';
+import { writeStaleContractStore } from './test-store.mjs';
 
 const EXPECTED_STAGES = ['inbox', 'refined', 'dispatched', 'reviewed', 'merged'];
 const FLOWSTAGE_KEYS = ['uda.flowstage.type', 'uda.flowstage.label', 'uda.flowstage.values'];
@@ -150,31 +151,22 @@ describe('the flow stage in the taskrc contract', () => {
   });
   after(() => rm(root, { recursive: true, force: true }));
 
-  const v1Block = () =>
-    CONTRACT_BLOCK.split('\n')
-      .filter((line) => !line.startsWith('uda.flowstage.'))
-      .join('\n')
-      .replace(/^# contract-version=\d+$/m, '# contract-version=1');
-
   const v1Store = async () => {
-    const dataDir = join(root, 'task');
-    const taskrc = join(root, 'taskrc');
-    await mkdir(dataDir, { recursive: true });
-    await writeFile(taskrc, `data.location=${dataDir}\n\n${v1Block()}\n`);
+    const taskrc = await writeStaleContractStore({ root, version: 1, dropPrefix: 'uda.flowstage.' });
     return new TaskService({ taskBin, taskrc });
   };
 
-  it('the contract is at version 2 and declares the stages in flow order', () => {
+  it('the contract is at version 2 or later and declares the stages in flow order', () => {
     const [, values] = /^uda\.flowstage\.values=(.*)$/m.exec(CONTRACT_BLOCK) ?? [];
 
-    assert.equal(CONTRACT_VERSION, 2);
+    assert.ok(CONTRACT_VERSION >= 2, `contract-version=${CONTRACT_VERSION}`);
     assert.deepEqual(values?.split(','), EXPECTED_STAGES);
   });
 
   it('a v1 store reads as missing exactly the flow stage keys, at the older version', async () => {
     const status = await (await v1Store()).contractStatus();
 
-    assert.equal(status.expectedVersion, 2);
+    assert.equal(status.expectedVersion, CONTRACT_VERSION);
     assert.equal(status.installedVersion, 1);
     assert.equal(status.satisfied, false);
     assert.deepEqual(status.missing, FLOWSTAGE_KEYS);

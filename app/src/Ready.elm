@@ -239,7 +239,8 @@ updateLoaded msg state =
                 CatalogTable.Reload ->
                     ( Loaded next, Cmd.batch [ Cmd.map TableMsg cmd, fetchReady state.capacity ] )
 
-                CatalogTable.None ->
+                -- None, and Reordered: this page renders no move column.
+                _ ->
                     ( Loaded next, Cmd.map TableMsg cmd )
 
         CloseModal ->

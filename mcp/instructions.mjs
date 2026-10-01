@@ -45,6 +45,7 @@ export const SERVER_INSTRUCTIONS = [
   '   list_projects, get_task. start_task marks it active (and pulls a parked task into',
   '   next); stop_task pauses; complete_task closes it; annotate_task / denotate_task',
   '   record what happened. When scope shifts mid-work, annotate rather than rewrite.',
+  '   move_task reorders the user\'s manual work order (before/after another task).',
   '4. Review: list_tickler (what is asleep), list_reference (the cards), reopen_task',
   '   brings a completed or dropped task back (optionally into another bucket).',
   'modify_task is the general edit (title, project, tags, dates, UDAs, flowstage).',

@@ -14,6 +14,21 @@ import { CONTRACT_BLOCK } from '../../mcp/contract.mjs';
 
 const execFileAsync = promisify(execFile);
 
+// A store configured by an older contract version: the current block without
+// the keys `dropPrefix` names, under that version's marker. Written into `root`
+// (the caller owns its lifecycle); answers the .taskrc path.
+export async function writeStaleContractStore({ root, version, dropPrefix }) {
+  const dataDir = join(root, 'task');
+  const taskrc = join(root, 'taskrc');
+  const block = CONTRACT_BLOCK.split('\n')
+    .filter((line) => !line.startsWith(dropPrefix))
+    .join('\n')
+    .replace(/^# contract-version=\d+$/m, `# contract-version=${version}`);
+  await mkdir(dataDir, { recursive: true });
+  await writeFile(taskrc, `data.location=${dataDir}\n\n${block}\n`);
+  return taskrc;
+}
+
 // Create the temp store and write its .taskrc. The contract block is the very
 // block `pnpm run setup` installs (imported, not re-spelled), so the UDAs
 // modify()/PATCH set and the urgency coefficients a ranked list depends on

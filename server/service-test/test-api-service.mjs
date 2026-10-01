@@ -49,6 +49,11 @@ export class TestApiService {
   setFlowStage(uuid, stage) {
     return this.#json('POST', `/api/v1/tasks/${uuid}/flowstage`, { stage });
   }
+  // POST /api/v1/tasks/:id/move — body { before } or { after }: an anchor uuid
+  // the task is placed directly above or below in the work order.
+  moveTask(uuid, placement) {
+    return this.#json('POST', `/api/v1/tasks/${uuid}/move`, placement);
+  }
   annotate(uuid, note) {
     return this.#json('POST', `/api/v1/tasks/${uuid}/annotate`, { note });
   }

@@ -253,6 +253,9 @@ function decorateTask(t, todayISO, variant = '') {
     // tasks.flowStages() copies, so there is still one list.
     flowStage: t.flowstage || null,
     flowStages: FLOW_STAGES,
+    // The manual work order (TaskService.move). Null, not 0, until the task is
+    // placed, so the client's rank sort can put unranked rows last.
+    rank: t.rank ?? null,
     urgency: t.urgency ?? 0,
     dueISO: parseTwDate(t.due)?.toISOString() ?? null,
     // When the task was closed — the Done page's default sort key. Null on

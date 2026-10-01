@@ -5,7 +5,7 @@ module Catalog exposing
     ( Pill, Task, taskDecoder
     , ProjectOpts, projectOptions, tagOptions, effectiveProject, effectiveTag, noProject, noProjectLabel
     , Filters, applyFilters, filterByQuery, filterLabel
-    , sortByDue, sortByProject, sortByUrgency, sortByDoneDesc
+    , sortByDue, sortByProject, sortByUrgency, sortByRank, sortByDoneDesc
     , searchControl, searchControlWith, projectControl, tagControl, sortControl, selectControl
     , CopyStage(..), copyIdButton, keyedRows, flowCrumb, pillsRow, notesView, annotationsView, rawHtml
     )
@@ -73,6 +73,10 @@ type alias Task =
     -- needs no page-level plumbing and Elm keeps no copy of the stages.
     , flowStage : Maybe String
     , flowStages : List String
+
+    -- The manual work order (lower first); null until the task has been moved
+    -- or passed by a move. See `sortByRank`.
+    , rank : Maybe Float
     }
 
 
@@ -97,6 +101,7 @@ taskDecoder =
         |> required "searchText" D.string
         |> required "flowStage" (D.nullable D.string)
         |> required "flowStages" (D.list D.string)
+        |> required "rank" (D.nullable D.float)
 
 
 pillDecoder : D.Decoder Pill
@@ -374,6 +379,40 @@ levenshtein a b =
 sortByUrgency : Task -> Task -> Order
 sortByUrgency a b =
     compare b.urgency a.urgency
+
+
+{-| The manual work order, as the server's `TaskService.move` reads it: ranked
+rows first, lowest rank first, then unranked rows by urgency, uuid as the final
+tiebreak so the order is total and a move's neighbours are the server's too.
+-}
+sortByRank : Task -> Task -> Order
+sortByRank a b =
+    case ( a.rank, b.rank ) of
+        ( Just ra, Just rb ) ->
+            if ra == rb then
+                byUrgencyThenUuid a b
+
+            else
+                compare ra rb
+
+        ( Just _, Nothing ) ->
+            LT
+
+        ( Nothing, Just _ ) ->
+            GT
+
+        ( Nothing, Nothing ) ->
+            byUrgencyThenUuid a b
+
+
+byUrgencyThenUuid : Task -> Task -> Order
+byUrgencyThenUuid a b =
+    case sortByUrgency a b of
+        EQ ->
+            compare a.uuid b.uuid
+
+        order ->
+            order
 
 
 sortByDue : Task -> Task -> Order

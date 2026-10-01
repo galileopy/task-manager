@@ -4,8 +4,8 @@
 // returns a pre-built view model: in-progress (started) tasks pinned on top,
 // then one filterable list driven by a single-select state chip
 // (next|inbox|waiting|someday), a project filter, a tag filter, and a sort
-// (due|project|urgency). Filter state is per-chip and held in memory: each
-// chip keeps its own project/tag/sort/search, so switching chips and coming
+// (rank|due|project|urgency; moves and paging live in dashboard-order.spec).
+// Filter state is per-chip and held in memory: each chip keeps its own project/tag/sort/search, so switching chips and coming
 // back restores them, but nothing is persisted (no querystring, no storage) —
 // a reload opens on the default chip with filters cleared. The project/tag
 // dropdowns offer only what exists in the current bucket. A "Reset" button

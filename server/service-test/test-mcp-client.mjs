@@ -152,6 +152,13 @@ export class TestMcpClient {
   setFlowstageExpectingError(args) {
     return this.#callExpectingError('set_flowstage', args);
   }
+  // The work-order move — MCP twin of POST /api/v1/tasks/:id/move.
+  moveTask(args) {
+    return this.#call('move_task', args);
+  }
+  moveTaskExpectingError(args) {
+    return this.#callExpectingError('move_task', args);
+  }
   storeContract() {
     return this.#call('store_contract', {});
   }

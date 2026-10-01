@@ -92,6 +92,7 @@ export function toTaskRecord(tw) {
     tags: userTags(tw),
     parentTaskId: tw.gtdparent ?? null,
     flowStage: tw.flowstage ?? null,
+    rank: tw.rank ?? null,
     createdAt: twToIso(tw.entry),
     updatedAt: twToIso(tw.modified),
   };

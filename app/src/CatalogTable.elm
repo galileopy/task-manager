@@ -4,8 +4,10 @@
 port module CatalogTable exposing
     ( Model, Msg, OutMsg(..), init, update, subscriptions, settle
     , Config, RowOpts, MenuItem, defaultRowOpts, noExtras
-    , tableView, rowView
-    , Filters, defaultFilters, filtersActive, FilterMsgs, filterControls, selectRows
+    , tableView, rowView, rankedTableView
+    , Filters, defaultFilters, filtersActive, FilterMsgs, filterControls, selectRows, sortsByRank
+    , Placement(..), movedRanks
+    , Pager, PageSize, defaultPageSize, pageSizeKey, pageSizeFromKey, PagerMsgs, pageSlice, pagerControls
     )
 
 {-| The catalog table's **interactive** half: the row actions, the popover menu,
@@ -25,6 +27,10 @@ Embedding it:
     write landed and your view model is stale; `Extra action uuid` is one of your
     own `extraMenuItems` being clicked (Ready and Project detail use it to open
     their edit modal, which this module knows nothing about);
+  - for a list sorted by rank, render it with `rankedTableView` and act on
+    `Reordered uuid placement` by applying `movedRanks` to your rows, so the row
+    moves before the server answers (the `Reload` after the write replaces the
+    provisional numbers with the stored ranks, or undoes the move if it failed);
   - call `settle` when the refetch arrives, to close the forms and clear `busyId`;
   - subscribe to `subscriptions` — the clipboard port's inbound half.
 
@@ -36,6 +42,7 @@ mounts this table needs both.
 
 import Api
 import Catalog exposing (CopyStage(..))
+import Dict exposing (Dict)
 import Html exposing (Html, a, button, div, form, input, span, table, td, text)
 import Html.Attributes as A exposing (class, disabled, hidden, href, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
@@ -143,15 +150,26 @@ type Msg
     | CopyUuid String
     | CopyDone String
     | CopyReset String
+    | Move String Placement
+    | Moved (Result Http.Error ())
+
+
+{-| Where a move puts a row: directly above or below the anchor row (its uuid). -}
+type Placement
+    = Before String
+    | After String
 
 
 {-| What the table needs the host to do. `Reload` follows every landed write —
 the table holds no rows of its own, so only the host can refetch them.
+`Reordered` asks the host to show a move at once (see `movedRanks`); the write
+is already on its way, and a `Reload` follows it either way.
 -}
 type OutMsg
     = None
     | Reload
     | Extra String String
+    | Reordered String Placement
 
 
 update : Msg -> Model -> ( Model, Cmd Msg, OutMsg )
@@ -250,6 +268,19 @@ update msg model =
             else
                 ( model, Cmd.none, None )
 
+        Move uuid placement ->
+            -- No busy row: the server runs moves one at a time in the order
+            -- they arrive, so a second click can follow before the first lands.
+            ( { model | menuUi = Nothing }, moveCmd uuid placement, Reordered uuid placement )
+
+        Moved (Ok ()) ->
+            ( model, Cmd.none, Reload )
+
+        Moved (Err err) ->
+            -- Reload too: the row already moved on screen, and the refetch is
+            -- what puts it back.
+            ( { model | banner = Just (Ui.warn (Api.httpErrorLabel err)) }, Cmd.none, Reload )
+
 
 {-| Fire a form's write if its input is non-blank, marking the row busy and
 closing the form. A blank input is a no-op, not an error: the server would
@@ -294,6 +325,57 @@ actionCmd uuid action =
 
         _ ->
             Cmd.none
+
+
+moveCmd : String -> Placement -> Cmd Msg
+moveCmd uuid placement =
+    case placement of
+        Before anchor ->
+            Api.moveTask Moved uuid "before" anchor
+
+        After anchor ->
+            Api.moveTask Moved uuid "after" anchor
+
+
+{-| The optimistic half of a move. Given the list as shown (rank order), a row
+updater that renumbers every row of that list into its order after the move, so
+the host can map it over its rows and the row jumps before the server answers.
+The numbers are provisional list positions; the reload after the write replaces
+them with the stored ranks. Rows outside the list are left alone.
+-}
+movedRanks : String -> Placement -> List Catalog.Task -> Catalog.Task -> Catalog.Task
+movedRanks uuid placement shown =
+    let
+        place t =
+            case placement of
+                Before anchor ->
+                    if t.uuid == anchor then
+                        [ uuid, t.uuid ]
+
+                    else
+                        [ t.uuid ]
+
+                After anchor ->
+                    if t.uuid == anchor then
+                        [ t.uuid, uuid ]
+
+                    else
+                        [ t.uuid ]
+
+        ranks =
+            shown
+                |> List.filter (\t -> t.uuid /= uuid)
+                |> List.concatMap place
+                |> List.indexedMap (\i id -> ( id, toFloat i ))
+                |> Dict.fromList
+    in
+    \t ->
+        case Dict.get t.uuid ranks of
+            Just r ->
+                { t | rank = Just r }
+
+            Nothing ->
+                t
 
 
 reBucket : String -> String -> Cmd Msg
@@ -388,17 +470,36 @@ filtersActive f =
 
 sorts : List String
 sorts =
-    [ "due", "project", "urgency" ]
+    [ rankSort, "due", "project", "urgency" ]
+
+
+{-| The manual work order — the default, so a list opens in the order the user
+put it in (and in urgency order until anything has been moved).
+-}
+rankSort : String
+rankSort =
+    "rank"
 
 
 defaultSort : String
 defaultSort =
-    "due"
+    rankSort
+
+
+{-| Whether the list is in work order — the only order a move means anything in,
+so the host renders `rankedTableView` exactly then.
+-}
+sortsByRank : Filters -> Bool
+sortsByRank f =
+    f.sort == rankSort
 
 
 sortLabel : String -> String
 sortLabel s =
     case s of
+        "rank" ->
+            "Rank"
+
         "due" ->
             "Due"
 
@@ -428,6 +529,9 @@ sorterFor sort =
 
         "urgency" ->
             Catalog.sortByUrgency
+
+        "rank" ->
+            Catalog.sortByRank
 
         _ ->
             Catalog.sortByDue
@@ -475,6 +579,156 @@ filterControls msgs f opts tags =
 
 
 
+-- PAGER
+
+
+{-| A list's paging: how many rows a page holds, and which page is open
+(0-based). `page` may run past the end after rows go away, and every reader
+clamps it.
+-}
+type alias Pager =
+    { size : PageSize, page : Int }
+
+
+type PageSize
+    = Rows Int
+    | AllRows
+
+
+pageSizes : List PageSize
+pageSizes =
+    [ Rows 5, Rows 10, Rows 50, AllRows ]
+
+
+defaultPageSize : PageSize
+defaultPageSize =
+    Rows 5
+
+
+{-| The size's spelling in the size menu, and wherever a host keeps the choice. -}
+pageSizeKey : PageSize -> String
+pageSizeKey size =
+    case size of
+        Rows n ->
+            String.fromInt n
+
+        AllRows ->
+            "all"
+
+
+pageSizeLabel : PageSize -> String
+pageSizeLabel size =
+    case size of
+        Rows n ->
+            String.fromInt n ++ " per page"
+
+        AllRows ->
+            "All"
+
+
+{-| Nothing for anything that is not one of the menu's sizes — a stored choice
+from an older build, say — so the host falls back rather than paging by it.
+-}
+pageSizeFromKey : String -> Maybe PageSize
+pageSizeFromKey key =
+    pageSizes
+        |> List.filter (\size -> pageSizeKey size == key)
+        |> List.head
+
+
+pageCount : PageSize -> Int -> Int
+pageCount size total =
+    case size of
+        Rows n ->
+            max 1 ((total + n - 1) // n)
+
+        AllRows ->
+            1
+
+
+openPage : Pager -> Int -> Int
+openPage pager total =
+    clamp 0 (pageCount pager.size total - 1) pager.page
+
+
+{-| The rows on the open page. -}
+pageSlice : Pager -> List a -> List a
+pageSlice pager rows =
+    case pager.size of
+        Rows n ->
+            rows |> List.drop (openPage pager (List.length rows) * n) |> List.take n
+
+        AllRows ->
+            rows
+
+
+type alias PagerMsgs msg =
+    { setSize : PageSize -> msg
+    , setPage : Int -> msg
+    }
+
+
+{-| The size menu, "1–10 of 37", and previous / next. Previous and next go
+disabled at the ends instead of disappearing, so the controls never shift.
+-}
+pagerControls : PagerMsgs msg -> Pager -> Int -> Html msg
+pagerControls msgs pager total =
+    let
+        page =
+            openPage pager total
+
+        lastPage =
+            pageCount pager.size total - 1
+
+        ( first, onPage ) =
+            case pager.size of
+                Rows n ->
+                    ( page * n, min n (total - page * n) )
+
+                AllRows ->
+                    ( 0, total )
+
+        range =
+            if total == 0 then
+                "0 of 0"
+
+            else
+                String.fromInt (first + 1) ++ "–" ++ String.fromInt (first + onPage) ++ " of " ++ String.fromInt total
+    in
+    div [ class "pager flex flex-wrap items-center justify-end gap-3 pt-3" ]
+        [ sizeMenu msgs.setSize pager.size
+        , span [ class "pager-range text-ui text-fg-2" ] [ text range ]
+        , pageStep "‹" "Previous page" (msgs.setPage (page - 1)) (page > 0)
+        , pageStep "›" "Next page" (msgs.setPage (page + 1)) (page < lastPage)
+        ]
+
+
+sizeMenu : (PageSize -> msg) -> PageSize -> Html msg
+sizeMenu setSize current =
+    Catalog.selectControl "rows"
+        (pageSizeFromKey >> Maybe.withDefault defaultPageSize >> setSize)
+        (List.map (\size -> ( pageSizeKey size, pageSizeLabel size )) pageSizes)
+        (pageSizeKey current)
+
+
+pageStep : String -> String -> msg -> Bool -> Html msg
+pageStep glyph label msg enabled =
+    button
+        ([ type_ "button"
+         , class "input w-auto text-ui py-2 px-3 disabled:opacity-40"
+         , A.attribute "aria-label" label
+         , disabled (not enabled)
+         ]
+            ++ (if enabled then
+                    [ onClick msg ]
+
+                else
+                    []
+               )
+        )
+        [ text glyph ]
+
+
 -- VIEW
 
 
@@ -514,8 +768,77 @@ tableView config model rows =
     table [ class "task-table" ] [ Catalog.keyedRows (rowView config model) rows ]
 
 
+{-| `tableView` with a move column: up places a row directly above the row
+before it, down directly below the row after it. `ordered` is the whole list in
+rank order and `shown` the slice rendered (one page of it), so the neighbours
+come from the whole list: the first row of a page moves above the last row of
+the page before.
+-}
+rankedTableView : Config -> Model -> List Catalog.Task -> List Catalog.Task -> Html Msg
+rankedTableView config model ordered shown =
+    let
+        around =
+            neighbours ordered
+    in
+    table [ class "task-table" ]
+        [ Catalog.keyedRows (\t -> rowWith [ moveCell (Dict.get t.uuid around) t ] config model t) shown ]
+
+
+type alias Neighbours =
+    { above : Maybe String, below : Maybe String }
+
+
+neighbours : List Catalog.Task -> Dict String Neighbours
+neighbours ordered =
+    let
+        ids =
+            List.map .uuid ordered
+
+        aboves =
+            Nothing :: List.map Just ids
+
+        belows =
+            List.drop 1 (List.map Just ids) ++ [ Nothing ]
+    in
+    List.map3 (\id a b -> ( id, { above = a, below = b } )) ids aboves belows
+        |> Dict.fromList
+
+
+moveCell : Maybe Neighbours -> Catalog.Task -> Html Msg
+moveCell around t =
+    let
+        n =
+            Maybe.withDefault { above = Nothing, below = Nothing } around
+    in
+    td [ class "c-move" ]
+        [ moveBtn "chevron-up" "Move up" (Maybe.map (Move t.uuid << Before) n.above)
+        , moveBtn "chevron-down" "Move down" (Maybe.map (Move t.uuid << After) n.below)
+        ]
+
+
+{-| Disabled, with no handler, at the end of the list it would move past. -}
+moveBtn : String -> String -> Maybe Msg -> Html Msg
+moveBtn iconName label msg =
+    button
+        ([ class "btn ghost move-btn"
+         , type_ "button"
+         , A.attribute "aria-label" label
+         , A.title label
+         , disabled (msg == Nothing)
+         ]
+            ++ (Maybe.map (onClick >> List.singleton) msg |> Maybe.withDefault [])
+        )
+        [ Ui.icon iconName ]
+
+
 rowView : Config -> Model -> Catalog.Task -> Html Msg
-rowView config model t =
+rowView =
+    rowWith []
+
+
+{-| A row, after `leading` cells of the host table's own (the move column). -}
+rowWith : List (Html Msg) -> Config -> Model -> Catalog.Task -> Html Msg
+rowWith leading config model t =
     let
         copyStage =
             model.copyUi
@@ -529,18 +852,19 @@ rowView config model t =
                     )
     in
     Html.tr [ class t.cardClass ]
-        ([ td [ class "c-copyid" ]
-            [ Catalog.copyIdButton CopyUuid copyStage t ]
-         , td [ class "c-desc" ]
-            [ div [ class "desc-line" ] [ titleView t ]
-            , Catalog.flowCrumb t
-            , blockerLine t
-            , Catalog.notesView t.notes
-            , Catalog.pillsRow t.pills
-            , Catalog.annotationsView t.annotations
-            ]
-         , td [ class "c-meta" ] [ Catalog.rawHtml (String.join " · " t.metaBits) ]
-         ]
+        (leading
+            ++ [ td [ class "c-copyid" ]
+                    [ Catalog.copyIdButton CopyUuid copyStage t ]
+               , td [ class "c-desc" ]
+                    [ div [ class "desc-line" ] [ titleView t ]
+                    , Catalog.flowCrumb t
+                    , blockerLine t
+                    , Catalog.notesView t.notes
+                    , Catalog.pillsRow t.pills
+                    , Catalog.annotationsView t.annotations
+                    ]
+               , td [ class "c-meta" ] [ Catalog.rawHtml (String.join " · " t.metaBits) ]
+               ]
             ++ (if isClosed t then
                     -- The cells stay, empty, so a closed row lines up with the
                     -- open ones around it.

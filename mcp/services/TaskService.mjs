@@ -104,6 +104,55 @@ const BULK_FILTER_KEYS = ['status', 'project', 'tag', 'search', 'gtdparent'];
 // Spec keys modify() reads besides MODIFY_ATTRS.
 const TAG_SPEC_KEYS = ['tags', 'addTags', 'removeTags'];
 
+// Taskwarrior keeps six significant digits of a numeric UDA, so a rank is only
+// stored exactly as an integer within ±RANK_LIMIT. RANK_STEP spaces neighbours
+// apart so a move usually writes only the task that moved: it takes the midpoint
+// of the gap it lands in.
+const RANK_STEP = 1024;
+const RANK_LIMIT = 999999;
+// The placements a move accepts — exactly one, naming the anchor uuid.
+const MOVE_ANCHORS = ['before', 'after'];
+// Everything a list can show: pending tasks plus wait-deferred ticklers.
+const FILTER_ORDERABLE = ['(', `status:${STATUS.PENDING}`, 'or', `status:${STATUS.WAITING}`, ')'];
+
+const hasRank = (task) => typeof task.rank === 'number';
+
+// The work order: rank ascending, every unranked task after the ranked ones by
+// urgency (highest first), uuid as the final tiebreak so the order is total.
+function byWorkOrder(a, b) {
+  if (hasRank(a) !== hasRank(b)) return hasRank(a) ? -1 : 1;
+  return (
+    (hasRank(a) ? a.rank - b.rank : 0) ||
+    (b.urgency || 0) - (a.urgency || 0) ||
+    a.uuid.localeCompare(b.uuid)
+  );
+}
+
+// An integer strictly between two neighbours' ranks (either may be absent: the
+// top or the bottom of the ranked run), or null when there is no room left and
+// the run must be respread first.
+function rankBetween(above, below) {
+  if (above === undefined && below === undefined) return RANK_STEP;
+  if (above === undefined) return openEnd(below, -1);
+  if (below === undefined) return openEnd(above, 1);
+  return below - above < 2 ? null : Math.floor((above + below) / 2);
+}
+
+// One step past `edge` toward the ±RANK_LIMIT bound `direction` points at. The
+// step shrinks as the bound nears, and runs out (null) before crossing it.
+function openEnd(edge, direction) {
+  const room = RANK_LIMIT - direction * edge;
+  const step = Math.min(RANK_STEP, Math.floor(room / 2));
+  return step < 1 ? null : edge + direction * step;
+}
+
+// The index a moved task takes in `order`.
+function gapBeside(order, anchorUuid, anchorRef, placement) {
+  const at = order.findIndex((t) => t.uuid === anchorUuid);
+  if (at === -1) throw invalidMove(`anchor ${anchorRef} is not on any open list`);
+  return placement.before ? at : at + 1;
+}
+
 // Project a task down to a chosen set of fields (compact listing). `uuid` is
 // always retained so the trimmed row is still actionable; unknown/absent keys
 // are simply skipped.
@@ -276,6 +325,17 @@ function invalidStage() {
   return err;
 }
 
+// Marks a rejection caused by a move that names no anchor, both anchors, the
+// task itself, or an anchor on no open list — a bad request, so a transport
+// answers 400.
+export const ERR_INVALID_MOVE = 'INVALID_MOVE';
+
+function invalidMove(reason) {
+  const err = new Error(`move: ${reason}`);
+  err.code = ERR_INVALID_MOVE;
+  return err;
+}
+
 function invalidBucket(verb, buckets) {
   const err = new Error(`${verb}: bucket must be one of ${[...buckets].join(', ')}`);
   err.code = ERR_INVALID_BUCKET;
@@ -393,6 +453,8 @@ const LEADING_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*/;
  */
 export class TaskService {
   #columnsPromise;
+  // The tail of the move() chain; see move() for why moves run one at a time.
+  #moveQueue = Promise.resolve();
   // An injected taskrc wins (the test harness and the e2e server pass a
   // disposable store); otherwise the configured store answers — never the
   // checkout's position on disk. See config.mjs.
@@ -1209,6 +1271,97 @@ export class TaskService {
    */
   flowStages() {
     return [...FLOW_STAGES];
+  }
+
+  /**
+   * Place a task directly above (`before`) or below (`after`) an anchor task in
+   * the work order (byWorkOrder), by giving it a rank in the gap there. The
+   * order is global — every pending task and ticklers too — so a move reads the
+   * same in any filtered list both tasks appear in.
+   *
+   * Unranked tasks have no number to land between, so before a move the run of
+   * unranked tasks down to the gap is ranked in its current (urgency) order:
+   * the tasks the moved one passes keep their places. When a gap has closed,
+   * every ranked task is respread first.
+   *
+   * Moves run one at a time: each reads the whole order and may write several
+   * ranks, so two interleaved moves would each land on a stale order.
+   */
+  move(uuid, placement = {}) {
+    const run = this.#moveQueue.then(() => this.#move(uuid, placement));
+    this.#moveQueue = run.catch(() => {});
+    return run;
+  }
+
+  async #move(uuid, placement) {
+    const anchorRef = this.#assertPlacement(placement);
+    const task = await this.#resolve(uuid);
+    const anchor = await this.#resolve(anchorRef);
+    if (task.uuid === anchor.uuid) throw invalidMove('a task cannot be anchored on itself');
+    const order = await this.#workOrderWithout(task.uuid);
+    const gap = gapBeside(order, anchor.uuid, anchorRef, placement);
+    const rank = await this.#rankForGap(order, gap);
+    return this.#writeRank(task.uuid, rank);
+  }
+
+  #assertPlacement(placement) {
+    const named = MOVE_ANCHORS.filter((key) => placement[key] != null);
+    if (named.length !== 1) throw invalidMove(`name exactly one of ${MOVE_ANCHORS.join(', ')}`);
+    return placement[named[0]];
+  }
+
+  async #resolve(ref) {
+    const [task] = await this.get(ref);
+    if (!task) throw taskNotFound(ref);
+    return task;
+  }
+
+  async #workOrderWithout(uuid) {
+    const orderable = await this.export([RC_CONTEXT_NONE, ...FILTER_ORDERABLE]);
+    return orderable.filter((t) => t.uuid !== uuid).sort(byWorkOrder);
+  }
+
+  // The rank for a task inserted at `gap` (the index it will take in `order`).
+  async #rankForGap(order, gap) {
+    await this.#rankThrough(order, gap - 1);
+    return this.#fit(order, gap);
+  }
+
+  // Rank every unranked task in `order` up to index `last`, in place, each just
+  // below the one before it. Unranked tasks sort after ranked ones, so they are
+  // the tail and this only extends the ranked run.
+  async #rankThrough(order, last) {
+    for (let i = order.findIndex((t) => !hasRank(t)); i !== -1 && i <= last; i++) {
+      order[i] = await this.#writeRank(order[i].uuid, await this.#fit(order, i));
+    }
+  }
+
+  // A rank between order[gap - 1] and order[gap] (an absent or unranked one
+  // leaves that side open), respreading the ranked run when the gap is closed.
+  async #fit(order, gap) {
+    const between = () => rankBetween(order[gap - 1]?.rank, order[gap]?.rank);
+    let rank = between();
+    if (rank === null) {
+      await this.#respread(order);
+      rank = between();
+    }
+    if (rank === null) throw invalidMove('no room left in the work order');
+    return rank;
+  }
+
+  // Re-space every ranked task in `order` evenly, in place. The step narrows when
+  // the run is too long for RANK_STEP to fit within RANK_LIMIT.
+  async #respread(order) {
+    const ranked = order.filter(hasRank);
+    const step = Math.min(RANK_STEP, Math.floor(RANK_LIMIT / (ranked.length + 1)));
+    for (const [i, task] of ranked.entries()) {
+      const rank = (i + 1) * step;
+      if (task.rank !== rank) Object.assign(task, await this.#writeRank(task.uuid, rank));
+    }
+  }
+
+  #writeRank(uuid, rank) {
+    return this.#command(uuid, 'modify', [`rank:${rank}`]);
   }
 
   async projects() {

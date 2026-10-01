@@ -15,6 +15,7 @@ module Api exposing
     , patchTask
     , setWaiting
     , setFlowStage
+    , moveTask
     , httpErrorLabel
     , optionalField
     )
@@ -146,6 +147,13 @@ stopTask toMsg id =
 annotateTask : (Result Http.Error () -> msg) -> String -> String -> Cmd msg
 annotateTask toMsg id note =
     postAction toMsg (taskUrl id ++ "/annotate") (E.object [ ( "note", E.string note ) ])
+
+
+{-| Place a task directly above (`"before"`) or below (`"after"`) the anchor
+task in the work order. -}
+moveTask : (Result Http.Error () -> msg) -> String -> String -> String -> Cmd msg
+moveTask toMsg id placement anchorId =
+    postAction toMsg (taskUrl id ++ "/move") (E.object [ ( placement, E.string anchorId ) ])
 
 
 tickTask : (Result Http.Error () -> msg) -> String -> String -> Cmd msg

@@ -1,7 +1,7 @@
 -- SPDX-License-Identifier: AGPL-3.0-only
 -- Copyright (c) 2026 Galileo Sanchez
 
-module Dashboard exposing (main)
+port module Dashboard exposing (main)
 
 {-| The homepage: one filterable catalog of every pending task, plus the pinned
 in-progress section.
@@ -29,6 +29,21 @@ offer only what exists in the *current* bucket (not every bucket unioned); a
 filter that no longer matches any present value is treated as "All" at render
 time (`Catalog.effectiveProject`/`effectiveTag`). "Reset" clears the active chip
 back to defaults.
+
+**The list is paged** — 5 / 10 / 50 / all rows, 5 by default. The size is one
+choice for the whole dashboard and the one thing here that survives a refresh:
+the host page hands the stored choice in as a flag and keeps each new one
+through the `savePageSize` port (localStorage). A stored value that is not one
+of the sizes reads as the default. The open page is per chip and in-memory, and
+any change to what the list holds — a filter, the sort, the search, Reset —
+goes back to page one.
+
+**Sorted by rank (the default), each row can be moved up or down.** The move
+shows at once: the table hands back `Reordered`, and the chip's rows are
+renumbered locally (`CatalogTable.movedRanks`) while the write is in flight; the
+reload after it brings the stored ranks. The neighbours a move is relative to
+come from the whole filtered list, not the open page, so a row at the top of a
+page moves onto the page before.
 
 -}
 
@@ -81,6 +96,8 @@ untouched chip has no entry and reads back as `CatalogTable.defaultFilters`. -}
 type alias View =
     { state : String
     , filters : Dict String Filters
+    , pageSize : CatalogTable.PageSize
+    , pages : Dict String Int
     }
 
 
@@ -94,26 +111,47 @@ type alias State =
     }
 
 
+{-| `Loading` holds the page size from the flags until the first payload. -}
 type Model
-    = Loading
+    = Loading CatalogTable.PageSize
     | Failed String
     | Loaded State
 
 
-init : () -> ( Model, Cmd Msg )
-init _ =
-    ( Loading, fetchDashboard )
+{-| The flags carry `pageSize`: the stored choice, or null when there is none
+(or storage is unavailable). Anything unreadable falls back to the default.
+-}
+init : D.Value -> ( Model, Cmd Msg )
+init flags =
+    ( Loading (storedPageSize flags), fetchDashboard )
 
 
-initialView : View
-initialView =
-    { state = defaultState, filters = Dict.empty }
+storedPageSize : D.Value -> CatalogTable.PageSize
+storedPageSize flags =
+    D.decodeValue (D.field "pageSize" D.string) flags
+        |> Result.toMaybe
+        |> Maybe.andThen CatalogTable.pageSizeFromKey
+        |> Maybe.withDefault CatalogTable.defaultPageSize
+
+
+{-| Keep the page size across visits; the host page writes it to localStorage. -}
+port savePageSize : String -> Cmd msg
+
+
+initialView : CatalogTable.PageSize -> View
+initialView pageSize =
+    { state = defaultState, filters = Dict.empty, pageSize = pageSize, pages = Dict.empty }
 
 
 {-| The filters in force for the active chip; an untouched chip is at defaults. -}
 activeFilters : View -> Filters
 activeFilters v =
     Dict.get v.state v.filters |> Maybe.withDefault CatalogTable.defaultFilters
+
+
+activePager : View -> CatalogTable.Pager
+activePager v =
+    { size = v.pageSize, page = Dict.get v.state v.pages |> Maybe.withDefault 0 }
 
 
 
@@ -186,16 +224,18 @@ type Msg
     | SetSort String
     | SetQuery String
     | ResetFilters
+    | SetPageSize CatalogTable.PageSize
+    | SetPage Int
     | TableMsg CatalogTable.Msg
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case ( msg, model ) of
-        ( GotModel (Ok payload), Loading ) ->
-            ( Loaded (freshState payload), Cmd.none )
+        ( GotModel (Ok payload), Loading pageSize ) ->
+            ( Loaded (freshState pageSize payload), Cmd.none )
 
-        ( GotModel (Err err), Loading ) ->
+        ( GotModel (Err err), Loading _ ) ->
             ( Failed (Api.httpErrorLabel err), Cmd.none )
 
         ( Reloaded (Ok payload), Loaded state ) ->
@@ -220,13 +260,13 @@ update msg model =
             ( model, Cmd.none )
 
 
-freshState : Payload -> State
-freshState payload =
+freshState : CatalogTable.PageSize -> Payload -> State
+freshState pageSize payload =
     { dateStr = payload.dateStr
     , inProgress = payload.inProgress
     , states = payload.states
     , counts = payload.counts
-    , view = initialView
+    , view = initialView pageSize
     , table = CatalogTable.init
     }
 
@@ -250,25 +290,35 @@ updateLoaded msg state =
             ( Loaded (mapFilters (\f -> { f | query = raw }) state), Cmd.none )
 
         ResetFilters ->
-            -- Drop the active chip's entry; it reads back as the defaults
-            -- (All project / All tag / empty search / default sort).
-            ( Loaded (mapView (\v -> { v | filters = Dict.remove v.state v.filters }) state), Cmd.none )
+            ( Loaded (resetFilters state), Cmd.none )
+
+        SetPageSize size ->
+            -- Every chip's open page means something else at a new size, so all
+            -- of them start over.
+            ( Loaded (mapView (\v -> { v | pageSize = size, pages = Dict.empty }) state)
+            , savePageSize (CatalogTable.pageSizeKey size)
+            )
+
+        SetPage page ->
+            ( Loaded (mapView (\v -> { v | pages = Dict.insert v.state page v.pages }) state), Cmd.none )
 
         TableMsg sub ->
             let
                 ( tableModel, cmd, out ) =
                     CatalogTable.update sub state.table
-            in
-            ( Loaded { state | table = tableModel }
-            , Cmd.batch
-                [ Cmd.map TableMsg cmd
-                , if out == CatalogTable.Reload then
-                    reload
 
-                  else
-                    Cmd.none
-                ]
-            )
+                next =
+                    { state | table = tableModel }
+            in
+            case out of
+                CatalogTable.Reload ->
+                    ( Loaded next, Cmd.batch [ Cmd.map TableMsg cmd, reload ] )
+
+                CatalogTable.Reordered uuid placement ->
+                    ( Loaded (showMove uuid placement next), Cmd.map TableMsg cmd )
+
+                _ ->
+                    ( Loaded next, Cmd.map TableMsg cmd )
 
         GotModel _ ->
             ( Loaded state, Cmd.none )
@@ -284,10 +334,38 @@ mapView f state =
 
 
 {-| Update the active chip's filters in place, seeding from the defaults for a
-chip touched for the first time. -}
+chip touched for the first time. The list changes with them, so the chip goes
+back to its first page. -}
 mapFilters : (Filters -> Filters) -> State -> State
 mapFilters f state =
-    mapView (\v -> { v | filters = Dict.insert v.state (f (activeFilters v)) v.filters }) state
+    state
+        |> mapView (\v -> { v | filters = Dict.insert v.state (f (activeFilters v)) v.filters })
+        |> toFirstPage
+
+
+toFirstPage : State -> State
+toFirstPage =
+    mapView (\v -> { v | pages = Dict.remove v.state v.pages })
+
+
+{-| Drop the active chip's filters; it reads back as the defaults (All project /
+All tag / empty search / default sort), on its first page. -}
+resetFilters : State -> State
+resetFilters state =
+    state
+        |> mapView (\v -> { v | filters = Dict.remove v.state v.filters })
+        |> toFirstPage
+
+
+{-| Show a move before the server answers: renumber the active chip's list into
+its new order, wherever its rows sit in the buckets. -}
+showMove : String -> CatalogTable.Placement -> State -> State
+showMove uuid placement state =
+    let
+        renumber =
+            CatalogTable.movedRanks uuid placement (catalogRows state)
+    in
+    { state | states = Dict.map (\_ rows -> List.map renumber rows) state.states }
 
 
 {-| Surface a failed refetch where the table's own write failures already show. -}
@@ -385,13 +463,28 @@ filteredCounts state =
 
 
 
+{-| The active chip's list as the catalog shows it: its bucket, filtered and
+sorted — every page of it. -}
+catalogRows : State -> List DashTask
+catalogRows state =
+    let
+        bucketRows =
+            rowsForState state.view.state state.states
+    in
+    CatalogTable.selectRows (activeFilters state.view)
+        (Catalog.projectOptions bucketRows)
+        (Catalog.tagOptions bucketRows)
+        bucketRows
+
+
+
 -- VIEW
 
 
 view : Model -> Html Msg
 view model =
     case model of
-        Loading ->
+        Loading _ ->
             div [ class "toolbar" ] [ Html.strong [] [ text "Loading…" ] ]
 
         Failed message ->
@@ -459,7 +552,13 @@ listSection state opts tags =
             activeFilters state.view
 
         rows =
-            CatalogTable.selectRows af opts tags (rowsForState state.view.state state.states)
+            catalogRows state
+
+        pager =
+            activePager state.view
+
+        shown =
+            CatalogTable.pageSlice pager rows
 
         rowOpts =
             { showNext = state.view.state /= "next"
@@ -492,8 +591,11 @@ listSection state opts tags =
                         )
                     ]
 
+            else if CatalogTable.sortsByRank af then
+                Html.map TableMsg (CatalogTable.rankedTableView (tableConfig rowOpts) state.table rows shown)
+
             else
-                Html.map TableMsg (CatalogTable.tableView (tableConfig rowOpts) state.table rows)
+                Html.map TableMsg (CatalogTable.tableView (tableConfig rowOpts) state.table shown)
     in
     section []
         [ h2 [] [ text "Catalog" ]
@@ -502,7 +604,17 @@ listSection state opts tags =
             , CatalogTable.filterControls filterMsgs af opts tags
             ]
         , body
+        , if List.isEmpty rows then
+            text ""
+
+          else
+            CatalogTable.pagerControls pagerMsgs pager (List.length rows)
         ]
+
+
+pagerMsgs : CatalogTable.PagerMsgs Msg
+pagerMsgs =
+    { setSize = SetPageSize, setPage = SetPage }
 
 
 filterMsgs : CatalogTable.FilterMsgs Msg
@@ -545,7 +657,7 @@ stateChip v counts s =
 -- MAIN
 
 
-main : Program () Model Msg
+main : Program D.Value Model Msg
 main =
     Browser.element
         { init = init

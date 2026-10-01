@@ -289,6 +289,12 @@ iconBody name =
         "square" ->
             "<rect x=\"6\" y=\"6\" width=\"12\" height=\"12\" rx=\"1.5\"/>"
 
+        "chevron-up" ->
+            "<path d=\"M6 15l6-6 6 6\"/>"
+
+        "chevron-down" ->
+            "<path d=\"M6 9l6 6 6-6\"/>"
+
         "arrow-right" ->
             "<path d=\"M5 12h14\"/><path d=\"M13 6l6 6-6 6\"/>"
 
