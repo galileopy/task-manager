@@ -101,6 +101,73 @@ test('the card filter narrows the board and is kept in the querystring', async (
   await expect(openTitles(page)).toHaveText([onB.title]);
 });
 
+// A ticket on a card, filed under a project, then moved to its stage — filing
+// first, since a merged ticket is completed.
+async function projectTicket(request, title, cardId, project, stage) {
+  const t = await seed.child(request, title, cardId);
+  const patched = await request.patch(`/api/v1/tasks/${t.id}`, { data: { projectId: project } });
+  expect(patched.ok()).toBeTruthy();
+  await setFlowStage(request, t.id, stage);
+  return t;
+}
+
+test('hiding finished projects drops a project whose tickets are all merged, and keeps one with open work whole', async ({ page, request }) => {
+  const stamp = Date.now();
+  const card = await seed.reference(request, `card ${stamp}`);
+  const finishedA = await projectTicket(request, `finished A ${stamp}`, card.id, `done${stamp}`, 'merged');
+  const finishedB = await projectTicket(request, `finished B ${stamp}`, card.id, `done${stamp}`, 'merged');
+  const open = await projectTicket(request, `open ${stamp}`, card.id, `live${stamp}`, 'refined');
+  const shipped = await projectTicket(request, `shipped ${stamp}`, card.id, `live${stamp}`, 'merged');
+
+  await page.goto(`/flow.html?card=${card.id}`);
+  // Default off: the board is unchanged.
+  await expect(page.getByLabel('Hide finished projects')).not.toBeChecked();
+  await expect(page.locator('.js-flow-tile')).toHaveCount(4);
+  await expect(page.locator('.js-flow-total')).toHaveText('4 tickets');
+
+  await page.getByLabel('Hide finished projects').check();
+
+  await expect(tile(page, finishedA.title)).toHaveCount(0);
+  await expect(tile(page, finishedB.title)).toHaveCount(0);
+  // A project with an open ticket stays whole, its merged tile included.
+  await expect(tile(page, open.title)).toBeVisible();
+  await expect(tile(page, shipped.title)).toBeVisible();
+  // Counts reflect what is shown.
+  await expect(column(page, 'merged').locator('.js-flow-count')).toHaveText('1');
+  await expect(page.locator('.js-flow-total')).toHaveText('2 tickets');
+  // Kept in the querystring beside the card filter, so a reload keeps it.
+  await expect(page).toHaveURL(`/flow.html?card=${card.id}&finished=hide`);
+  await page.reload();
+  await expect(page.getByLabel('Hide finished projects')).toBeChecked();
+  await expect(page.locator('.js-flow-tile')).toHaveCount(2);
+
+  // Off again: the finished project returns.
+  await page.getByLabel('Hide finished projects').uncheck();
+  await expect(tile(page, finishedA.title)).toBeVisible();
+  await expect(column(page, 'merged').locator('.js-flow-count')).toHaveText('3');
+  await expect(page.locator('.js-flow-total')).toHaveText('4 tickets');
+  await expect(page).toHaveURL(`/flow.html?card=${card.id}`);
+});
+
+test('tickets with no project group as one bucket when hiding finished projects', async ({ page, request }) => {
+  const stamp = Date.now();
+  const card = await seed.reference(request, `card ${stamp}`);
+  const merged = await stagedChild(request, `loose merged ${stamp}`, card.id, 'merged');
+  const open = await stagedChild(request, `loose open ${stamp}`, card.id, 'queued');
+
+  await page.goto(`/flow.html?card=${card.id}&finished=hide`);
+
+  // One open ticket keeps the whole no-project bucket visible.
+  await expect(tile(page, open.title)).toBeVisible();
+  await expect(tile(page, merged.title)).toBeVisible();
+
+  // Merge the open one too: the bucket is finished, and it goes.
+  await setFlowStage(request, open.id, 'merged');
+  await page.reload();
+  await expect(page.locator('.js-flow-tile')).toHaveCount(0);
+  await expect(page.locator('.js-flow-total')).toHaveText('0 tickets');
+});
+
 test('a merged ticket stays on the board as done, with nothing left to advance', async ({ page, request }) => {
   const stamp = Date.now();
   const card = await seed.reference(request, `card ${stamp}`);

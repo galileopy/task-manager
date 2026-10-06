@@ -519,11 +519,11 @@ function _Debug_crash_UNUSED(identifier, fact1, fact2, fact3, fact4)
 
 function _Debug_regionToString(region)
 {
-	if (region.aj.K === region.aw.K)
+	if (region.al.N === region.ax.N)
 	{
-		return 'on line ' + region.aj.K;
+		return 'on line ' + region.al.N;
 	}
-	return 'on lines ' + region.aj.K + ' through ' + region.aw.K;
+	return 'on lines ' + region.al.N + ' through ' + region.ax.N;
 }
 
 
@@ -1857,9 +1857,9 @@ var _Platform_worker = F4(function(impl, flagDecoder, debugMetadata, args)
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.bz,
-		impl.bZ,
-		impl.bT,
+		impl.bA,
+		impl.b_,
+		impl.bU,
 		function() { return function() {} }
 	);
 });
@@ -2719,9 +2719,9 @@ var _VirtualDom_mapEventTuple = F2(function(func, tuple)
 var _VirtualDom_mapEventRecord = F2(function(func, record)
 {
 	return {
-		U: func(record.U),
-		ak: record.ak,
-		ae: record.ae
+		X: func(record.X),
+		am: record.am,
+		ag: record.ag
 	}
 });
 
@@ -2989,11 +2989,11 @@ function _VirtualDom_makeCallback(eventNode, initialHandler)
 		// 3 = Custom
 
 		var value = result.a;
-		var message = !tag ? value : tag < 3 ? value.a : value.U;
-		var stopPropagation = tag == 1 ? value.b : tag == 3 && value.ak;
+		var message = !tag ? value : tag < 3 ? value.a : value.X;
+		var stopPropagation = tag == 1 ? value.b : tag == 3 && value.am;
 		var currentEventNode = (
 			stopPropagation && event.stopPropagation(),
-			(tag == 2 ? value.b : tag == 3 && value.ae) && event.preventDefault(),
+			(tag == 2 ? value.b : tag == 3 && value.ag) && event.preventDefault(),
 			eventNode
 		);
 		var tagger;
@@ -3943,11 +3943,11 @@ var _Browser_element = _Debugger_element || F4(function(impl, flagDecoder, debug
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.bz,
-		impl.bZ,
-		impl.bT,
+		impl.bA,
+		impl.b_,
+		impl.bU,
 		function(sendToApp, initialModel) {
-			var view = impl.b_;
+			var view = impl.b$;
 			/**/
 			var domNode = args['node'];
 			//*/
@@ -3979,12 +3979,12 @@ var _Browser_document = _Debugger_document || F4(function(impl, flagDecoder, deb
 	return _Platform_initialize(
 		flagDecoder,
 		args,
-		impl.bz,
-		impl.bZ,
-		impl.bT,
+		impl.bA,
+		impl.b_,
+		impl.bU,
 		function(sendToApp, initialModel) {
-			var divertHrefToApp = impl.ai && impl.ai(sendToApp)
-			var view = impl.b_;
+			var divertHrefToApp = impl.ak && impl.ak(sendToApp)
+			var view = impl.b$;
 			var title = _VirtualDom_doc.title;
 			var bodyNode = _VirtualDom_doc.body;
 			var currNode = _VirtualDom_virtualize(bodyNode);
@@ -3992,12 +3992,12 @@ var _Browser_document = _Debugger_document || F4(function(impl, flagDecoder, deb
 			{
 				_VirtualDom_divertHrefToApp = divertHrefToApp;
 				var doc = view(model);
-				var nextNode = _VirtualDom_node('body')(_List_Nil)(doc.aq);
+				var nextNode = _VirtualDom_node('body')(_List_Nil)(doc.ar);
 				var patches = _VirtualDom_diff(currNode, nextNode);
 				bodyNode = _VirtualDom_applyPatches(bodyNode, currNode, patches, sendToApp);
 				currNode = nextNode;
 				_VirtualDom_divertHrefToApp = 0;
-				(title !== doc.bX) && (_VirtualDom_doc.title = title = doc.bX);
+				(title !== doc.bY) && (_VirtualDom_doc.title = title = doc.bY);
 			});
 		}
 	);
@@ -4053,12 +4053,12 @@ function _Browser_makeAnimator(model, draw)
 
 function _Browser_application(impl)
 {
-	var onUrlChange = impl.bG;
-	var onUrlRequest = impl.bH;
+	var onUrlChange = impl.bH;
+	var onUrlRequest = impl.bI;
 	var key = function() { key.a(onUrlChange(_Browser_getUrl())); };
 
 	return _Browser_document({
-		ai: function(sendToApp)
+		ak: function(sendToApp)
 		{
 			key.a = sendToApp;
 			_Browser_window.addEventListener('popstate', key);
@@ -4074,9 +4074,9 @@ function _Browser_application(impl)
 					var next = $elm$url$Url$fromString(href).a;
 					sendToApp(onUrlRequest(
 						(next
-							&& curr.aU === next.aU
-							&& curr.aE === next.aE
-							&& curr.aQ.a === next.aQ.a
+							&& curr.aV === next.aV
+							&& curr.aF === next.aF
+							&& curr.aR.a === next.aR.a
 						)
 							? $elm$browser$Browser$Internal(next)
 							: $elm$browser$Browser$External(href)
@@ -4084,13 +4084,13 @@ function _Browser_application(impl)
 				}
 			});
 		},
-		bz: function(flags)
+		bA: function(flags)
 		{
-			return A3(impl.bz, flags, _Browser_getUrl(), key);
+			return A3(impl.bA, flags, _Browser_getUrl(), key);
 		},
+		b$: impl.b$,
 		b_: impl.b_,
-		bZ: impl.bZ,
-		bT: impl.bT
+		bU: impl.bU
 	});
 }
 
@@ -4156,17 +4156,17 @@ var _Browser_decodeEvent = F2(function(decoder, event)
 function _Browser_visibilityInfo()
 {
 	return (typeof _VirtualDom_doc.hidden !== 'undefined')
-		? { bw: 'hidden', bk: 'visibilitychange' }
+		? { bx: 'hidden', bl: 'visibilitychange' }
 		:
 	(typeof _VirtualDom_doc.mozHidden !== 'undefined')
-		? { bw: 'mozHidden', bk: 'mozvisibilitychange' }
+		? { bx: 'mozHidden', bl: 'mozvisibilitychange' }
 		:
 	(typeof _VirtualDom_doc.msHidden !== 'undefined')
-		? { bw: 'msHidden', bk: 'msvisibilitychange' }
+		? { bx: 'msHidden', bl: 'msvisibilitychange' }
 		:
 	(typeof _VirtualDom_doc.webkitHidden !== 'undefined')
-		? { bw: 'webkitHidden', bk: 'webkitvisibilitychange' }
-		: { bw: 'hidden', bk: 'visibilitychange' };
+		? { bx: 'webkitHidden', bl: 'webkitvisibilitychange' }
+		: { bx: 'hidden', bl: 'visibilitychange' };
 }
 
 
@@ -4247,12 +4247,12 @@ var _Browser_call = F2(function(functionName, id)
 function _Browser_getViewport()
 {
 	return {
-		a$: _Browser_getScene(),
-		ba: {
-			bc: _Browser_window.pageXOffset,
-			bd: _Browser_window.pageYOffset,
-			bb: _Browser_doc.documentElement.clientWidth,
-			aC: _Browser_doc.documentElement.clientHeight
+		a0: _Browser_getScene(),
+		bb: {
+			bd: _Browser_window.pageXOffset,
+			be: _Browser_window.pageYOffset,
+			bc: _Browser_doc.documentElement.clientWidth,
+			aD: _Browser_doc.documentElement.clientHeight
 		}
 	};
 }
@@ -4262,8 +4262,8 @@ function _Browser_getScene()
 	var body = _Browser_doc.body;
 	var elem = _Browser_doc.documentElement;
 	return {
-		bb: Math.max(body.scrollWidth, body.offsetWidth, elem.scrollWidth, elem.offsetWidth, elem.clientWidth),
-		aC: Math.max(body.scrollHeight, body.offsetHeight, elem.scrollHeight, elem.offsetHeight, elem.clientHeight)
+		bc: Math.max(body.scrollWidth, body.offsetWidth, elem.scrollWidth, elem.offsetWidth, elem.clientWidth),
+		aD: Math.max(body.scrollHeight, body.offsetHeight, elem.scrollHeight, elem.offsetHeight, elem.clientHeight)
 	};
 }
 
@@ -4286,15 +4286,15 @@ function _Browser_getViewportOf(id)
 	return _Browser_withNode(id, function(node)
 	{
 		return {
-			a$: {
-				bb: node.scrollWidth,
-				aC: node.scrollHeight
+			a0: {
+				bc: node.scrollWidth,
+				aD: node.scrollHeight
 			},
-			ba: {
-				bc: node.scrollLeft,
-				bd: node.scrollTop,
-				bb: node.clientWidth,
-				aC: node.clientHeight
+			bb: {
+				bd: node.scrollLeft,
+				be: node.scrollTop,
+				bc: node.clientWidth,
+				aD: node.clientHeight
 			}
 		};
 	});
@@ -4324,18 +4324,18 @@ function _Browser_getElement(id)
 		var x = _Browser_window.pageXOffset;
 		var y = _Browser_window.pageYOffset;
 		return {
-			a$: _Browser_getScene(),
-			ba: {
-				bc: x,
-				bd: y,
-				bb: _Browser_doc.documentElement.clientWidth,
-				aC: _Browser_doc.documentElement.clientHeight
+			a0: _Browser_getScene(),
+			bb: {
+				bd: x,
+				be: y,
+				bc: _Browser_doc.documentElement.clientWidth,
+				aD: _Browser_doc.documentElement.clientHeight
 			},
-			bs: {
-				bc: x + rect.left,
-				bd: y + rect.top,
-				bb: rect.width,
-				aC: rect.height
+			bt: {
+				bd: x + rect.left,
+				be: y + rect.top,
+				bc: rect.width,
+				aD: rect.height
 			}
 		};
 	});
@@ -4380,25 +4380,25 @@ var _Http_toTask = F3(function(router, toTask, request)
 	return _Scheduler_binding(function(callback)
 	{
 		function done(response) {
-			callback(toTask(request.aa.a(response)));
+			callback(toTask(request.ac.a(response)));
 		}
 
 		var xhr = new XMLHttpRequest();
 		xhr.addEventListener('error', function() { done($elm$http$Http$NetworkError_); });
 		xhr.addEventListener('timeout', function() { done($elm$http$Http$Timeout_); });
-		xhr.addEventListener('load', function() { done(_Http_toResponse(request.aa.b, xhr)); });
-		$elm$core$Maybe$isJust(request.bY) && _Http_track(router, xhr, request.bY.a);
+		xhr.addEventListener('load', function() { done(_Http_toResponse(request.ac.b, xhr)); });
+		$elm$core$Maybe$isJust(request.bZ) && _Http_track(router, xhr, request.bZ.a);
 
 		try {
-			xhr.open(request.bD, request.an, true);
+			xhr.open(request.bE, request.ao, true);
 		} catch (e) {
-			return done($elm$http$Http$BadUrl_(request.an));
+			return done($elm$http$Http$BadUrl_(request.ao));
 		}
 
 		_Http_configureRequest(xhr, request);
 
-		request.aq.a && xhr.setRequestHeader('Content-Type', request.aq.a);
-		xhr.send(request.aq.b);
+		request.ar.a && xhr.setRequestHeader('Content-Type', request.ar.a);
+		xhr.send(request.ar.b);
 
 		return function() { xhr.c = true; xhr.abort(); };
 	});
@@ -4409,13 +4409,13 @@ var _Http_toTask = F3(function(router, toTask, request)
 
 function _Http_configureRequest(xhr, request)
 {
-	for (var headers = request.bv; headers.b; headers = headers.b) // WHILE_CONS
+	for (var headers = request.bw; headers.b; headers = headers.b) // WHILE_CONS
 	{
 		xhr.setRequestHeader(headers.a.a, headers.a.b);
 	}
-	xhr.timeout = request.bW.a || 0;
-	xhr.responseType = request.aa.d;
-	xhr.withCredentials = request.bg;
+	xhr.timeout = request.bX.a || 0;
+	xhr.responseType = request.ac.d;
+	xhr.withCredentials = request.bh;
 }
 
 
@@ -4436,10 +4436,10 @@ function _Http_toResponse(toBody, xhr)
 function _Http_toMetadata(xhr)
 {
 	return {
-		an: xhr.responseURL,
-		bR: xhr.status,
-		bS: xhr.statusText,
-		bv: _Http_parseHeaders(xhr.getAllResponseHeaders())
+		ao: xhr.responseURL,
+		bS: xhr.status,
+		bT: xhr.statusText,
+		bw: _Http_parseHeaders(xhr.getAllResponseHeaders())
 	};
 }
 
@@ -4534,15 +4534,15 @@ function _Http_track(router, xhr, tracker)
 	xhr.upload.addEventListener('progress', function(event) {
 		if (xhr.c) { return; }
 		_Scheduler_rawSpawn(A2($elm$core$Platform$sendToSelf, router, _Utils_Tuple2(tracker, $elm$http$Http$Sending({
-			bP: event.loaded,
-			a3: event.total
+			bQ: event.loaded,
+			a4: event.total
 		}))));
 	});
 	xhr.addEventListener('progress', function(event) {
 		if (xhr.c) { return; }
 		_Scheduler_rawSpawn(A2($elm$core$Platform$sendToSelf, router, _Utils_Tuple2(tracker, $elm$http$Http$Receiving({
-			bN: event.loaded,
-			a3: event.lengthComputable ? $elm$core$Maybe$Just(event.total) : $elm$core$Maybe$Nothing
+			bO: event.loaded,
+			a4: event.lengthComputable ? $elm$core$Maybe$Just(event.total) : $elm$core$Maybe$Nothing
 		}))));
 	});
 }var $elm$core$List$cons = _List_cons;
@@ -5050,7 +5050,7 @@ var $elm$url$Url$Http = 0;
 var $elm$url$Url$Https = 1;
 var $elm$url$Url$Url = F6(
 	function (protocol, host, port_, path, query, fragment) {
-		return {aB: fragment, aE: host, aO: path, aQ: port_, aU: protocol, af: query};
+		return {aC: fragment, aF: host, aP: path, aR: port_, aV: protocol, ah: query};
 	});
 var $elm$core$String$contains = _String_contains;
 var $elm$core$String$length = _String_length;
@@ -5333,57 +5333,27 @@ var $elm$json$Json$Decode$field = _Json_decodeField;
 var $author$project$Flow$Loading = function (a) {
 	return {$: 0, a: a};
 };
-var $elm$core$List$maybeCons = F3(
-	function (f, mx, xs) {
-		var _v0 = f(mx);
-		if (!_v0.$) {
-			var x = _v0.a;
-			return A2($elm$core$List$cons, x, xs);
-		} else {
-			return xs;
-		}
-	});
-var $elm$core$List$filterMap = F2(
-	function (f, xs) {
-		return A3(
-			$elm$core$List$foldr,
-			$elm$core$List$maybeCons(f),
-			_List_Nil,
-			xs);
-	});
-var $elm$core$List$head = function (list) {
-	if (list.b) {
-		var x = list.a;
-		var xs = list.b;
-		return $elm$core$Maybe$Just(x);
-	} else {
-		return $elm$core$Maybe$Nothing;
-	}
-};
-var $author$project$Flow$nonEmpty = function (raw) {
-	return (raw === '') ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(raw);
-};
-var $author$project$Flow$cardFrom = function (search) {
-	return $elm$core$List$head(
-		A2(
-			$elm$core$List$filterMap,
-			function (pair) {
-				var _v0 = A2($elm$core$String$split, '=', pair);
-				if (((_v0.b && (_v0.a === 'card')) && _v0.b.b) && (!_v0.b.b.b)) {
-					var _v1 = _v0.b;
-					var value = _v1.a;
-					return $author$project$Flow$nonEmpty(value);
-				} else {
-					return $elm$core$Maybe$Nothing;
-				}
-			},
-			A2(
-				$elm$core$String$split,
-				'&',
-				A2($elm$core$String$dropLeft, 1, search))));
-};
 var $author$project$Flow$GotBoard = function (a) {
 	return {$: 0, a: a};
+};
+var $author$project$Flow$cardParam = function (card) {
+	if (!card.$) {
+		var uuid = card.a;
+		return _List_fromArray(
+			['card=' + uuid]);
+	} else {
+		return _List_Nil;
+	}
+};
+var $elm$core$List$isEmpty = function (xs) {
+	if (!xs.b) {
+		return true;
+	} else {
+		return false;
+	}
+};
+var $author$project$Flow$encodeQuery = function (params) {
+	return $elm$core$List$isEmpty(params) ? '' : ('?' + A2($elm$core$String$join, '&', params));
 };
 var $elm$json$Json$Decode$decodeString = _Json_runOnString;
 var $elm$http$Http$BadStatus_ = F2(
@@ -5977,7 +5947,7 @@ var $elm$http$Http$resolve = F2(
 			case 3:
 				var metadata = response.a;
 				return $elm$core$Result$Err(
-					$elm$http$Http$BadStatus(metadata.bR));
+					$elm$http$Http$BadStatus(metadata.bS));
 			default:
 				var body = response.b;
 				return A2(
@@ -6005,7 +5975,7 @@ var $elm$http$Http$Request = function (a) {
 };
 var $elm$http$Http$State = F2(
 	function (reqs, subs) {
-		return {aW: reqs, a5: subs};
+		return {aX: reqs, a6: subs};
 	});
 var $elm$http$Http$init = $elm$core$Task$succeed(
 	A2($elm$http$Http$State, $elm$core$Dict$empty, _List_Nil));
@@ -6049,7 +6019,7 @@ var $elm$http$Http$updateReqs = F3(
 					return A2(
 						$elm$core$Task$andThen,
 						function (pid) {
-							var _v4 = req.bY;
+							var _v4 = req.bZ;
 							if (_v4.$ === 1) {
 								return A3($elm$http$Http$updateReqs, router, otherCmds, reqs);
 							} else {
@@ -6079,7 +6049,25 @@ var $elm$http$Http$onEffects = F4(
 				return $elm$core$Task$succeed(
 					A2($elm$http$Http$State, reqs, subs));
 			},
-			A3($elm$http$Http$updateReqs, router, cmds, state.aW));
+			A3($elm$http$Http$updateReqs, router, cmds, state.aX));
+	});
+var $elm$core$List$maybeCons = F3(
+	function (f, mx, xs) {
+		var _v0 = f(mx);
+		if (!_v0.$) {
+			var x = _v0.a;
+			return A2($elm$core$List$cons, x, xs);
+		} else {
+			return xs;
+		}
+	});
+var $elm$core$List$filterMap = F2(
+	function (f, xs) {
+		return A3(
+			$elm$core$List$foldr,
+			$elm$core$List$maybeCons(f),
+			_List_Nil,
+			xs);
 	});
 var $elm$http$Http$maybeSend = F4(
 	function (router, desiredTracker, progress, _v0) {
@@ -6104,7 +6092,7 @@ var $elm$http$Http$onSelfMsg = F3(
 				A2(
 					$elm$core$List$filterMap,
 					A3($elm$http$Http$maybeSend, router, tracker, progress),
-					state.a5)));
+					state.a6)));
 	});
 var $elm$http$Http$Cancel = function (a) {
 	return {$: 0, a: a};
@@ -6118,14 +6106,14 @@ var $elm$http$Http$cmdMap = F2(
 			var r = cmd.a;
 			return $elm$http$Http$Request(
 				{
-					bg: r.bg,
-					aq: r.aq,
-					aa: A2(_Http_mapExpect, func, r.aa),
-					bv: r.bv,
-					bD: r.bD,
-					bW: r.bW,
-					bY: r.bY,
-					an: r.an
+					bh: r.bh,
+					ar: r.ar,
+					ac: A2(_Http_mapExpect, func, r.ac),
+					bw: r.bw,
+					bE: r.bE,
+					bX: r.bX,
+					bZ: r.bZ,
+					ao: r.ao
 				});
 		}
 	});
@@ -6148,27 +6136,27 @@ var $elm$http$Http$subscription = _Platform_leaf('Http');
 var $elm$http$Http$request = function (r) {
 	return $elm$http$Http$command(
 		$elm$http$Http$Request(
-			{bg: false, aq: r.aq, aa: r.aa, bv: r.bv, bD: r.bD, bW: r.bW, bY: r.bY, an: r.an}));
+			{bh: false, ar: r.ar, ac: r.ac, bw: r.bw, bE: r.bE, bX: r.bX, bZ: r.bZ, ao: r.ao}));
 };
 var $elm$http$Http$get = function (r) {
 	return $elm$http$Http$request(
-		{aq: $elm$http$Http$emptyBody, aa: r.aa, bv: _List_Nil, bD: 'GET', bW: $elm$core$Maybe$Nothing, bY: $elm$core$Maybe$Nothing, an: r.an});
+		{ar: $elm$http$Http$emptyBody, ac: r.ac, bw: _List_Nil, bE: 'GET', bX: $elm$core$Maybe$Nothing, bZ: $elm$core$Maybe$Nothing, ao: r.ao});
 };
 var $author$project$Api$getTasks = F3(
 	function (toMsg, decoder, url) {
 		return $elm$http$Http$get(
 			{
-				aa: A2($elm$http$Http$expectJson, toMsg, decoder),
-				an: url
+				ac: A2($elm$http$Http$expectJson, toMsg, decoder),
+				ao: url
 			});
 	});
 var $author$project$Flow$Payload = F3(
 	function (flowStages, cards, columns) {
-		return {R: cards, _: columns, S: flowStages};
+		return {T: cards, U: columns, V: flowStages};
 	});
 var $author$project$Flow$Card = F3(
 	function (uuid, desc, count) {
-		return {au: count, bp: desc, P: uuid};
+		return {av: count, bq: desc, R: uuid};
 	});
 var $elm$json$Json$Decode$int = _Json_decodeInt;
 var $elm$json$Json$Decode$map3 = _Json_map3;
@@ -6181,12 +6169,12 @@ var $author$project$Flow$cardDecoder = A4(
 	A2($elm$json$Json$Decode$field, 'count', $elm$json$Json$Decode$int));
 var $author$project$Flow$Column = F2(
 	function (stage, tickets) {
-		return {W: stage, L: tickets};
+		return {Z: stage, u: tickets};
 	});
 var $elm$json$Json$Decode$list = _Json_decodeList;
 var $author$project$Flow$Ticket = F3(
 	function (task, blocked, cardUuid) {
-		return {Y: blocked, ar: cardUuid, al: task};
+		return {aa: blocked, as: cardUuid, H: task};
 	});
 var $elm$json$Json$Decode$bool = _Json_decodeBool;
 var $elm$json$Json$Decode$null = _Json_decodeNull;
@@ -6218,7 +6206,7 @@ var $author$project$Catalog$Task = function (cardClass) {
 																return function (flowStage) {
 																	return function (flowStages) {
 																		return function (rank) {
-																			return {bh: annotations, bj: cardClass, bp: desc, I: doneISO, J: dueISO, aA: flowStage, S: flowStages, bB: isActive, bC: metaBits, bF: notes, bK: pills, m: project, ag: rank, a0: searchText, a2: shortUuid, bU: tags, am: urgency, P: uuid, b$: waitingOn};
+																			return {bi: annotations, bk: cardClass, bq: desc, L: doneISO, M: dueISO, aB: flowStage, V: flowStages, bC: isActive, bD: metaBits, bG: notes, bL: pills, m: project, ai: rank, a1: searchText, a3: shortUuid, bV: tags, an: urgency, R: uuid, b0: waitingOn};
 																		};
 																	};
 																};
@@ -6241,7 +6229,7 @@ var $author$project$Catalog$Task = function (cardClass) {
 var $elm$json$Json$Decode$float = _Json_decodeFloat;
 var $author$project$Catalog$Pill = F2(
 	function (cls, text) {
-		return {Z: cls, a8: text};
+		return {ab: cls, a9: text};
 	});
 var $author$project$Catalog$pillDecoder = A3(
 	$elm$json$Json$Decode$map2,
@@ -6363,31 +6351,112 @@ var $author$project$Flow$payloadDecoder = A3(
 			'flowStages',
 			$elm$json$Json$Decode$list($elm$json$Json$Decode$string),
 			$elm$json$Json$Decode$succeed($author$project$Flow$Payload))));
-var $author$project$Flow$queryFor = function (card) {
-	if (!card.$) {
-		var uuid = card.a;
-		return '?card=' + uuid;
-	} else {
-		return '';
-	}
-};
 var $author$project$Flow$fetch = function (card) {
 	return A3(
 		$author$project$Api$getTasks,
 		$author$project$Flow$GotBoard,
 		$author$project$Flow$payloadDecoder,
-		'/api/v1/flow' + $author$project$Flow$queryFor(card));
+		'/api/v1/flow' + $author$project$Flow$encodeQuery(
+			$author$project$Flow$cardParam(card)));
+};
+var $elm$core$Maybe$andThen = F2(
+	function (callback, maybeValue) {
+		if (!maybeValue.$) {
+			var value = maybeValue.a;
+			return callback(value);
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
+	});
+var $elm$core$List$filter = F2(
+	function (isGood, list) {
+		return A3(
+			$elm$core$List$foldr,
+			F2(
+				function (x, xs) {
+					return isGood(x) ? A2($elm$core$List$cons, x, xs) : xs;
+				}),
+			_List_Nil,
+			list);
+	});
+var $elm$core$List$head = function (list) {
+	if (list.b) {
+		var x = list.a;
+		var xs = list.b;
+		return $elm$core$Maybe$Just(x);
+	} else {
+		return $elm$core$Maybe$Nothing;
+	}
+};
+var $elm$core$Maybe$map = F2(
+	function (f, maybe) {
+		if (!maybe.$) {
+			var value = maybe.a;
+			return $elm$core$Maybe$Just(
+				f(value));
+		} else {
+			return $elm$core$Maybe$Nothing;
+		}
+	});
+var $author$project$Flow$nonEmpty = function (raw) {
+	return (raw === '') ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(raw);
+};
+var $elm$core$Tuple$second = function (_v0) {
+	var y = _v0.b;
+	return y;
+};
+var $author$project$Flow$queryFrom = function (search) {
+	var params = A2(
+		$elm$core$List$filterMap,
+		function (pair) {
+			var _v1 = A2($elm$core$String$split, '=', pair);
+			if ((_v1.b && _v1.b.b) && (!_v1.b.b.b)) {
+				var key = _v1.a;
+				var _v2 = _v1.b;
+				var value = _v2.a;
+				return $elm$core$Maybe$Just(
+					_Utils_Tuple2(key, value));
+			} else {
+				return $elm$core$Maybe$Nothing;
+			}
+		},
+		A2(
+			$elm$core$String$split,
+			'&',
+			A2($elm$core$String$dropLeft, 1, search)));
+	var param = function (key) {
+		return A2(
+			$elm$core$Maybe$map,
+			$elm$core$Tuple$second,
+			$elm$core$List$head(
+				A2(
+					$elm$core$List$filter,
+					function (_v0) {
+						var k = _v0.a;
+						return _Utils_eq(k, key);
+					},
+					params)));
+	};
+	return {
+		s: A2(
+			$elm$core$Maybe$andThen,
+			$author$project$Flow$nonEmpty,
+			param('card')),
+		D: _Utils_eq(
+			param('finished'),
+			$elm$core$Maybe$Just('hide'))
+	};
 };
 var $author$project$Flow$init = function (flags) {
-	var card = $author$project$Flow$cardFrom(flags.ah);
+	var query = $author$project$Flow$queryFrom(flags.aj);
 	return _Utils_Tuple2(
-		$author$project$Flow$Loading(card),
-		$author$project$Flow$fetch(card));
+		$author$project$Flow$Loading(query),
+		$author$project$Flow$fetch(query.s));
 };
 var $elm$core$Platform$Sub$batch = _Platform_batch;
 var $elm$core$Platform$Sub$none = $elm$core$Platform$Sub$batch(_List_Nil);
 var $author$project$Flow$Advanced = function (a) {
-	return {$: 3, a: a};
+	return {$: 4, a: a};
 };
 var $author$project$Flow$Failed = function (a) {
 	return {$: 1, a: a};
@@ -6416,6 +6485,16 @@ var $author$project$Api$httpErrorLabel = function (err) {
 var $elm$core$Platform$Cmd$none = $elm$core$Platform$Cmd$batch(_List_Nil);
 var $elm$json$Json$Encode$string = _Json_wrap;
 var $author$project$Flow$pushQuery = _Platform_outgoingPort('pushQuery', $elm$json$Json$Encode$string);
+var $author$project$Flow$finishedParam = function (hide) {
+	return hide ? _List_fromArray(
+		['finished=hide']) : _List_Nil;
+};
+var $author$project$Flow$queryFor = function (query) {
+	return $author$project$Flow$encodeQuery(
+		_Utils_ap(
+			$author$project$Flow$cardParam(query.s),
+			$author$project$Flow$finishedParam(query.D)));
+};
 var $elm$json$Json$Encode$object = function (pairs) {
 	return _Json_wrap(
 		A3(
@@ -6454,15 +6533,15 @@ var $elm$http$Http$jsonBody = function (value) {
 };
 var $elm$http$Http$post = function (r) {
 	return $elm$http$Http$request(
-		{aq: r.aq, aa: r.aa, bv: _List_Nil, bD: 'POST', bW: $elm$core$Maybe$Nothing, bY: $elm$core$Maybe$Nothing, an: r.an});
+		{ar: r.ar, ac: r.ac, bw: _List_Nil, bE: 'POST', bX: $elm$core$Maybe$Nothing, bZ: $elm$core$Maybe$Nothing, ao: r.ao});
 };
 var $author$project$Api$postAction = F3(
 	function (toMsg, url, body) {
 		return $elm$http$Http$post(
 			{
-				aq: $elm$http$Http$jsonBody(body),
-				aa: $elm$http$Http$expectWhatever(toMsg),
-				an: url
+				ar: $elm$http$Http$jsonBody(body),
+				ac: $elm$http$Http$expectWhatever(toMsg),
+				ao: url
 			});
 	});
 var $author$project$Api$taskUrl = function (id) {
@@ -6483,7 +6562,7 @@ var $author$project$Api$setFlowStage = F3(
 					])));
 	});
 var $author$project$Ui$warn = function (message) {
-	return {U: message, X: 'warn'};
+	return {X: message, _: 'warn'};
 };
 var $author$project$Flow$withBanner = F2(
 	function (state, message) {
@@ -6491,25 +6570,25 @@ var $author$project$Flow$withBanner = F2(
 			_Utils_update(
 				state,
 				{
-					y: $elm$core$Maybe$Just(
+					A: $elm$core$Maybe$Just(
 						$author$project$Ui$warn(message)),
-					z: $elm$core$Maybe$Nothing
+					B: $elm$core$Maybe$Nothing
 				}));
 	});
 var $author$project$Flow$update = F2(
 	function (msg, model) {
 		var _v0 = _Utils_Tuple2(msg, model);
-		_v0$8:
+		_v0$9:
 		while (true) {
 			switch (_v0.b.$) {
 				case 0:
 					if (!_v0.a.$) {
 						if (!_v0.a.a.$) {
 							var payload = _v0.a.a.a;
-							var card = _v0.b.a;
+							var query = _v0.b.a;
 							return _Utils_Tuple2(
 								$author$project$Flow$Loaded(
-									{y: $elm$core$Maybe$Nothing, z: $elm$core$Maybe$Nothing, H: card, q: payload}),
+									{A: $elm$core$Maybe$Nothing, B: $elm$core$Maybe$Nothing, p: payload, ah: query}),
 								$elm$core$Platform$Cmd$none);
 						} else {
 							var err = _v0.a.a.a;
@@ -6519,7 +6598,7 @@ var $author$project$Flow$update = F2(
 								$elm$core$Platform$Cmd$none);
 						}
 					} else {
-						break _v0$8;
+						break _v0$9;
 					}
 				case 2:
 					switch (_v0.a.$) {
@@ -6531,7 +6610,7 @@ var $author$project$Flow$update = F2(
 									$author$project$Flow$Loaded(
 										_Utils_update(
 											state,
-											{z: $elm$core$Maybe$Nothing, q: payload})),
+											{B: $elm$core$Maybe$Nothing, p: payload})),
 									$elm$core$Platform$Cmd$none);
 							} else {
 								var err = _v0.a.a.a;
@@ -6546,20 +6625,39 @@ var $author$project$Flow$update = F2(
 						case 1:
 							var raw = _v0.a.a;
 							var state = _v0.b.a;
-							var card = $author$project$Flow$nonEmpty(raw);
+							var query = state.ah;
+							var next = _Utils_update(
+								query,
+								{
+									s: $author$project$Flow$nonEmpty(raw)
+								});
 							return _Utils_Tuple2(
 								$author$project$Flow$Loaded(
 									_Utils_update(
 										state,
-										{y: $elm$core$Maybe$Nothing, H: card})),
+										{A: $elm$core$Maybe$Nothing, ah: next})),
 								$elm$core$Platform$Cmd$batch(
 									_List_fromArray(
 										[
 											$author$project$Flow$pushQuery(
-											$author$project$Flow$queryFor(card)),
-											$author$project$Flow$fetch(card)
+											$author$project$Flow$queryFor(next)),
+											$author$project$Flow$fetch(next.s)
 										])));
 						case 2:
+							var hide = _v0.a.a;
+							var state = _v0.b.a;
+							var query = state.ah;
+							var next = _Utils_update(
+								query,
+								{D: hide});
+							return _Utils_Tuple2(
+								$author$project$Flow$Loaded(
+									_Utils_update(
+										state,
+										{ah: next})),
+								$author$project$Flow$pushQuery(
+									$author$project$Flow$queryFor(next)));
+						case 3:
 							var _v1 = _v0.a;
 							var uuid = _v1.a;
 							var stage = _v1.b;
@@ -6569,8 +6667,8 @@ var $author$project$Flow$update = F2(
 									_Utils_update(
 										state,
 										{
-											y: $elm$core$Maybe$Nothing,
-											z: $elm$core$Maybe$Just(uuid)
+											A: $elm$core$Maybe$Nothing,
+											B: $elm$core$Maybe$Just(uuid)
 										})),
 								A3($author$project$Api$setFlowStage, $author$project$Flow$Advanced, uuid, stage));
 						default:
@@ -6578,7 +6676,7 @@ var $author$project$Flow$update = F2(
 								var state = _v0.b.a;
 								return _Utils_Tuple2(
 									model,
-									$author$project$Flow$fetch(state.H));
+									$author$project$Flow$fetch(state.ah.s));
 							} else {
 								var err = _v0.a.a.a;
 								var state = _v0.b.a;
@@ -6591,7 +6689,7 @@ var $author$project$Flow$update = F2(
 							}
 					}
 				default:
-					break _v0$8;
+					break _v0$9;
 			}
 		}
 		return _Utils_Tuple2(model, $elm$core$Platform$Cmd$none);
@@ -6612,11 +6710,11 @@ var $author$project$Ui$bannerView = function (banner) {
 		$elm$html$Html$div,
 		_List_fromArray(
 			[
-				$elm$html$Html$Attributes$class('banner ' + banner.X)
+				$elm$html$Html$Attributes$class('banner ' + banner._)
 			]),
 		_List_fromArray(
 			[
-				$elm$html$Html$text(banner.U)
+				$elm$html$Html$text(banner.X)
 			]));
 };
 var $elm$virtual_dom$VirtualDom$attribute = F2(
@@ -6629,13 +6727,6 @@ var $elm$virtual_dom$VirtualDom$attribute = F2(
 var $elm$html$Html$Attributes$attribute = $elm$virtual_dom$VirtualDom$attribute;
 var $elm$html$Html$h2 = _VirtualDom_node('h2');
 var $elm$html$Html$header = _VirtualDom_node('header');
-var $elm$core$List$isEmpty = function (xs) {
-	if (!xs.b) {
-		return true;
-	} else {
-		return false;
-	}
-};
 var $elm$html$Html$ol = _VirtualDom_node('ol');
 var $elm$html$Html$p = _VirtualDom_node('p');
 var $elm$html$Html$section = _VirtualDom_node('section');
@@ -6663,7 +6754,7 @@ var $author$project$Flow$stageAfter = F2(
 	});
 var $author$project$Flow$Advance = F2(
 	function (a, b) {
-		return {$: 2, a: a, b: b};
+		return {$: 3, a: a, b: b};
 	});
 var $elm$html$Html$button = _VirtualDom_node('button');
 var $elm$json$Json$Encode$bool = _Json_wrap;
@@ -6782,7 +6873,7 @@ var $elm$core$Maybe$withDefault = F2(
 		}
 	});
 var $author$project$Flow$blockedBadge = function (ticket) {
-	return ticket.Y ? A2(
+	return ticket.aa ? A2(
 		$elm$html$Html$span,
 		_List_fromArray(
 			[
@@ -6791,30 +6882,10 @@ var $author$project$Flow$blockedBadge = function (ticket) {
 		_List_fromArray(
 			[
 				$elm$html$Html$text(
-				'Blocked on ' + A2($elm$core$Maybe$withDefault, 'someone', ticket.al.b$))
+				'Blocked on ' + A2($elm$core$Maybe$withDefault, 'someone', ticket.H.b0))
 			])) : $elm$html$Html$text('');
 };
 var $elm$html$Html$a = _VirtualDom_node('a');
-var $elm$core$Maybe$andThen = F2(
-	function (callback, maybeValue) {
-		if (!maybeValue.$) {
-			var value = maybeValue.a;
-			return callback(value);
-		} else {
-			return $elm$core$Maybe$Nothing;
-		}
-	});
-var $elm$core$List$filter = F2(
-	function (isGood, list) {
-		return A3(
-			$elm$core$List$foldr,
-			F2(
-				function (x, xs) {
-					return isGood(x) ? A2($elm$core$List$cons, x, xs) : xs;
-				}),
-			_List_Nil,
-			list);
-	});
 var $elm$html$Html$Attributes$href = function (url) {
 	return A2(
 		$elm$html$Html$Attributes$stringProperty,
@@ -6831,7 +6902,7 @@ var $author$project$Flow$cardLink = F2(
 					A2(
 						$elm$core$List$filter,
 						function (c) {
-							return _Utils_eq(c.P, uuid);
+							return _Utils_eq(c.R, uuid);
 						},
 						cards));
 			},
@@ -6843,21 +6914,17 @@ var $author$project$Flow$cardLink = F2(
 				_List_fromArray(
 					[
 						$elm$html$Html$Attributes$class('flow-tile-card js-flow-card'),
-						$elm$html$Html$Attributes$href('/card.html?id=' + card.P),
-						$elm$html$Html$Attributes$title(card.bp)
+						$elm$html$Html$Attributes$href('/card.html?id=' + card.R),
+						$elm$html$Html$Attributes$title(card.bq)
 					]),
 				_List_fromArray(
 					[
-						$elm$html$Html$text(card.bp)
+						$elm$html$Html$text(card.bq)
 					]));
 		} else {
 			return $elm$html$Html$text('');
 		}
 	});
-var $elm$core$Tuple$second = function (_v0) {
-	var y = _v0.b;
-	return y;
-};
 var $elm$html$Html$Attributes$classList = function (classes) {
 	return $elm$html$Html$Attributes$class(
 		A2(
@@ -6868,8 +6935,11 @@ var $elm$html$Html$Attributes$classList = function (classes) {
 				$elm$core$Tuple$first,
 				A2($elm$core$List$filter, $elm$core$Tuple$second, classes))));
 };
-var $elm$html$Html$li = _VirtualDom_node('li');
 var $elm$core$Basics$neq = _Utils_notEqual;
+var $author$project$Flow$isClosed = function (ticket) {
+	return !_Utils_eq(ticket.H.L, $elm$core$Maybe$Nothing);
+};
+var $elm$html$Html$li = _VirtualDom_node('li');
 var $author$project$Flow$projectChip = function (project) {
 	if (!project.$) {
 		var name = project.a;
@@ -6889,8 +6959,8 @@ var $author$project$Flow$projectChip = function (project) {
 };
 var $author$project$Flow$tileView = F3(
 	function (state, next, ticket) {
-		var t = ticket.al;
-		var closed = !_Utils_eq(t.I, $elm$core$Maybe$Nothing);
+		var t = ticket.H;
+		var closed = $author$project$Flow$isClosed(ticket);
 		return A2(
 			$elm$html$Html$li,
 			_List_fromArray(
@@ -6900,9 +6970,9 @@ var $author$project$Flow$tileView = F3(
 					_List_fromArray(
 						[
 							_Utils_Tuple2('is-done', closed),
-							_Utils_Tuple2('is-blocked', ticket.Y)
+							_Utils_Tuple2('is-blocked', ticket.aa)
 						])),
-					A2($elm$html$Html$Attributes$attribute, 'data-uuid', t.P)
+					A2($elm$html$Html$Attributes$attribute, 'data-uuid', t.R)
 				]),
 			_List_fromArray(
 				[
@@ -6914,7 +6984,7 @@ var $author$project$Flow$tileView = F3(
 						]),
 					_List_fromArray(
 						[
-							$elm$html$Html$text(t.bp)
+							$elm$html$Html$text(t.bq)
 						])),
 					A2(
 					$elm$html$Html$div,
@@ -6932,24 +7002,24 @@ var $author$project$Flow$tileView = F3(
 								]),
 							_List_fromArray(
 								[
-									$elm$html$Html$text(t.a2)
+									$elm$html$Html$text(t.a3)
 								])),
 							$author$project$Flow$projectChip(t.m),
-							A2($author$project$Flow$cardLink, state.q.R, ticket.ar)
+							A2($author$project$Flow$cardLink, state.p.T, ticket.as)
 						])),
 					$author$project$Flow$blockedBadge(ticket),
-					closed ? $elm$html$Html$text('') : A3($author$project$Flow$advanceButton, state.z, next, t.P)
+					closed ? $elm$html$Html$text('') : A3($author$project$Flow$advanceButton, state.B, next, t.R)
 				]));
 	});
 var $author$project$Flow$columnView = F2(
 	function (state, column) {
-		var next = A2($author$project$Flow$stageAfter, column.W, state.q.S);
+		var next = A2($author$project$Flow$stageAfter, column.Z, state.p.V);
 		return A2(
 			$elm$html$Html$section,
 			_List_fromArray(
 				[
 					$elm$html$Html$Attributes$class('flow-column js-flow-column'),
-					A2($elm$html$Html$Attributes$attribute, 'data-stage', column.W)
+					A2($elm$html$Html$Attributes$attribute, 'data-stage', column.Z)
 				]),
 			_List_fromArray(
 				[
@@ -6969,7 +7039,7 @@ var $author$project$Flow$columnView = F2(
 								]),
 							_List_fromArray(
 								[
-									$elm$html$Html$text(column.W)
+									$elm$html$Html$text(column.Z)
 								])),
 							A2(
 							$elm$html$Html$span,
@@ -6981,10 +7051,10 @@ var $author$project$Flow$columnView = F2(
 								[
 									$elm$html$Html$text(
 									$elm$core$String$fromInt(
-										$elm$core$List$length(column.L)))
+										$elm$core$List$length(column.u)))
 								]))
 						])),
-					$elm$core$List$isEmpty(column.L) ? A2(
+					$elm$core$List$isEmpty(column.u) ? A2(
 					$elm$html$Html$p,
 					_List_fromArray(
 						[
@@ -7002,7 +7072,7 @@ var $author$project$Flow$columnView = F2(
 					A2(
 						$elm$core$List$map,
 						A2($author$project$Flow$tileView, state, next),
-						column.L))
+						column.u))
 				]));
 	});
 var $elm$html$Html$Attributes$hidden = $elm$html$Html$Attributes$boolProperty('hidden');
@@ -7014,21 +7084,150 @@ var $author$project$Ui$hiddenBannerView = A2(
 			$elm$html$Html$Attributes$hidden(true)
 		]),
 	_List_Nil);
+var $elm$core$Basics$composeL = F3(
+	function (g, f, x) {
+		return g(
+			f(x));
+	});
+var $elm$core$List$append = F2(
+	function (xs, ys) {
+		if (!ys.b) {
+			return xs;
+		} else {
+			return A3($elm$core$List$foldr, $elm$core$List$cons, ys, xs);
+		}
+	});
+var $elm$core$List$concat = function (lists) {
+	return A3($elm$core$List$foldr, $elm$core$List$append, _List_Nil, lists);
+};
+var $elm$core$List$concatMap = F2(
+	function (f, list) {
+		return $elm$core$List$concat(
+			A2($elm$core$List$map, f, list));
+	});
+var $elm$core$List$any = F2(
+	function (isOkay, list) {
+		any:
+		while (true) {
+			if (!list.b) {
+				return false;
+			} else {
+				var x = list.a;
+				var xs = list.b;
+				if (isOkay(x)) {
+					return true;
+				} else {
+					var $temp$isOkay = isOkay,
+						$temp$list = xs;
+					isOkay = $temp$isOkay;
+					list = $temp$list;
+					continue any;
+				}
+			}
+		}
+	});
+var $elm$core$List$member = F2(
+	function (x, xs) {
+		return A2(
+			$elm$core$List$any,
+			function (a) {
+				return _Utils_eq(a, x);
+			},
+			xs);
+	});
+var $elm$core$Basics$not = _Basics_not;
+var $author$project$Flow$shownColumns = function (state) {
+	if (state.ah.D) {
+		var liveProjects = A2(
+			$elm$core$List$map,
+			A2(
+				$elm$core$Basics$composeR,
+				function ($) {
+					return $.H;
+				},
+				function ($) {
+					return $.m;
+				}),
+			A2(
+				$elm$core$List$filter,
+				A2($elm$core$Basics$composeL, $elm$core$Basics$not, $author$project$Flow$isClosed),
+				A2(
+					$elm$core$List$concatMap,
+					function ($) {
+						return $.u;
+					},
+					state.p.U)));
+		return A2(
+			$elm$core$List$map,
+			function (column) {
+				return _Utils_update(
+					column,
+					{
+						u: A2(
+							$elm$core$List$filter,
+							function (t) {
+								return A2($elm$core$List$member, t.H.m, liveProjects);
+							},
+							column.u)
+					});
+			},
+			state.p.U);
+	} else {
+		return state.p.U;
+	}
+};
 var $elm$html$Html$strong = _VirtualDom_node('strong');
 var $author$project$Flow$SetCard = function (a) {
 	return {$: 1, a: a};
 };
 var $author$project$Flow$cardOption = function (card) {
 	return _Utils_Tuple2(
-		card.P,
-		card.bp + (' (' + ($elm$core$String$fromInt(card.au) + ')')));
+		card.R,
+		card.bq + (' (' + ($elm$core$String$fromInt(card.av) + ')')));
 };
-var $elm$core$Basics$composeL = F3(
-	function (g, f, x) {
-		return g(
-			f(x));
-	});
+var $author$project$Flow$SetHideFinished = function (a) {
+	return {$: 2, a: a};
+};
+var $elm$html$Html$Attributes$checked = $elm$html$Html$Attributes$boolProperty('checked');
+var $elm$html$Html$input = _VirtualDom_node('input');
 var $elm$html$Html$label = _VirtualDom_node('label');
+var $elm$json$Json$Decode$at = F2(
+	function (fields, decoder) {
+		return A3($elm$core$List$foldr, $elm$json$Json$Decode$field, decoder, fields);
+	});
+var $elm$html$Html$Events$targetChecked = A2(
+	$elm$json$Json$Decode$at,
+	_List_fromArray(
+		['target', 'checked']),
+	$elm$json$Json$Decode$bool);
+var $elm$html$Html$Events$onCheck = function (tagger) {
+	return A2(
+		$elm$html$Html$Events$on,
+		'change',
+		A2($elm$json$Json$Decode$map, tagger, $elm$html$Html$Events$targetChecked));
+};
+var $author$project$Flow$hideFinishedToggle = function (hide) {
+	return A2(
+		$elm$html$Html$label,
+		_List_fromArray(
+			[
+				$elm$html$Html$Attributes$class('inline-flex items-center gap-2 text-caption text-em cursor-pointer')
+			]),
+		_List_fromArray(
+			[
+				A2(
+				$elm$html$Html$input,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$type_('checkbox'),
+						$elm$html$Html$Attributes$class('accent-accent js-flow-hide-finished'),
+						$elm$html$Html$Attributes$checked(hide),
+						$elm$html$Html$Events$onCheck($author$project$Flow$SetHideFinished)
+					]),
+				_List_Nil),
+				$elm$html$Html$text('Hide finished projects')
+			]));
+};
 var $author$project$Catalog$controlLabel = F2(
 	function (name, body) {
 		return A2(
@@ -7055,10 +7254,6 @@ var $elm$html$Html$Events$stopPropagationOn = F2(
 			$elm$virtual_dom$VirtualDom$on,
 			event,
 			$elm$virtual_dom$VirtualDom$MayStopPropagation(decoder));
-	});
-var $elm$json$Json$Decode$at = F2(
-	function (fields, decoder) {
-		return A3($elm$core$List$foldr, $elm$json$Json$Decode$field, decoder, fields);
 	});
 var $elm$html$Html$Events$targetValue = A2(
 	$elm$json$Json$Decode$at,
@@ -7119,18 +7314,8 @@ var $author$project$Catalog$selectControl = F4(
 						options))
 				]));
 	});
-var $elm$core$Maybe$map = F2(
-	function (f, maybe) {
-		if (!maybe.$) {
-			var value = maybe.a;
-			return $elm$core$Maybe$Just(
-				f(value));
-		} else {
-			return $elm$core$Maybe$Nothing;
-		}
-	});
 var $author$project$Flow$selectedCard = function (state) {
-	var _v0 = state.H;
+	var _v0 = state.ah.s;
 	if (!_v0.$) {
 		var prefix = _v0.a;
 		return A2(
@@ -7139,15 +7324,15 @@ var $author$project$Flow$selectedCard = function (state) {
 			A2(
 				$elm$core$Maybe$map,
 				function ($) {
-					return $.P;
+					return $.R;
 				},
 				$elm$core$List$head(
 					A2(
 						$elm$core$List$filter,
 						function (card) {
-							return A2($elm$core$String$startsWith, prefix, card.P);
+							return A2($elm$core$String$startsWith, prefix, card.R);
 						},
-						state.q.R))));
+						state.p.T))));
 	} else {
 		return '';
 	}
@@ -7160,47 +7345,49 @@ var $author$project$Flow$ticketCountLabel = function (n) {
 		$elm$core$String$fromInt(n),
 		(n === 1) ? ' ticket' : ' tickets');
 };
-var $author$project$Flow$toolbarView = function (state) {
-	return A2(
-		$elm$html$Html$div,
-		_List_fromArray(
-			[
-				$elm$html$Html$Attributes$class('toolbar')
-			]),
-		_List_fromArray(
-			[
-				A4(
-				$author$project$Catalog$selectControl,
-				'card',
-				$author$project$Flow$SetCard,
-				A2(
-					$elm$core$List$cons,
-					_Utils_Tuple2('', 'All cards'),
-					A2($elm$core$List$map, $author$project$Flow$cardOption, state.q.R)),
-				$author$project$Flow$selectedCard(state)),
-				A2(
-				$elm$html$Html$span,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$class('text-caption text-fg-2 js-flow-total')
-					]),
-				_List_fromArray(
-					[
-						$elm$html$Html$text(
-						$author$project$Flow$ticketCountLabel(
-							$elm$core$List$sum(
-								A2(
-									$elm$core$List$map,
+var $author$project$Flow$toolbarView = F2(
+	function (state, columns) {
+		return A2(
+			$elm$html$Html$div,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('toolbar')
+				]),
+			_List_fromArray(
+				[
+					A4(
+					$author$project$Catalog$selectControl,
+					'card',
+					$author$project$Flow$SetCard,
+					A2(
+						$elm$core$List$cons,
+						_Utils_Tuple2('', 'All cards'),
+						A2($elm$core$List$map, $author$project$Flow$cardOption, state.p.T)),
+					$author$project$Flow$selectedCard(state)),
+					$author$project$Flow$hideFinishedToggle(state.ah.D),
+					A2(
+					$elm$html$Html$span,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$class('text-caption text-fg-2 js-flow-total')
+						]),
+					_List_fromArray(
+						[
+							$elm$html$Html$text(
+							$author$project$Flow$ticketCountLabel(
+								$elm$core$List$sum(
 									A2(
-										$elm$core$Basics$composeL,
-										$elm$core$List$length,
-										function ($) {
-											return $.L;
-										}),
-									state.q._))))
-					]))
-			]));
-};
+										$elm$core$List$map,
+										A2(
+											$elm$core$Basics$composeL,
+											$elm$core$List$length,
+											function ($) {
+												return $.u;
+											}),
+										columns))))
+						]))
+				]));
+	});
 var $author$project$Flow$view = function (model) {
 	switch (model.$) {
 		case 0:
@@ -7226,6 +7413,7 @@ var $author$project$Flow$view = function (model) {
 				$author$project$Ui$warn(message));
 		default:
 			var state = model.a;
+			var columns = $author$project$Flow$shownColumns(state);
 			return A2(
 				$elm$html$Html$div,
 				_List_fromArray(
@@ -7234,9 +7422,9 @@ var $author$project$Flow$view = function (model) {
 					]),
 				_List_fromArray(
 					[
-						$author$project$Flow$toolbarView(state),
+						A2($author$project$Flow$toolbarView, state, columns),
 						function () {
-						var _v1 = state.y;
+						var _v1 = state.A;
 						if (!_v1.$) {
 							var b = _v1.a;
 							return $author$project$Ui$bannerView(b);
@@ -7253,24 +7441,24 @@ var $author$project$Flow$view = function (model) {
 						A2(
 							$elm$core$List$map,
 							$author$project$Flow$columnView(state),
-							state.q._))
+							columns))
 					]));
 	}
 };
 var $author$project$Flow$main = $elm$browser$Browser$element(
 	{
-		bz: $author$project$Flow$init,
-		bT: function (_v0) {
+		bA: $author$project$Flow$init,
+		bU: function (_v0) {
 			return $elm$core$Platform$Sub$none;
 		},
-		bZ: $author$project$Flow$update,
-		b_: $author$project$Flow$view
+		b_: $author$project$Flow$update,
+		b$: $author$project$Flow$view
 	});
 _Platform_export({'Flow':{'init':$author$project$Flow$main(
 	A2(
 		$elm$json$Json$Decode$andThen,
 		function (search) {
 			return $elm$json$Json$Decode$succeed(
-				{ah: search});
+				{aj: search});
 		},
 		A2($elm$json$Json$Decode$field, 'search', $elm$json$Json$Decode$string)))(0)}});}(this));

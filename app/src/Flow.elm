@@ -17,9 +17,13 @@ narrow for the table's cells, and a tile only needs to say what the ticket is,
 which card it belongs to, whether someone other than the stage's own default
 is holding it up, and how to move it on.
 
-The card filter is the one control. It narrows on the server (`?card=`), and is
-kept in the address bar through the `pushQuery` port, so a refresh or a copied
-link reopens the same board.
+Two controls, both kept in the address bar through the `pushQuery` port so a
+refresh or a copied link reopens the same board. The card filter narrows on the
+server (`?card=`). "Hide finished projects" (`&finished=hide`) narrows here: a
+tile stays while some open tile on the loaded board shares its project, so a
+project with open work keeps its merged tiles, and tiles with no project count
+as one project. Under a card filter only that card's tiles are loaded, so
+"finished" is judged within the card.
 
 -}
 
@@ -27,8 +31,8 @@ import Api
 import Browser
 import Catalog
 import Html exposing (Html, a, button, div, h2, li, ol, p, section, span, text)
-import Html.Attributes exposing (attribute, class, classList, disabled, href, title, type_)
-import Html.Events exposing (onClick)
+import Html.Attributes exposing (attribute, checked, class, classList, disabled, href, title, type_)
+import Html.Events exposing (onCheck, onClick)
 import Http
 import Json.Decode as D
 import Json.Decode.Pipeline exposing (required)
@@ -66,8 +70,15 @@ type alias Payload =
     }
 
 
-type alias State =
+{-| What the address bar holds: the card filter and the finished-projects toggle. -}
+type alias Query =
     { card : Maybe String
+    , hideFinished : Bool
+    }
+
+
+type alias State =
+    { query : Query
     , payload : Payload
     , busyId : Maybe String
     , banner : Maybe Ui.Banner
@@ -75,7 +86,7 @@ type alias State =
 
 
 type Model
-    = Loading (Maybe String)
+    = Loading Query
     | Failed String
     | Loaded State
 
@@ -87,29 +98,37 @@ type alias Flags =
 init : Flags -> ( Model, Cmd Msg )
 init flags =
     let
-        card =
-            cardFrom flags.search
+        query =
+            queryFrom flags.search
     in
-    ( Loading card, fetch card )
+    ( Loading query, fetch query.card )
 
 
-{-| Parse `?card=<uuid>` out of the raw querystring flag; empty means no filter,
-as it does on the server. -}
-cardFrom : String -> Maybe String
-cardFrom search =
-    search
-        |> String.dropLeft 1
-        |> String.split "&"
-        |> List.filterMap
-            (\pair ->
-                case String.split "=" pair of
-                    [ "card", value ] ->
-                        nonEmpty value
+{-| Parse `?card=<uuid>&finished=hide` out of the raw querystring flag; an empty
+card means no filter, as it does on the server. -}
+queryFrom : String -> Query
+queryFrom search =
+    let
+        params =
+            search
+                |> String.dropLeft 1
+                |> String.split "&"
+                |> List.filterMap
+                    (\pair ->
+                        case String.split "=" pair of
+                            [ key, value ] ->
+                                Just ( key, value )
 
-                    _ ->
-                        Nothing
-            )
-        |> List.head
+                            _ ->
+                                Nothing
+                    )
+
+        param key =
+            params |> List.filter (\( k, _ ) -> k == key) |> List.head |> Maybe.map Tuple.second
+    in
+    { card = param "card" |> Maybe.andThen nonEmpty
+    , hideFinished = param "finished" == Just "hide"
+    }
 
 
 nonEmpty : String -> Maybe String
@@ -135,6 +154,7 @@ port pushQuery : String -> Cmd msg
 type Msg
     = GotBoard (Result Http.Error Payload)
     | SetCard String
+    | SetHideFinished Bool
     | Advance String String
     | Advanced (Result Http.Error ())
 
@@ -142,8 +162,8 @@ type Msg
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case ( msg, model ) of
-        ( GotBoard (Ok payload), Loading card ) ->
-            ( Loaded { card = card, payload = payload, busyId = Nothing, banner = Nothing }, Cmd.none )
+        ( GotBoard (Ok payload), Loading query ) ->
+            ( Loaded { query = query, payload = payload, busyId = Nothing, banner = Nothing }, Cmd.none )
 
         ( GotBoard (Err err), Loading _ ) ->
             ( Failed (Api.httpErrorLabel err), Cmd.none )
@@ -156,12 +176,25 @@ update msg model =
 
         ( SetCard raw, Loaded state ) ->
             let
-                card =
-                    nonEmpty raw
+                query =
+                    state.query
+
+                next =
+                    { query | card = nonEmpty raw }
             in
-            ( Loaded { state | card = card, banner = Nothing }
-            , Cmd.batch [ pushQuery (queryFor card), fetch card ]
+            ( Loaded { state | query = next, banner = Nothing }
+            , Cmd.batch [ pushQuery (queryFor next), fetch next.card ]
             )
+
+        ( SetHideFinished hide, Loaded state ) ->
+            let
+                query =
+                    state.query
+
+                next =
+                    { query | hideFinished = hide }
+            in
+            ( Loaded { state | query = next }, pushQuery (queryFor next) )
 
         ( Advance uuid stage, Loaded state ) ->
             ( Loaded { state | busyId = Just uuid, banner = Nothing }
@@ -169,7 +202,7 @@ update msg model =
             )
 
         ( Advanced (Ok ()), Loaded state ) ->
-            ( model, fetch state.card )
+            ( model, fetch state.query.card )
 
         ( Advanced (Err err), Loaded state ) ->
             ( withBanner state (Api.httpErrorLabel err), Cmd.none )
@@ -183,14 +216,37 @@ withBanner state message =
     Loaded { state | busyId = Nothing, banner = Just (Ui.warn message) }
 
 
-queryFor : Maybe String -> String
-queryFor card =
+queryFor : Query -> String
+queryFor query =
+    encodeQuery (cardParam query.card ++ finishedParam query.hideFinished)
+
+
+cardParam : Maybe String -> List String
+cardParam card =
     case card of
         Just uuid ->
-            "?card=" ++ uuid
+            [ "card=" ++ uuid ]
 
         Nothing ->
-            ""
+            []
+
+
+finishedParam : Bool -> List String
+finishedParam hide =
+    if hide then
+        [ "finished=hide" ]
+
+    else
+        []
+
+
+encodeQuery : List String -> String
+encodeQuery params =
+    if List.isEmpty params then
+        ""
+
+    else
+        "?" ++ String.join "&" params
 
 
 
@@ -199,7 +255,7 @@ queryFor card =
 
 fetch : Maybe String -> Cmd Msg
 fetch card =
-    Api.getTasks GotBoard payloadDecoder ("/api/v1/flow" ++ queryFor card)
+    Api.getTasks GotBoard payloadDecoder ("/api/v1/flow" ++ encodeQuery (cardParam card))
 
 
 payloadDecoder : D.Decoder Payload
@@ -248,8 +304,12 @@ view model =
             Ui.bannerView (Ui.warn message)
 
         Loaded state ->
+            let
+                columns =
+                    shownColumns state
+            in
             div [ class "stack" ]
-                [ toolbarView state
+                [ toolbarView state columns
                 , case state.banner of
                     Just b ->
                         Ui.bannerView b
@@ -257,19 +317,59 @@ view model =
                     Nothing ->
                         Ui.hiddenBannerView
                 , div [ class "flow-board js-flow-board" ]
-                    (List.map (columnView state) state.payload.columns)
+                    (List.map (columnView state) columns)
                 ]
 
 
-toolbarView : State -> Html Msg
-toolbarView state =
+{-| The columns as the toggle leaves them. `Nothing` matches `Nothing`, so the
+project-less tiles stand or fall together. -}
+shownColumns : State -> List Column
+shownColumns state =
+    if state.query.hideFinished then
+        let
+            liveProjects =
+                state.payload.columns
+                    |> List.concatMap .tickets
+                    |> List.filter (not << isClosed)
+                    |> List.map (.task >> .project)
+        in
+        List.map
+            (\column -> { column | tickets = List.filter (\t -> List.member t.task.project liveProjects) column.tickets })
+            state.payload.columns
+
+    else
+        state.payload.columns
+
+
+isClosed : Ticket -> Bool
+isClosed ticket =
+    ticket.task.doneISO /= Nothing
+
+
+toolbarView : State -> List Column -> Html Msg
+toolbarView state columns =
     div [ class "toolbar" ]
         [ Catalog.selectControl "card"
             SetCard
             (( "", "All cards" ) :: List.map cardOption state.payload.cards)
             (selectedCard state)
+        , hideFinishedToggle state.query.hideFinished
         , span [ class "text-caption text-fg-2 js-flow-total" ]
-            [ text (ticketCountLabel (List.sum (List.map (List.length << .tickets) state.payload.columns))) ]
+            [ text (ticketCountLabel (List.sum (List.map (List.length << .tickets) columns))) ]
+        ]
+
+
+hideFinishedToggle : Bool -> Html Msg
+hideFinishedToggle hide =
+    Html.label [ class "inline-flex items-center gap-2 text-caption text-em cursor-pointer" ]
+        [ Html.input
+            [ type_ "checkbox"
+            , class "accent-accent js-flow-hide-finished"
+            , checked hide
+            , onCheck SetHideFinished
+            ]
+            []
+        , text "Hide finished projects"
         ]
 
 
@@ -278,7 +378,7 @@ filters by prefix), while the options carry full uuids, so match by prefix.
 -}
 selectedCard : State -> String
 selectedCard state =
-    case state.card of
+    case state.query.card of
         Just prefix ->
             state.payload.cards
                 |> List.filter (\card -> String.startsWith prefix card.uuid)
@@ -347,7 +447,7 @@ tileView state next ticket =
             ticket.task
 
         closed =
-            t.doneISO /= Nothing
+            isClosed ticket
     in
     li
         [ class "flow-tile js-flow-tile"
