@@ -14,7 +14,7 @@ export class CompleteTaskTool {
   description = `
 Mark a Taskwarrior task as done.
 
-Not for a flow task (one carrying flowstage): close that with set_flowstage "${CLOSING_STAGE}" — completing it here strands it at its old stage.
+On a flow task (one carrying flowstage) this merges it: the stage is set to "${CLOSING_STAGE}" and its bucket and blocker cleared — the same close as set_flowstage "${CLOSING_STAGE}", the preferred way to close one.
 
 Parameters:
   - uuid: The task uuid (full UUID or a leading prefix — Taskwarrior matches the START of the uuid, so a last-4 SUFFIX does not resolve). Never an integer id — those are relative and shift.

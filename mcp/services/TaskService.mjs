@@ -459,11 +459,16 @@ export function bucketMoveSpec(bucket) {
 }
 
 // A FLOW_STAGE_BUCKET entry as a modify spec: the bucket move plus the blocker a
-// waiting stage names. No bucket (merged) moves nothing.
+// waiting stage names. The closing stage has no bucket, so it leaves every one:
+// a merged ticket keeps no state tag, defer or blocker that would read as open
+// work — or reopen into a wait on nobody.
 function stageMoveSpec({ bucket, waitingon }) {
-  if (!bucket) return {};
+  if (!bucket) return { removeTags: [...GTD_STATE_TAGS, GTD_TAG.TICK], wait: null };
   return waitingon ? { ...bucketMoveSpec(bucket), waitingon } : bucketMoveSpec(bucket);
 }
+
+// The stage that completes a flow task — the one done() closes a flow task at.
+const CLOSING_STAGE = FLOW_STAGES.find((stage) => FLOW_STAGE_BUCKET[stage].completes);
 
 /**
  * Whether a flow task is stuck on someone its stage does not expect. Blocked is
@@ -939,8 +944,33 @@ export class TaskService {
     return task ?? null;
   }
 
-  done(uuid) {
-    return this.#command(uuid, 'done');
+  /**
+   * `task <uuid> done`. Completing a flow task means it merged: the closing
+   * stage is stamped first, through the same write setFlowStage() uses, so the
+   * closed ticket cannot sit at the stage it was worked in. Deleted work is
+   * left to `done` to refuse, unstamped. A task off the flow completes as is,
+   * tags and all, so a reopen returns it to the bucket it came from.
+   *
+   * Resolved through get(), so input that is not uuid-shaped is never read as
+   * a filter that could stamp some other task; it falls through to `done`,
+   * which answers it as before.
+   */
+  async done(uuid) {
+    const [task] = await this.get(uuid);
+    return task?.flowstage ? this.#merge(task) : this.#command(uuid, 'done');
+  }
+
+  // Close a task at the closing stage. A completed one is stamped and left
+  // completed (`done` is idempotent), its end date untouched.
+  async #merge(task) {
+    if (task.status !== STATUS.DELETED) await this.#stampStage(task.uuid, CLOSING_STAGE);
+    return this.#command(task.uuid, 'done');
+  }
+
+  // Write a flow stage together with the bucket move FLOW_STAGE_BUCKET gives it
+  // — the one write behind setFlowStage() and a flow task's done().
+  #stampStage(uuid, stage) {
+    return this.#modify(uuid, { ...stageMoveSpec(FLOW_STAGE_BUCKET[stage]), [STAGE_ATTR]: stage });
   }
 
   /**
@@ -1393,9 +1423,13 @@ export class TaskService {
    * by dispatched/reviewed) writes neither the bucket nor the stage. Leaving a
    * waiting stage drops the blocker through modify's own invariant.
    *
-   * `merged` stamps the stage and then completes the task. `null` leaves the
-   * flow: the stage is cleared and nothing else moves — the bucket and any
-   * blocker stay as they were.
+   * `merged` closes the task the way done() closes a flow task: it stamps the
+   * stage, drops the bucket and blocker, and completes the task. A task already
+   * completed keeps its status and end date, so this is how a ticket closed
+   * before it was merged is unstuck.
+   *
+   * `null` leaves the flow: the stage is cleared and nothing else moves — the
+   * bucket and any blocker stay as they were.
    *
    * The task is resolved through get() first, so input that is not uuid-shaped
    * is a not-found rather than a filter, and the writes address the one uuid it
@@ -1406,9 +1440,8 @@ export class TaskService {
     const [task] = await this.get(uuid);
     if (!task) throw taskNotFound(uuid);
     if (stage === null) return this.#modify(task.uuid, { [STAGE_ATTR]: null });
-    const { completes, ...move } = FLOW_STAGE_BUCKET[stage];
-    const stored = await this.#modify(task.uuid, { ...stageMoveSpec(move), [STAGE_ATTR]: stage });
-    return completes ? this.done(task.uuid) : stored;
+    if (FLOW_STAGE_BUCKET[stage].completes) return this.#merge(task);
+    return this.#stampStage(task.uuid, stage);
   }
 
   /**

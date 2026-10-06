@@ -10,7 +10,8 @@
 // to a waiting stage, and its flowstage must not read as advanced either.
 //
 // Both transports: the set_flowstage tool and POST /api/v1/tasks/:id/flowstage,
-// thin over TaskService.setFlowStage. The route also logs the move.
+// thin over TaskService.setFlowStage. The route also logs the move. Completing
+// a flow task (complete_task, POST /api/v1/tasks/:id/complete) merges it too.
 
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -107,6 +108,120 @@ describe('setting a task\'s flow stage', () => {
       assert.equal(res.body.status, 'done');
       assert.equal(stored.status, 'done');
       assert.equal(stored.flowStage, 'merged');
+    });
+
+    // Merging leaves every bucket: a completed ticket carrying `waiting` and
+    // its reviewers would reopen into a wait on nobody.
+    it('MCP set_flowstage merged drops the bucket tag and the blocker', async () => {
+      const uuid = await inboxTask('mcp merged residue');
+      await ctx.mcp.setFlowstage({ uuid, stage: 'reviewed' });
+
+      const task = await ctx.mcp.setFlowstage({ uuid, stage: 'merged' });
+
+      assert.deepEqual(task.tags ?? [], []);
+      assert.equal(task.waitingon, undefined);
+    });
+
+    it('REST merged drops the bucket tag and the blocker', async () => {
+      const uuid = await inboxTask('rest merged residue');
+      await ctx.api.setFlowStage(uuid, 'reviewed');
+
+      await ctx.api.setFlowStage(uuid, 'merged');
+
+      const [stored] = await ctx.mcp.getTask({ uuid });
+      assert.deepEqual(stored.tags ?? [], []);
+      assert.equal(stored.waitingon, undefined);
+    });
+
+    // A ticket completed before completion meant merged sits closed at its old
+    // stage — arranged through the raw CLI, since no tool can produce it now.
+    // Setting the closing stage on it stamps the stage and clears the residue,
+    // with no second completion: it stays completed, its end date untouched.
+    const staleCompleted = async (description) => {
+      const uuid = await inboxTask(description);
+      await ctx.mcp.setFlowstage({ uuid, stage: 'reviewed' });
+      await ctx.seed([uuid, 'done']);
+      return (await ctx.mcp.getTask({ uuid }))[0];
+    };
+
+    it('MCP set_flowstage merged on an already-completed ticket stamps the stage only', async () => {
+      const stale = await staleCompleted('mcp stale reviewed');
+
+      const task = await ctx.mcp.setFlowstage({ uuid: stale.uuid, stage: 'merged' });
+
+      assert.equal(task.status, 'completed');
+      assert.equal(task.flowstage, 'merged');
+      assert.equal(task.end, stale.end);
+      assert.deepEqual(task.tags ?? [], []);
+      assert.equal(task.waitingon, undefined);
+    });
+
+    it('REST merged on an already-completed ticket stamps the stage only', async () => {
+      const stale = await staleCompleted('rest stale reviewed');
+
+      const res = await ctx.api.setFlowStage(stale.uuid, 'merged');
+
+      const [stored] = await ctx.mcp.getTask({ uuid: stale.uuid });
+      assert.equal(res.status, 200);
+      assert.equal(res.body.flowStage, 'merged');
+      assert.equal(stored.status, 'completed');
+      assert.equal(stored.end, stale.end);
+      assert.equal(stored.waitingon, undefined);
+    });
+  });
+
+  // Completing a flow task means it merged: complete_task and the REST complete
+  // route close it at the closing stage, the same record set_flowstage merged
+  // leaves. A task off the flow completes as plain GTD, tags and all.
+  describe('completing a flow task merges it', () => {
+    const dispatchedTask = async (description) => {
+      const uuid = await inboxTask(description);
+      await ctx.mcp.setFlowstage({ uuid, stage: 'dispatched' });
+      return uuid;
+    };
+
+    it('MCP complete_task on a dispatched task completes it at merged', async () => {
+      const uuid = await dispatchedTask('mcp complete flow');
+
+      const task = await ctx.mcp.completeTask(uuid);
+
+      assert.equal(task.status, 'completed');
+      assert.equal(task.flowstage, 'merged');
+      assert.deepEqual(task.tags ?? [], []);
+      assert.equal(task.waitingon, undefined);
+    });
+
+    it('REST POST /complete on a dispatched task completes it at merged', async () => {
+      const uuid = await dispatchedTask('rest complete flow');
+
+      const res = await ctx.api.done(uuid);
+
+      const [stored] = await ctx.mcp.getTask({ uuid });
+      assert.equal(res.status, 200);
+      assert.equal(res.body.status, 'done');
+      assert.equal(res.body.flowStage, 'merged');
+      assert.equal(stored.flowstage, 'merged');
+      assert.equal(stored.waitingon, undefined);
+    });
+
+    it('MCP complete_task on a task off the flow leaves it unstaged and keeps its tags', async () => {
+      const uuid = (await ctx.mcp.addTask({ description: 'mcp plain complete', tags: ['next'] })).uuid;
+
+      const task = await ctx.mcp.completeTask(uuid);
+
+      assert.equal(task.status, 'completed');
+      assert.equal(task.flowstage, undefined);
+      assert.deepEqual(task.tags, ['next']);
+    });
+
+    it('REST POST /complete on a task off the flow leaves it unstaged', async () => {
+      const uuid = (await ctx.mcp.addTask({ description: 'rest plain complete', tags: ['next'] })).uuid;
+
+      const res = await ctx.api.done(uuid);
+
+      assert.equal(res.status, 200);
+      assert.equal(res.body.status, 'done');
+      assert.equal(res.body.flowStage, null);
     });
   });
 

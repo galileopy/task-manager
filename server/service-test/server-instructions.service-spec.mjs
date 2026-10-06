@@ -74,10 +74,12 @@ describe('the MCP server instructions', () => {
     for (const tool of ['set_flowstage', 'block_flow_task', 'unblock_flow_task', 'list_flow_tasks']) {
       assert.ok(flow.includes(tool), `Flow names ${tool}`);
     }
-    for (const gtdMove of ['clarify_task', 'start_task', 'complete_task']) {
+    for (const gtdMove of ['clarify_task', 'start_task']) {
       assert.ok(flow.includes(gtdMove), `Flow rules out ${gtdMove}`);
     }
     assert.ok(flow.includes(`set_flowstage ${CLOSING_STAGE}`), 'closing is a stage move');
+    assert.match(flow, /complete_task[^.]*\bmerges\b/, 'complete_task closes a flow task at the closing stage too');
+    assert.doesNotMatch(flow, /strands/, 'complete_task no longer strands a flow task');
   });
 
   it('give a worker handed only a uuid a protocol from reading the task to handing it off', () => {
@@ -101,9 +103,11 @@ describe('the MCP server instructions', () => {
     const tools = await ctx.mcp.listToolSchemas();
     const described = (name) => tools.find((t) => t.name === name).description;
 
-    for (const gtdMove of ['clarify_task', 'start_task', 'complete_task']) {
+    for (const gtdMove of ['clarify_task', 'start_task']) {
       assert.match(described(gtdMove), /flow task/, `${gtdMove} warns off flow tasks`);
     }
+    assert.match(described('complete_task'), /flow task[^.]*\bmerges\b/, 'complete_task says it merges a flow task');
+    assert.doesNotMatch(described('complete_task'), /strands/);
     assert.ok(described('complete_task').includes(`set_flowstage "${CLOSING_STAGE}"`));
   });
 
