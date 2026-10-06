@@ -11,11 +11,11 @@ import { withTitleWarnings } from './title.mjs';
 
 const execFileAsync = promisify(execFile);
 
-// Attributes `modify` will set/clear. Native TW attrs plus the GTD UDAs
-// (note `gtdparent`, not `parent` — `parent` is a reserved core attribute).
-// Anything outside this set in a spec is ignored, so the API layer can hand
-// us a loose object without leaking unexpected keys onto the CLI.
-const MODIFY_ATTRS = new Set([
+// Attributes a caller's `modify` spec may set/clear. Native TW attrs plus the
+// GTD UDAs (note `gtdparent`, not `parent` — `parent` is a reserved core
+// attribute). Anything outside this set in a spec is ignored, so the API layer
+// can hand us a loose object without leaking unexpected keys onto the CLI.
+const EDIT_ATTRS = [
   'description',
   'project',
   'due',
@@ -28,8 +28,14 @@ const MODIFY_ATTRS = new Set([
   'waitingon',
   'gtdnote',
   'gtdparent',
-  'flowstage',
-]);
+];
+
+// The flow stage is written, but never by a caller's edit: it moves only with
+// its bucket, through setFlowStage(). modify() refuses it (assertNoStage).
+const STAGE_ATTR = 'flowstage';
+
+// Every attribute the write path puts on the CLI.
+const MODIFY_ATTRS = new Set([...EDIT_ATTRS, STAGE_ATTR]);
 
 // Taskwarrior `status:` values used as filters across queries, and as the end
 // state a mutation is checked against (COMMAND_GOAL). Kept local for the same
@@ -111,7 +117,7 @@ export const BULK_MODIFY_LIMIT = 200;
 // The filter keys a bulk preview accepts — list()'s filters, without its
 // shaping options (limit/offset/fields), which would hide matched rows.
 const BULK_FILTER_KEYS = ['status', 'project', 'tag', 'search', 'gtdparent'];
-// Spec keys modify() reads besides MODIFY_ATTRS.
+// Spec keys modify() reads besides EDIT_ATTRS.
 const TAG_SPEC_KEYS = ['tags', 'addTags', 'removeTags'];
 
 // Taskwarrior keeps six significant digits of a numeric UDA, so a rank is only
@@ -212,7 +218,7 @@ export const ERR_EMPTY_SPEC = 'EMPTY_SPEC';
 export const ERR_BULK_TOO_LARGE = 'BULK_TOO_LARGE';
 
 function emptySpec() {
-  const accepted = [...TAG_SPEC_KEYS, ...MODIFY_ATTRS].join(', ');
+  const accepted = [...TAG_SPEC_KEYS, ...EDIT_ATTRS].join(', ');
   const err = new Error(`bulk modify: no changes supplied. Pass at least one of ${accepted}`);
   err.code = ERR_EMPTY_SPEC;
   return err;
@@ -330,9 +336,29 @@ export const ERR_INVALID_BUCKET = 'INVALID_BUCKET';
 export const ERR_INVALID_STAGE = 'INVALID_STAGE';
 
 function invalidStage() {
-  const err = new Error(`flow stage must be one of ${FLOW_STAGES.join(', ')}`);
+  const err = new Error(`flow stage must be one of ${FLOW_STAGES.join(', ')}, or null to leave the flow`);
   err.code = ERR_INVALID_STAGE;
   return err;
+}
+
+// Marks a rejection caused by an edit (modify / bulk / PATCH) naming the flow
+// stage, which moves only together with its bucket. A bad request, so a
+// transport answers 400.
+export const ERR_STAGE_NOT_EDITABLE = 'STAGE_NOT_EDITABLE';
+
+function stageNotEditable() {
+  const err = new Error(
+    `${STAGE_ATTR} is not an edit field — move it with set_flowstage `
+    + '(REST POST /api/v1/tasks/:id/flowstage), which files the bucket with the stage; stage null leaves the flow',
+  );
+  err.code = ERR_STAGE_NOT_EDITABLE;
+  return err;
+}
+
+// An edit spec that names the stage, even as null — clearing it is leaving the
+// flow, which set_flowstage owns too.
+function assertNoStage(spec) {
+  if (spec[STAGE_ATTR] !== undefined) throw stageNotEditable();
 }
 
 // Marks a rejection caused by a flow verb (block/unblock) addressing a task
@@ -1091,12 +1117,22 @@ export class TaskService {
   /**
    * `task <uuid> modify ...` — set/clear attributes and add/remove tags in one
    * call. `spec` may carry `addTags`/`removeTags` (string arrays → `+t`/`-t`)
-   * plus any keys in MODIFY_ATTRS; a `null`/`''` value clears that field
+   * plus any keys in EDIT_ATTRS; a `null`/`''` value clears that field
    * (`key:`). Unknown keys are ignored. Re-exports and returns the task.
    * Existing signatures are untouched, so the standalone MCP and the current
    * write routes keep working.
+   *
+   * The flow stage is refused, not ignored: it moves only with its bucket, via
+   * setFlowStage(), and a silent drop would read as a stage that was written.
    */
   async modify(uuid, spec = {}) {
+    assertNoStage(spec);
+    return this.#modify(uuid, spec);
+  }
+
+  // modify() without the stage guard — the one write path, which setFlowStage()
+  // uses to stamp the stage together with its bucket move.
+  async #modify(uuid, spec) {
     const { tags, addTags = [], removeTags = [], ...attrs } = spec;
     await this.#assertTickHasDefer(uuid, { tags, addTags, attrs });
     await this.#assertNotParkingStarted(uuid, { tags, addTags, attrs });
@@ -1253,7 +1289,7 @@ export class TaskService {
   }
 
   // `key:value` tokens for the MODIFY_ATTRS-recognized keys; `key:` (empty)
-  // clears one. See MODIFY_ATTRS for why anything else is dropped.
+  // clears one. See EDIT_ATTRS for why anything else is dropped.
   #attrArgs(attrs) {
     const args = [];
     for (const [key, value] of Object.entries(attrs)) {
@@ -1315,6 +1351,7 @@ export class TaskService {
   }
 
   #assertBulkRequest(uuids, spec) {
+    assertNoStage(spec);
     if (uuids.length > BULK_MODIFY_LIMIT) throw bulkTooLarge(uuids.length);
     if (!this.#specHasChange(spec)) throw emptySpec();
   }
@@ -1323,7 +1360,7 @@ export class TaskService {
   // clears every tag), a non-empty add/remove list, or a recognized attribute.
   #specHasChange({ tags, addTags = [], removeTags = [], ...attrs }) {
     if (Array.isArray(tags) || addTags.length || removeTags.length) return true;
-    return Object.keys(attrs).some((key) => MODIFY_ATTRS.has(key) && attrs[key] !== undefined);
+    return EDIT_ATTRS.some((key) => attrs[key] !== undefined);
   }
 
   // A uuid that doesn't resolve is reported as not-found up front, so it never
@@ -1356,18 +1393,21 @@ export class TaskService {
    * by dispatched/reviewed) writes neither the bucket nor the stage. Leaving a
    * waiting stage drops the blocker through modify's own invariant.
    *
-   * `merged` stamps the stage and then completes the task.
+   * `merged` stamps the stage and then completes the task. `null` leaves the
+   * flow: the stage is cleared and nothing else moves — the bucket and any
+   * blocker stay as they were.
    *
    * The task is resolved through get() first, so input that is not uuid-shaped
    * is a not-found rather than a filter, and the writes address the one uuid it
    * resolved to.
    */
   async setFlowStage(uuid, stage) {
-    if (!FLOW_STAGES.includes(stage)) throw invalidStage();
+    if (stage !== null && !FLOW_STAGES.includes(stage)) throw invalidStage();
     const [task] = await this.get(uuid);
     if (!task) throw taskNotFound(uuid);
+    if (stage === null) return this.#modify(task.uuid, { [STAGE_ATTR]: null });
     const { completes, ...move } = FLOW_STAGE_BUCKET[stage];
-    const stored = await this.modify(task.uuid, { ...stageMoveSpec(move), flowstage: stage });
+    const stored = await this.#modify(task.uuid, { ...stageMoveSpec(move), [STAGE_ATTR]: stage });
     return completes ? this.done(task.uuid) : stored;
   }
 

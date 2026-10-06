@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Galileo Sanchez
 import express from 'express';
-import { FLOW_STAGES, STATUS, TAG, TW_STATUS } from '../../shared/vocab.js';
+import { STATUS, TAG, TW_STATUS } from '../../shared/vocab.js';
 import {
   bucketMoveSpec,
   ERR_TASK_NOT_FOUND,
@@ -18,6 +18,7 @@ import {
   ERR_BULK_TOO_LARGE,
   ERR_NOT_FLOW_TASK,
   ERR_INVALID_BLOCKER,
+  ERR_STAGE_NOT_EDITABLE,
 } from '../../mcp/services/TaskService.mjs';
 import {
   ERR_CONTEXT_EXISTS,
@@ -106,6 +107,7 @@ const SERVICE_ERROR_STATUS = {
   [ERR_BULK_TOO_LARGE]: HTTP_BAD_REQUEST,
   [ERR_NOT_FLOW_TASK]: HTTP_BAD_REQUEST,
   [ERR_INVALID_BLOCKER]: HTTP_BAD_REQUEST,
+  [ERR_STAGE_NOT_EDITABLE]: HTTP_BAD_REQUEST,
   [ERR_CONTEXT_EXISTS]: HTTP_CONFLICT,
   [ERR_CONTEXT_NOT_FOUND]: HTTP_NOT_FOUND,
 };
@@ -168,7 +170,9 @@ function buildModifySpec(body) {
   set('waitingon', body.waitingOn);
   set('gtdnote', body.notes);
   set('gtdparent', body.parentTaskId);
-  set('flowstage', flowStageOf(body.flowStage));
+  // Handed through only so TaskService.modify refuses it (400): the stage moves
+  // with its bucket, via POST /tasks/:id/flowstage, never by an edit.
+  set('flowstage', body.flowStage);
   if (body.dueAt !== undefined) spec.due = body.dueAt ? isoToTw(body.dueAt) : null;
   if (body.priority !== undefined) spec.priority = priorityToTw(body.priority);
 
@@ -197,14 +201,6 @@ function buildModifySpec(body) {
   if (addTags.length) spec.addTags = addTags;
   if (finalRemove.length) spec.removeTags = finalRemove;
   return spec;
-}
-
-// The body's flowStage, checked against the flow's stages: null clears it,
-// undefined leaves it alone. Checked here rather than left to Taskwarrior's
-// uda.flowstage.values refusal so the 400 names the field and its stages.
-function flowStageOf(stage) {
-  if (stage == null || FLOW_STAGES.includes(stage)) return stage;
-  throw httpError(HTTP_BAD_REQUEST, `flowStage must be one of ${FLOW_STAGES.join(', ')}`);
 }
 
 // A PATCH `status` must be one the API knows. buildModifySpec skips any status

@@ -8,7 +8,7 @@ export class ListFlowStagesTool {
   name = 'list_flow_stages';
 
   description = `
-List the coding-work flow stages a task's \`flowstage\` can hold, in flow order — the values modify_task and bulk_modify_tasks accept for flowstage, and set_flowstage accepts for stage.
+List the coding-work flow stages a task's \`flowstage\` can hold, in flow order — the values set_flowstage accepts for stage, the only way a task's stage moves.
 
 Parameters: none.
 

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Galileo Sanchez
 // The coding-work flow stage — where a task sits in inbox → refined → dispatched
-// → reviewed → merged. A plain field: this suite pins that it can be written and
-// cleared on both transports, that an unknown stage is refused rather than
-// stored, that every read surface carries it, and that the ordered stage list
-// has one source both transports read. No bucket side effects are expected yet.
+// → reviewed → merged. This suite pins that the general edit (modify / bulk /
+// PATCH) cannot write it on either transport — set_flowstage is the only way in
+// and its null the only way out — that every read surface carries it, and that
+// the ordered stage list has one source both transports read. The bucket each
+// stage files is flow-stage-transitions.service-spec.mjs.
 //
 // The stage is a Taskwarrior UDA, so it is part of the .taskrc contract: a store
 // configured before it existed must read as missing exactly those keys, at the
@@ -63,55 +64,99 @@ describe('flow stage', () => {
     });
   });
 
-  describe('writing the stage', () => {
-    it('MCP modify_task sets and clears it', async () => {
-      const uuid = await nextTask('mcp flowstage');
+  // The stage moves only together with its bucket, so the general edit cannot
+  // write it on either transport: set_flowstage is the one way in, and its null
+  // is the one way out.
+  describe('modify does not write the stage', () => {
+    const stagedTask = async (description, stage) => {
+      const uuid = await nextTask(description);
+      await ctx.mcp.setFlowstage({ uuid, stage });
+      return uuid;
+    };
 
-      const set = await ctx.mcp.modifyTask({ uuid, flowstage: 'dispatched' });
-      const cleared = await ctx.mcp.modifyTask({ uuid, flowstage: null });
+    it('MCP modify_task refuses flowstage as an unknown parameter and writes nothing', async () => {
+      const uuid = await stagedTask('mcp modify stage', 'refined');
 
-      assert.equal(set.flowstage, 'dispatched');
-      assert.equal(cleared.flowstage, undefined);
-    });
-
-    it('REST PATCH sets and clears flowStage', async () => {
-      const uuid = await nextTask('rest flowstage');
-
-      const set = await ctx.api.patchTask(uuid, { flowStage: 'refined' });
-      const cleared = await ctx.api.patchTask(uuid, { flowStage: null });
-
-      assert.equal(set.status, 200);
-      assert.equal(set.body.flowStage, 'refined');
-      assert.equal(cleared.status, 200);
-      assert.equal(cleared.body.flowStage, null);
-    });
-
-    it('bulk_modify_tasks sets it on every uuid, via the shared modify schema', async () => {
-      const uuids = [await nextTask('bulk a'), await nextTask('bulk b')];
-
-      const results = await ctx.mcp.bulkModifyTasks({ uuids, flowstage: 'reviewed' });
-
-      assert.deepEqual(results.map((r) => r.task.flowstage), ['reviewed', 'reviewed']);
-    });
-
-    it('an unknown stage is refused on both transports and nothing is stored', async () => {
-      const uuid = await nextTask('bad stage');
-
-      const mcp = await ctx.mcp.modifyTaskExpectingError({ uuid, flowstage: 'shipped' });
-      const rest = await ctx.api.patchTask(uuid, { flowStage: 'shipped' });
+      const set = await ctx.mcp.modifyTaskExpectingError({ uuid, flowstage: 'dispatched' });
+      const clear = await ctx.mcp.modifyTaskExpectingError({ uuid, flowstage: null });
 
       const [stored] = await ctx.mcp.getTask({ uuid });
-      assert.equal(mcp.isError, true);
-      assert.equal(rest.status, 400);
-      assert.match(rest.body.detail, /flowStage/);
-      assert.equal(stored.flowstage, undefined);
+      assert.equal(set.isError, true);
+      assert.match(set.text, /flowstage/);
+      assert.equal(clear.isError, true);
+      assert.equal(stored.flowstage, 'refined');
     });
 
-    it('setting a stage leaves the GTD bucket alone', async () => {
-      const uuid = await nextTask('no side effects');
+    it('MCP bulk_modify_tasks refuses flowstage and writes nothing', async () => {
+      const uuids = [await nextTask('bulk a'), await nextTask('bulk b')];
 
-      const res = await ctx.api.patchTask(uuid, { flowStage: 'merged' });
+      const res = await ctx.mcp.bulkModifyTasksExpectingError({ uuids, flowstage: 'reviewed' });
 
+      const stored = await Promise.all(uuids.map(async (uuid) => (await ctx.mcp.getTask({ uuid }))[0]));
+      assert.equal(res.isError, true);
+      assert.match(res.text, /flowstage/);
+      assert.deepEqual(stored.map((t) => t.flowstage), [undefined, undefined]);
+    });
+
+    it('REST PATCH naming flowStage answers 400 and writes nothing', async () => {
+      const uuid = await stagedTask('rest patch stage', 'refined');
+
+      const set = await ctx.api.patchTask(uuid, { flowStage: 'dispatched' });
+      const clear = await ctx.api.patchTask(uuid, { flowStage: null });
+
+      const stored = (await ctx.api.getTask(uuid)).body;
+      assert.equal(set.status, 400);
+      assert.match(set.body.detail, /set_flowstage/);
+      assert.equal(clear.status, 400);
+      assert.equal(stored.flowStage, 'refined');
+      assert.equal(stored.status, 'next');
+    });
+
+    it('REST POST /tasks/bulk naming flowStage answers 400 and writes nothing', async () => {
+      const uuids = [await nextTask('rest bulk a'), await nextTask('rest bulk b')];
+
+      const res = await ctx.api.bulkModify({ uuids, flowStage: 'reviewed' });
+
+      const stored = await Promise.all(uuids.map(async (uuid) => (await ctx.api.getTask(uuid)).body));
+      assert.equal(res.status, 400);
+      assert.match(res.body.detail, /set_flowstage/);
+      assert.deepEqual(stored.map((t) => t.flowStage), [null, null]);
+    });
+  });
+
+  // Leaving the flow clears the stage and nothing else: a dispatched task stays
+  // filed where it was, blocker included.
+  describe('set_flowstage null leaves the flow', () => {
+    it('MCP clears the stage and keeps the bucket and blocker', async () => {
+      const uuid = await nextTask('mcp leave flow');
+      await ctx.mcp.setFlowstage({ uuid, stage: 'dispatched' });
+
+      const left = await ctx.mcp.setFlowstage({ uuid, stage: null });
+
+      assert.equal(left.flowstage, undefined);
+      assert.deepEqual(left.tags, ['waiting']);
+      assert.equal(left.waitingon, 'agent');
+    });
+
+    it('REST POST /flowstage {stage: null} clears the stage and keeps the bucket and blocker', async () => {
+      const uuid = await nextTask('rest leave flow');
+      await ctx.api.setFlowStage(uuid, 'dispatched');
+
+      const res = await ctx.api.setFlowStage(uuid, null);
+
+      assert.equal(res.status, 200);
+      assert.equal(res.body.flowStage, null);
+      assert.equal(res.body.status, 'waiting');
+      assert.equal(res.body.waitingOn, 'agent');
+    });
+
+    it('a stage-less task is left as it was', async () => {
+      const uuid = await nextTask('never staged');
+
+      const res = await ctx.api.setFlowStage(uuid, null);
+
+      assert.equal(res.status, 200);
+      assert.equal(res.body.flowStage, null);
       assert.equal(res.body.status, 'next');
     });
   });
@@ -120,7 +165,7 @@ describe('flow stage', () => {
     it('the task record carries flowStage, null when unset', async () => {
       const staged = await nextTask('staged');
       const unstaged = await nextTask('unstaged');
-      await ctx.mcp.modifyTask({ uuid: staged, flowstage: 'refined' });
+      await ctx.mcp.setFlowstage({ uuid: staged, stage: 'refined' });
 
       const withStage = (await ctx.api.getTask(staged)).body;
       const withoutStage = (await ctx.api.getTask(unstaged)).body;
@@ -131,12 +176,12 @@ describe('flow stage', () => {
 
     it('the dashboard row carries flowStage', async () => {
       const uuid = await nextTask('dashboard staged');
-      await ctx.mcp.modifyTask({ uuid, flowstage: 'dispatched' });
+      await ctx.mcp.setFlowstage({ uuid, stage: 'refined' });
 
       const dash = (await ctx.api.dashboard()).body;
 
       const row = dash.states.next.find((r) => r.uuid === uuid);
-      assert.equal(row.flowStage, 'dispatched');
+      assert.equal(row.flowStage, 'refined');
     });
   });
 });
