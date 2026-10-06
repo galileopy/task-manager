@@ -19,7 +19,8 @@ is holding it up, and how to move it on.
 
 Two controls, both kept in the address bar through the `pushQuery` port so a
 refresh or a copied link reopens the same board. The card filter narrows on the
-server (`?card=`). "Hide finished projects" (`&finished=hide`) narrows here: a
+server (`?card=`). "Hide finished projects" is on by default (`&finished=show`
+turns it off) and narrows here: a
 tile stays while some open tile on the loaded board shares its project, so a
 project with open work keeps its merged tiles, and tiles with no project count
 as one project. Under a card filter only that card's tiles are loaded, so
@@ -104,8 +105,9 @@ init flags =
     ( Loading query, fetch query.card )
 
 
-{-| Parse `?card=<uuid>&finished=hide` out of the raw querystring flag; an empty
-card means no filter, as it does on the server. -}
+{-| Parse `?card=<uuid>&finished=show` out of the raw querystring flag; an empty
+card means no filter, as it does on the server. Finished projects are hidden
+unless the flag asks to show them. -}
 queryFrom : String -> Query
 queryFrom search =
     let
@@ -127,7 +129,7 @@ queryFrom search =
             params |> List.filter (\( k, _ ) -> k == key) |> List.head |> Maybe.map Tuple.second
     in
     { card = param "card" |> Maybe.andThen nonEmpty
-    , hideFinished = param "finished" == Just "hide"
+    , hideFinished = param "finished" /= Just "show"
     }
 
 
@@ -234,10 +236,10 @@ cardParam card =
 finishedParam : Bool -> List String
 finishedParam hide =
     if hide then
-        [ "finished=hide" ]
+        []
 
     else
-        []
+        [ "finished=show" ]
 
 
 encodeQuery : List String -> String

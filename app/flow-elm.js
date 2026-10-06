@@ -6398,6 +6398,7 @@ var $elm$core$Maybe$map = F2(
 			return $elm$core$Maybe$Nothing;
 		}
 	});
+var $elm$core$Basics$neq = _Utils_notEqual;
 var $author$project$Flow$nonEmpty = function (raw) {
 	return (raw === '') ? $elm$core$Maybe$Nothing : $elm$core$Maybe$Just(raw);
 };
@@ -6442,9 +6443,9 @@ var $author$project$Flow$queryFrom = function (search) {
 			$elm$core$Maybe$andThen,
 			$author$project$Flow$nonEmpty,
 			param('card')),
-		D: _Utils_eq(
+		D: !_Utils_eq(
 			param('finished'),
-			$elm$core$Maybe$Just('hide'))
+			$elm$core$Maybe$Just('show'))
 	};
 };
 var $author$project$Flow$init = function (flags) {
@@ -6486,8 +6487,8 @@ var $elm$core$Platform$Cmd$none = $elm$core$Platform$Cmd$batch(_List_Nil);
 var $elm$json$Json$Encode$string = _Json_wrap;
 var $author$project$Flow$pushQuery = _Platform_outgoingPort('pushQuery', $elm$json$Json$Encode$string);
 var $author$project$Flow$finishedParam = function (hide) {
-	return hide ? _List_fromArray(
-		['finished=hide']) : _List_Nil;
+	return hide ? _List_Nil : _List_fromArray(
+		['finished=show']);
 };
 var $author$project$Flow$queryFor = function (query) {
 	return $author$project$Flow$encodeQuery(
@@ -6935,7 +6936,6 @@ var $elm$html$Html$Attributes$classList = function (classes) {
 				$elm$core$Tuple$first,
 				A2($elm$core$List$filter, $elm$core$Tuple$second, classes))));
 };
-var $elm$core$Basics$neq = _Utils_notEqual;
 var $author$project$Flow$isClosed = function (ticket) {
 	return !_Utils_eq(ticket.H.L, $elm$core$Maybe$Nothing);
 };
