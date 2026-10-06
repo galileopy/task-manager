@@ -28,6 +28,7 @@ export const commands = [
   { group: 'workflow', label: 'Clarify next inbox item', href: '/inbox.html?autoclarify=1', keywords: ['clarify', 'inbox'] },
   { group: 'workflow', label: 'Inbox', href: '/inbox.html', keywords: ['inbox', 'process'] },
   { group: 'workflow', label: 'Projects', href: '/projects.html', keywords: ['projects', 'stuck'] },
+  { group: 'workflow', label: 'Flow', href: '/flow.html', keywords: ['flow', 'board', 'stages', 'dispatched', 'tickets'] },
   { group: 'workflow', label: 'Weekly review', href: '/weekly-review.html', keywords: ['review', 'weekly', 'wizard'] },
   { group: 'setup', label: 'Settings', href: '/settings.html', keywords: ['settings', 'contexts', 'thresholds'] },
 ];

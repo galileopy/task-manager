@@ -750,6 +750,89 @@
     @apply text-accent font-semibold;
   }
 
+  /* The Flow board (Flow.elm): one column per stage, side by side and
+     scrolling sideways once they no longer fit — every stage is always shown,
+     so squeezing them to fit would make a busy board unreadable. Below phone
+     width the columns stack instead, since a sideways scroll there hides all
+     but one. */
+  .flow-board {
+    @apply grid grid-flow-col auto-cols-[minmax(200px,1fr)] gap-4 items-start overflow-x-auto pb-2 max-[720px]:grid-flow-row max-[720px]:auto-cols-auto max-[720px]:overflow-x-visible;
+  }
+
+  /* A column reads as a .panel: lifted header, rule border, soft body. */
+  .flow-column {
+    @apply flex flex-col border border-solid border-rule rounded-2 bg-bg-soft overflow-hidden;
+  }
+
+  .flow-column-head {
+    @apply flex justify-between items-center gap-3 py-3 px-4 bg-bg-2;
+    border-bottom: 1px solid var(--color-rule);
+  }
+
+  .flow-column-title {
+    @apply text-label font-semibold tracking-label leading-label uppercase text-strong;
+  }
+
+  /* Same capsule as the dashboard's tab counts. */
+  .flow-count {
+    @apply inline-block min-w-[20px] py-0 px-[6px] rounded-full bg-bg text-em text-label text-center;
+  }
+
+  .flow-empty {
+    @apply m-3 py-4 px-3 text-center text-caption text-muted border border-dashed border-rule rounded-2;
+  }
+
+  /* An <ol> for order, not for list styling. */
+  .flow-tiles {
+    @apply grid grid-cols-[minmax(0,1fr)] gap-3 m-0 p-3 list-none;
+  }
+
+  .flow-tile {
+    @apply grid grid-cols-[minmax(0,1fr)] gap-2 m-0 p-3 bg-bg border border-solid border-rule rounded-2 [overflow-wrap:anywhere];
+    box-shadow: var(--shadow-md);
+  }
+
+  /* A blocked ticket carries a warn edge so it stands out in a long column
+     before its badge is read. */
+  .flow-tile.is-blocked {
+    @apply [border-left:3px_solid_var(--color-warn)];
+  }
+
+  /* Merged tickets stay on the board as its history: quieter, struck through,
+     no shadow lifting them above the open ones. */
+  .flow-tile.is-done {
+    @apply bg-transparent shadow-none;
+  }
+
+  .flow-tile.is-done .flow-tile-title {
+    @apply line-through text-fg-2;
+  }
+
+  .flow-tile-title {
+    @apply text-note font-semibold text-strong leading-[1.35];
+  }
+
+  .flow-tile-meta {
+    @apply flex flex-wrap items-center gap-2 text-caption text-fg-2;
+  }
+
+  .flow-tile-id {
+    @apply font-mono text-muted;
+  }
+
+  .flow-tile-card {
+    @apply no-underline hover:underline truncate max-w-full;
+  }
+
+  .flow-advance {
+    @apply inline-flex items-center justify-center gap-1.5 py-1 px-3 text-caption justify-self-start;
+  }
+
+  .flow-advance .icon {
+    width: 0.95rem;
+    height: 0.95rem;
+  }
+
   .tab-btn {
     font: inherit;
     @apply text-em cursor-pointer text-ui py-2 px-3 -mb-px hover:text-strong;
