@@ -13,7 +13,21 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { contractStatus, SOURCE, CONTRACT_KEYS, MARKER_START, MARKER_END, CONTRACT_VERSION } from '../../mcp/contract.mjs';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  contractStatus,
+  replaceMarkedBlock,
+  SOURCE,
+  CONTRACT_BLOCK,
+  CONTRACT_KEYS,
+  CONTRACT_VALUES,
+  CONTRACT_MARKERS,
+  MARKER_START,
+  MARKER_END,
+  CONTRACT_VERSION,
+} from '../../mcp/contract.mjs';
 
 // Exactly the contract keys a vanilla Taskwarrior 3.x already reports as set.
 const TW_DEFAULTED = [
@@ -22,7 +36,8 @@ const TW_DEFAULTED = [
   'urgency.uda.priority.M.coefficient',
   'urgency.uda.priority.L.coefficient',
 ];
-const showOf = (keys) => keys.map((k) => `${k}=x`).join('\n') + '\n';
+// Each key at the contract's own value, so a store built this way is satisfied.
+const showOf = (keys) => keys.map((k) => `${k}=${CONTRACT_VALUES[k]}`).join('\n') + '\n';
 const BASELINE = showOf(TW_DEFAULTED); // what `task rc:/dev/null _show` reports
 const ALL_KEYS = showOf(CONTRACT_KEYS);
 const APP_TASKRC = `${MARKER_START}\n# contract-version=${CONTRACT_VERSION}\n`;
@@ -109,5 +124,84 @@ describe('contract source detection when the plugin writes our marker too', () =
   it('reads the version off a plugin-written block', () => {
     const status = contractStatus({ show: SHOW_WITH_REPORTS, baseline: BASELINE, taskrc: pluginFirst });
     assert.equal(status.installedVersion, CONTRACT_VERSION);
+  });
+});
+
+// A key can be set and still be wrong. Contract v4 renamed the first flow stage
+// (inbox → queued), so a v3 store declares every key yet rejects
+// `flowstage:queued` — reading it as satisfied would leave setup with nothing
+// to do and every move to the first stage failing.
+describe('contract values, not just keys', () => {
+  const V3_STAGES = 'uda.flowstage.values=inbox,refined,dispatched,reviewed,merged';
+  const v3Show = ALL_KEYS.replace(/^uda\.flowstage\.values=.*$/m, V3_STAGES);
+
+  it('a store setting a contract key to another value is not satisfied, and names the key', () => {
+    const status = contractStatus({ show: v3Show, baseline: BASELINE, taskrc: APP_TASKRC });
+
+    assert.equal(status.satisfied, false);
+    assert.deepEqual(status.missing, []);
+    assert.deepEqual(status.mismatched, ['uda.flowstage.values']);
+  });
+
+  it('a store at the contract values has nothing mismatched', () => {
+    const status = contractStatus({ show: ALL_KEYS, baseline: BASELINE, taskrc: APP_TASKRC });
+
+    assert.deepEqual(status.mismatched, []);
+  });
+});
+
+// The in-place upgrade's file surgery: swap the marker block for the current
+// one and leave every other byte of the taskrc alone.
+describe('replacing the contract block in place', () => {
+  const OLD = `${MARKER_START}\n# contract-version=3\nuda.flowstage.values=inbox\n${MARKER_END}`;
+  const NEW = `${MARKER_START}\n# contract-version=4\nuda.flowstage.values=queued\n${MARKER_END}\n`;
+
+  it('swaps the block and keeps what surrounds it', () => {
+    const text = `data.location=/x\n\n${OLD}\n\n# mine\nreport.x.filter=+y\n`;
+
+    const result = replaceMarkedBlock(text, CONTRACT_MARKERS, NEW);
+
+    assert.equal(result.replaced, true);
+    assert.equal(result.text, `data.location=/x\n\n${NEW}\n# mine\nreport.x.filter=+y\n`);
+  });
+
+  it('swaps a block that ends the file without a trailing newline', () => {
+    const result = replaceMarkedBlock(`a=1\n${OLD}`, CONTRACT_MARKERS, NEW);
+
+    assert.equal(result.text, `a=1\n${NEW}`);
+  });
+
+  it('reports a file with no block, and one whose block never ends, untouched', () => {
+    assert.deepEqual(replaceMarkedBlock('a=1\n', CONTRACT_MARKERS, NEW), { text: 'a=1\n', replaced: false, unterminated: false });
+    const open = `a=1\n${MARKER_START}\nb=2\n`;
+    assert.deepEqual(replaceMarkedBlock(open, CONTRACT_MARKERS, NEW), { text: open, replaced: false, unterminated: true });
+  });
+});
+
+// The plugin ships its own copy of the contract block, and the two must agree
+// key for key and value for value — a store configured by either has to accept
+// the same writes. Same repo, same commit: this is where drift would show.
+describe('the plugin snippet carries the same contract', () => {
+  const HERE = dirname(fileURLToPath(import.meta.url));
+  const PLUGIN_SNIPPET = resolve(HERE, '..', '..', '.claude-plugins', 'plugins', 'task', 'scripts', 'taskrc-snippet');
+  const pluginText = readFileSync(PLUGIN_SNIPPET, 'utf8');
+  const blockOf = (text) => text.slice(text.indexOf(MARKER_START), text.indexOf(MARKER_END));
+  const settingsOf = (block) =>
+    Object.fromEntries(
+      block
+        .split('\n')
+        .map((line) => /^([a-z][\w.]*)=(.*)$/.exec(line.trim()))
+        .filter(Boolean)
+        .map(([, key, value]) => [key, value]),
+    );
+
+  it('at the same contract version', () => {
+    const [, version] = /^# contract-version=(\d+)$/m.exec(blockOf(pluginText)) ?? [];
+
+    assert.equal(Number(version), CONTRACT_VERSION);
+  });
+
+  it('with the same keys at the same values', () => {
+    assert.deepEqual(settingsOf(blockOf(pluginText)), settingsOf(CONTRACT_BLOCK));
   });
 });

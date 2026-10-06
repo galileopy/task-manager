@@ -1,5 +1,5 @@
 # === gtd-taskrc-contract ===
-# contract-version=3
+# contract-version=4
 #
 # The Taskwarrior configuration the tasks app (web + MCP) owns and depends on.
 # Installed by `pnpm run setup`, which appends this file verbatim.
@@ -36,8 +36,16 @@
 #   Adding a key (a new UDA, a new coefficient): bump contract-version. A store
 #     written by an older version keeps working; `pnpm run setup` reports the
 #     mismatch and completing the block is enough.
-#   Renaming or removing a tag, or renaming a UDA: breaking. Bump the version
-#     and migrate the stored tasks — declaring the new name does not move them.
+#   Renaming or removing a tag, renaming a UDA, or renaming a UDA value:
+#     breaking. Bump the version and migrate the stored tasks — declaring the
+#     new name does not move them. A value rename is listed in VALUE_RENAMES
+#     (mcp/contract.mjs), and `pnpm run setup` moves every task still at the
+#     old value, idempotently.
+#   Any change to a block a store already carries: `pnpm run setup` swaps an
+#     older marker block for this one in place (backing the taskrc up first),
+#     and never touches a block written by a newer version.
+#   v4 renamed the first flow stage inbox → queued: "inbox" is the GTD inbox
+#     (+in, list_inbox), and a stage sharing its name read as that bucket.
 #   A store configured by the plugin carries no version marker, so its version
 #     reads as unknown rather than as a mismatch. That is deliberate: the plugin
 #     ships its own copy of these keys, and only the values matter to us.
@@ -81,10 +89,11 @@ uda.brainpower.default=M
 
 # The coding-work flow stage, in flow order (@task-manager/shared/vocab
 # FLOW_STAGES — keep the two in sync). No default: a task outside the coding
-# flow has no stage. Added in contract-version=2.
+# flow has no stage. Added in contract-version=2; the first stage was renamed
+# inbox → queued in contract-version=4.
 uda.flowstage.type=string
 uda.flowstage.label=FlowStage
-uda.flowstage.values=inbox,refined,dispatched,reviewed,merged
+uda.flowstage.values=queued,refined,dispatched,reviewed,merged
 
 # The manual work order: lower runs first, unranked tasks after every ranked one
 # (by urgency). Written by TaskService.move() only, and always an integer within

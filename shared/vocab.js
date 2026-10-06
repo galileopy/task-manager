@@ -48,4 +48,4 @@ export const TW_STATUS = Object.freeze({
 // `flowstage` UDA holds (uda.flowstage.values in mcp/taskrc.contract-snippet;
 // keep the two in sync). Ordered, so a UI can render every step and place the
 // current one among them.
-export const FLOW_STAGES = Object.freeze(['inbox', 'refined', 'dispatched', 'reviewed', 'merged']);
+export const FLOW_STAGES = Object.freeze(['queued', 'refined', 'dispatched', 'reviewed', 'merged']);

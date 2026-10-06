@@ -32,7 +32,7 @@ test('a dispatched task shows every stage, earlier passed and dispatched current
   // Dispatch files the task under Waiting (on the agent).
   await chip(page, 'Waiting').click();
 
-  await expect(steps(page, title)).toHaveText(['inbox', 'refined', 'dispatched', 'reviewed', 'merged']);
+  await expect(steps(page, title)).toHaveText(['queued', 'refined', 'dispatched', 'reviewed', 'merged']);
   const step = (n) => steps(page, title).nth(n);
   for (const n of [0, 1]) {
     await expect(step(n)).toHaveClass(/\bis-passed\b/);

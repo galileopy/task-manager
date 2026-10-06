@@ -254,8 +254,8 @@ describe('the rank in the taskrc contract', () => {
   });
   after(() => rm(root, { recursive: true, force: true }));
 
-  it('the contract is at version 3 and declares rank numeric', () => {
-    assert.equal(CONTRACT_VERSION, 3);
+  it('the contract is at version 3 or later and declares rank numeric', () => {
+    assert.ok(CONTRACT_VERSION >= 3, `contract-version=${CONTRACT_VERSION}`);
     assert.match(CONTRACT_BLOCK, /^uda\.rank\.type=numeric$/m);
   });
 
@@ -264,7 +264,7 @@ describe('the rank in the taskrc contract', () => {
 
     const status = await new TaskService({ taskBin, taskrc }).contractStatus();
 
-    assert.equal(status.expectedVersion, 3);
+    assert.equal(status.expectedVersion, CONTRACT_VERSION);
     assert.equal(status.installedVersion, 2);
     assert.equal(status.satisfied, false);
     assert.deepEqual(status.missing, RANK_KEYS);

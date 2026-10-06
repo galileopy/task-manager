@@ -156,7 +156,7 @@ names in this table are the workspace's, for `pnpm --filter`.
     contract-wrapped portion out and installs only what is *its* — reports, contexts,
     settings, theme, aliases. So *plugin-then-app* and *app-then-plugin* both end with
     exactly one contract block. The dependency runs both ways: if the app's
-    `contract-version` moves past 3, the plugin's `scripts/taskrc-snippet` needs the same
+    `contract-version` moves past 4, the plugin's `scripts/taskrc-snippet` needs the same
     bump — same repo now, same commit.
 
 - **We own the operations, so we don't brand them.** Every MCP tool is `verb_noun`

@@ -7,7 +7,7 @@
 import assert from 'node:assert/strict';
 
 // Spelled here rather than imported: the oracle must not be the constant under test.
-export const FLOW_STAGE_ORDER = ['inbox', 'refined', 'dispatched', 'reviewed', 'merged'];
+export const FLOW_STAGE_ORDER = ['queued', 'refined', 'dispatched', 'reviewed', 'merged'];
 
 export function assertDecoratedRow(row) {
   for (const key of [

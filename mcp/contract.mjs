@@ -70,6 +70,19 @@ export const CONTRACT_VERSION = parseVersion(snippet) ?? 0;
  */
 export const CONTRACT_KEYS = Object.freeze(parseKeys(snippet));
 
+/** Each contract key's value as the block spells it — what a store must set it to. */
+export const CONTRACT_VALUES = Object.freeze(parseSettings(snippet));
+
+/**
+ * UDA values a contract version renamed. Declaring the new value moves no
+ * task, so each rename is also a migration `pnpm run setup` runs: every task
+ * still at `from` is moved to `to` (TaskService.migrateValueRenames). History,
+ * not a second spelling of the contract — append, never edit.
+ */
+export const VALUE_RENAMES = Object.freeze([
+  Object.freeze({ since: 4, uda: 'flowstage', from: 'inbox', to: 'queued' }),
+]);
+
 /**
  * Read the contract's state out of a store.
  *
@@ -87,18 +100,54 @@ export const CONTRACT_KEYS = Object.freeze(parseKeys(snippet));
  */
 export function contractStatus({ show = '', baseline = '', taskrc = '' } = {}) {
   const missing = missingKeys(show);
+  const mismatched = mismatchedKeys(show);
   return {
     expectedVersion: CONTRACT_VERSION,
     installedVersion: readInstalledVersion(taskrc),
     source: detectSource({ show, baseline, taskrc }),
-    satisfied: missing.length === 0,
+    satisfied: missing.length === 0 && mismatched.length === 0,
     missing,
+    mismatched,
     keys: CONTRACT_KEYS,
   };
 }
 
 function missingKeys(show) {
   return CONTRACT_KEYS.filter((key) => !isSet(show, key));
+}
+
+// Set, but to something else. A key being present is not enough: a renamed
+// UDA value leaves every key declared while Taskwarrior rejects the new value.
+function mismatchedKeys(show) {
+  const effective = parseSettings(show);
+  return CONTRACT_KEYS.filter((key) => key in effective && effective[key] !== CONTRACT_VALUES[key]);
+}
+
+// Only our marker carries a version, so an unmarked store is never "older" —
+// there is no block to swap, and setup completes it by appending instead.
+function isOlderBlock(status) {
+  return status.installedVersion !== null && status.installedVersion < CONTRACT_VERSION;
+}
+
+/**
+ * Does the store carry a block of ours that setup should swap for this one?
+ * An older version, or one whose keys were edited away from the contract.
+ */
+export function isBlockToReplace(status) {
+  return isOlderBlock(status) || (status.installedVersion !== null && !status.satisfied);
+}
+
+/** What an unsatisfied store lacks, one phrase per kind of gap, for a report. */
+export function describeGaps(status) {
+  return [
+    status.missing.length ? `missing: ${status.missing.join(', ')}` : null,
+    status.mismatched.length ? `set to another value: ${status.mismatched.join(', ')}` : null,
+  ].filter(Boolean);
+}
+
+/** Was the store's block written by a newer build? Then it is that build's to change. */
+export function isNewerBlock(status) {
+  return status.installedVersion !== null && status.installedVersion > CONTRACT_VERSION;
 }
 
 // Only OUR block carries a version. An unmarked store (the plugin's block, or a
@@ -190,7 +239,29 @@ export function removeMarkedBlocks(text, { start, end }) {
   }
 }
 
-/** The contract block's own markers, for `removeMarkedBlocks`. */
+/**
+ * Swap the first marker-delimited block for `block` — the in-place upgrade of a
+ * store's contract. Whole lines only, and nothing outside the block moves, so
+ * the user's own config around it is kept byte-for-byte. A start marker with no
+ * matching end is left alone and reported, as in `removeMarkedBlocks`.
+ *
+ * @param {string} text - the file's contents.
+ * @param {{start: string, end: string}} markers - the block's delimiter lines.
+ * @param {string} block - the replacement, markers included, newline-terminated.
+ * @returns {{text: string, replaced: boolean, unterminated: boolean}}
+ */
+export function replaceMarkedBlock(text, { start, end }, block) {
+  const from = text.indexOf(start);
+  if (from === -1) return { text, replaced: false, unterminated: false };
+  const endAt = text.indexOf(end, from);
+  if (endAt === -1) return { text, replaced: false, unterminated: true };
+  const lineStart = text.lastIndexOf('\n', from) + 1;
+  const lineEnd = text.indexOf('\n', endAt + end.length);
+  const after = lineEnd === -1 ? text.length : lineEnd + 1;
+  return { text: `${text.slice(0, lineStart)}${block}${text.slice(after)}`, replaced: true, unterminated: false };
+}
+
+/** The contract block's own markers, for `removeMarkedBlocks` and `replaceMarkedBlock`. */
 export const CONTRACT_MARKERS = Object.freeze({ start: MARKER_START, end: MARKER_END });
 
 function parseVersion(text) {
@@ -200,8 +271,16 @@ function parseVersion(text) {
 
 // Every `key=value` line in the block, comments and blanks skipped.
 function parseKeys(text) {
-  return text
-    .split('\n')
-    .map((line) => /^([a-z][\w.]*)=/.exec(line.trim())?.[1])
-    .filter(Boolean);
+  return Object.keys(parseSettings(text));
+}
+
+// `key=value` lines as an object, in file order; the last spelling of a key
+// wins, as it does in Taskwarrior. Reads the snippet and `_show` alike.
+function parseSettings(text) {
+  const settings = {};
+  for (const line of text.split('\n')) {
+    const match = /^([a-z][\w.]*)=(.*)$/.exec(line.trim());
+    if (match) settings[match[1]] = match[2];
+  }
+  return settings;
 }

@@ -72,14 +72,14 @@ test('the chain is grouped by flow stage, and Advance moves a row to the next on
   await expect(section(page, 'Unstaged').locator('tr .desc')).toHaveText([first.title]);
   await expect(section(page, 'dispatched').locator('tr .desc')).toHaveText([second.title]);
 
-  await menuAction(page, first.title, 'Advance to inbox');
+  await menuAction(page, first.title, 'Advance to queued');
 
-  // UI: the row left Unstaged for the inbox stage, which sorts ahead of dispatched.
-  await expect(page.locator('.js-flow-stage')).toHaveText(['inbox', 'dispatched']);
-  await expect(section(page, 'inbox').locator('tr .desc')).toHaveText([first.title]);
+  // UI: the row left Unstaged for the queued stage, which sorts ahead of dispatched.
+  await expect(page.locator('.js-flow-stage')).toHaveText(['queued', 'dispatched']);
+  await expect(section(page, 'queued').locator('tr .desc')).toHaveText([first.title]);
   // Store: the stage and the bucket it implies.
   const stored = await getTask(request, first.id);
-  expect(stored.flowStage).toBe('inbox');
+  expect(stored.flowStage).toBe('queued');
   expect(stored.status).toBe('next');
 });
 

@@ -29,7 +29,7 @@ import {
   TASKWARRIOR_INSTALL_HINT,
 } from './mcp/config.mjs';
 import { TaskService } from './mcp/services/TaskService.mjs';
-import { CONTRACT_VERSION, SOURCE, versionMatches } from './mcp/contract.mjs';
+import { CONTRACT_VERSION, SOURCE, describeGaps, versionMatches } from './mcp/contract.mjs';
 import { buildServiceSpec } from './server/service/spec.mjs';
 import * as launchd from './server/service/adapters/launchd.mjs';
 import * as systemd from './server/service/adapters/systemd.mjs';
@@ -149,7 +149,7 @@ async function checkContract(tasks) {
   }
   const who = `configured by ${SOURCE_LABEL[status.source]}`;
   if (!status.satisfied) {
-    return report('fail', 'contract', `v${CONTRACT_VERSION} NOT satisfied — ${who}`, `missing: ${status.missing.join(', ')}`, 'Run `pnpm run setup`.');
+    return report('fail', 'contract', `v${CONTRACT_VERSION} NOT satisfied — ${who}`, ...describeGaps(status), 'Run `pnpm run setup`.');
   }
   const versionNote = versionNoteFor(status);
   report('pass', 'contract', `v${CONTRACT_VERSION} satisfied (${status.keys.length} keys) — ${who}`, ...versionNote);

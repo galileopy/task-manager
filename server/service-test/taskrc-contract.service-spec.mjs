@@ -39,6 +39,7 @@ describe('taskrc contract status', () => {
 
     assert.equal(status.satisfied, true);
     assert.deepEqual(status.missing, []);
+    assert.deepEqual(status.mismatched, []);
     assert.equal(status.source, SOURCE.APP);
     assert.equal(status.installedVersion, CONTRACT_VERSION);
     assert.equal(status.expectedVersion, CONTRACT_VERSION);
@@ -52,6 +53,7 @@ describe('taskrc contract status', () => {
     assert.equal(res.body.source, SOURCE.APP);
     assert.equal(res.body.installedVersion, CONTRACT_VERSION);
     assert.deepEqual(res.body.missing, []);
+    assert.deepEqual(res.body.mismatched, []);
   });
 
   // The contract names the keys, so the status must too — a caller fixing a

@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { resolveStore } from '../config.mjs';
-import { contractStatus } from '../contract.mjs';
+import { contractStatus, CONTRACT_VALUES, VALUE_RENAMES } from '../contract.mjs';
 import { byChainOrder } from './chain.mjs';
 import { classifyState, isDeferredFutureTw, STATE } from './gtd-state.mjs';
 import { withTitleWarnings } from './title.mjs';
@@ -65,13 +65,13 @@ const GTD_TAG = {
 // reason as GTD_TAG — mirrors @task-manager/shared/vocab FLOW_STAGES and
 // uda.flowstage.values in the contract snippet, keep the three in sync.
 // Exported so modify_task's schema enumerates the same list.
-export const FLOW_STAGES = Object.freeze(['inbox', 'refined', 'dispatched', 'reviewed', 'merged']);
+export const FLOW_STAGES = Object.freeze(['queued', 'refined', 'dispatched', 'reviewed', 'merged']);
 // The bucket each flow stage files a task in, which setFlowStage() applies with
 // the stage: until dispatch the ticket is the owner's own next action; once
 // dispatched it waits on the agent working it, once reviewed on the reviewers.
 // `merged` has no bucket — a ticket is done only at merged, so it completes.
 export const FLOW_STAGE_BUCKET = Object.freeze({
-  inbox: { bucket: GTD_TAG.NEXT },
+  queued: { bucket: GTD_TAG.NEXT },
   refined: { bucket: GTD_TAG.NEXT },
   dispatched: { bucket: GTD_TAG.WAITING, waitingon: 'agent' },
   reviewed: { bucket: GTD_TAG.WAITING, waitingon: 'reviewers' },
@@ -526,6 +526,9 @@ const RC_CONTEXT_NONE = 'rc.context=none';
 // pending — as a side effect of ANY command, including a read. Off, so a
 // tickler read can't un-wait the rows it is reporting mid-export.
 const RC_GC_OFF = 'rc.gc=off';
+// A filtered modify touching more than three tasks asks "proceed?" once more,
+// which `rc.confirmation=off` does not answer. Zero lifts the bulk threshold.
+const RC_BULK_OFF = 'rc.bulk=0';
 
 // Taskwarrior evaluates the FIRST element of a `tags:` value as a DOM expression
 // and stores the result; every later element is literal. So a leading tag whose
@@ -613,6 +616,35 @@ export class TaskService {
       readFile(this.taskrc, 'utf8').catch(() => ''),
     ]);
     return contractStatus({ show, baseline, taskrc });
+  }
+
+  /**
+   * Move every task still at a renamed UDA value to its new name — the stored
+   * half of a breaking contract change (VALUE_RENAMES). Every status, completed
+   * and deleted included, so no history keeps a value the store now rejects.
+   * Idempotent: once nothing matches `from`, it writes nothing.
+   *
+   * The write widens the UDA's allowed values for the one call
+   * (`rc.uda.<uda>.values=`), so it works whichever side of the taskrc upgrade
+   * the store is on: before it the new value is not yet allowed, after it the
+   * old one no longer is.
+   *
+   * @returns {Promise<Array<{uda: string, from: string, to: string, migrated: number}>>}
+   */
+  async migrateValueRenames() {
+    const results = [];
+    for (const rename of VALUE_RENAMES) {
+      results.push({ ...rename, migrated: await this.#migrateValueRename(rename) });
+    }
+    return results;
+  }
+
+  async #migrateValueRename({ uda, from, to }) {
+    const widened = `rc.uda.${uda}.values=${CONTRACT_VALUES[`uda.${uda}.values`]},${from}`;
+    const filter = [RC_CONTEXT_NONE, widened, `${uda}.is:${from}`];
+    const count = Number((await this.#run([...filter, 'count'])).trim()) || 0;
+    if (count > 0) await this.#run([RC_BULK_OFF, ...filter, 'modify', `${uda}:${to}`]);
+    return count;
   }
 
   // Taskwarrior's built-in defaults, read through an empty rc (`rc:/dev/null`) so

@@ -42,7 +42,7 @@ test('every stage gets a column, and a staged ticket sits in its own', async ({ 
   await expect(page.locator('.js-flow-stage')).toHaveText(await flowStages(request));
   await expect(column(page, 'refined').locator('.js-flow-tile .desc')).toHaveText([ticket.title]);
   await expect(column(page, 'refined').locator('.js-flow-count')).toHaveText('1');
-  await expect(column(page, 'inbox').locator('.js-flow-tile')).toHaveCount(0);
+  await expect(column(page, 'queued').locator('.js-flow-tile')).toHaveCount(0);
   // The tile links back to the card it belongs to.
   await expect(tile(page, ticket.title).locator('.js-flow-card')).toHaveAttribute('href', `/card.html?id=${card.id}`);
 });
@@ -83,7 +83,7 @@ test('the card filter narrows the board and is kept in the querystring', async (
   const stamp = Date.now();
   const cardA = await seed.reference(request, `card A ${stamp}`);
   const cardB = await seed.reference(request, `card B ${stamp}`);
-  const onA = await stagedChild(request, `on A ${stamp}`, cardA.id, 'inbox');
+  const onA = await stagedChild(request, `on A ${stamp}`, cardA.id, 'queued');
   const onB = await stagedChild(request, `on B ${stamp}`, cardB.id, 'refined');
 
   await page.goto('/flow.html');

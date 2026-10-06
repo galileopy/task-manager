@@ -4,7 +4,7 @@
 // and marking a flow task blocked / unblocked.
 //
 // Blocked is a marker over a stage, not a stage: the task waits on someone its
-// stage does not expect (dispatched → agent, reviewed → reviewers; inbox and
+// stage does not expect (dispatched → agent, reviewed → reviewers; queued and
 // refined expect nobody). Blocking keeps the stage and files the task in
 // waiting on that someone; unblocking re-applies the stage, so the bucket and
 // the default blocker come back exactly as set_flowstage would leave them.

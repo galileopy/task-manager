@@ -60,7 +60,7 @@ describe('the Flow board (GET /api/v1/flow)', () => {
 
       assert.deepEqual(body.flowStages, FLOW_STAGE_ORDER);
       assert.deepEqual(body.columns.map((c) => c.stage), FLOW_STAGE_ORDER);
-      assert.deepEqual(uuidsIn(body, 'inbox'), []);
+      assert.deepEqual(uuidsIn(body, 'queued'), []);
       assert.equal(uuidsIn(body, 'dispatched').length, 1);
     });
 

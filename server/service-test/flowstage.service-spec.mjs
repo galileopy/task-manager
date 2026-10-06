@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Galileo Sanchez
-// The coding-work flow stage — where a task sits in inbox → refined → dispatched
+// The coding-work flow stage — where a task sits in queued → refined → dispatched
 // → reviewed → merged. This suite pins that the general edit (modify / bulk /
 // PATCH) cannot write it on either transport — set_flowstage is the only way in
 // and its null the only way out — that every read surface carries it, and that
@@ -23,7 +23,7 @@ import { loadConfig } from './service-test.config.mjs';
 import { createTestContext } from './test-context.mjs';
 import { writeStaleContractStore } from './test-store.mjs';
 
-const EXPECTED_STAGES = ['inbox', 'refined', 'dispatched', 'reviewed', 'merged'];
+const EXPECTED_STAGES = ['queued', 'refined', 'dispatched', 'reviewed', 'merged'];
 const FLOWSTAGE_KEYS = ['uda.flowstage.type', 'uda.flowstage.label', 'uda.flowstage.values'];
 
 describe('flow stage', () => {

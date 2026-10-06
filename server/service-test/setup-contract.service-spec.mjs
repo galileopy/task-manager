@@ -14,13 +14,13 @@ import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdtemp, mkdir, rm, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, readFile, readdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { TaskService } from '../../mcp/services/TaskService.mjs';
-import { MARKER_START, SOURCE } from '../../mcp/contract.mjs';
+import { CONTRACT_BLOCK, CONTRACT_VERSION, MARKER_START, SOURCE } from '../../mcp/contract.mjs';
 import { loadConfig } from './service-test.config.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -56,7 +56,7 @@ const PLUGIN_UDAS = [
   // contract-version=2
   'uda.flowstage.type=string',
   'uda.flowstage.label=FlowStage',
-  'uda.flowstage.values=inbox,refined,dispatched,reviewed,merged',
+  'uda.flowstage.values=queued,refined,dispatched,reviewed,merged',
   // contract-version=3
   'uda.rank.type=numeric',
   'uda.rank.label=Rank',
@@ -210,5 +210,154 @@ describe('pnpm run setup installs the contract', () => {
     await runSetup();
 
     assert.equal(existsSync(seededSidecar()), false, 'left for the runtime migration');
+  });
+  // --- Contract upgrades -----------------------------------------------------
+  // v4 renamed the first flow stage, inbox → queued: a breaking change (COMPAT in
+  // the snippet), so declaring the new name is not enough — the block has to be
+  // swapped in place, and every task still at the old stage moved to the new one.
+
+  const V3_STAGE_LINE = 'uda.flowstage.values=inbox,refined,dispatched,reviewed,merged';
+  const PREAMBLE = '# my own settings\nreport.mine.filter=+next';
+  const EPILOGUE = '# after the block\nreport.later.filter=+waiting';
+
+  // An app-installed store at contract v3: the current block, at v3's version
+  // and with v3's stage values, between some config of the user's own.
+  const seedV3AppStore = async () => {
+    const dataDir = join(root, '.task');
+    await mkdir(dataDir, { recursive: true });
+    const v3Block = CONTRACT_BLOCK.replace(/^# contract-version=\d+$/m, '# contract-version=3')
+      .replace(/^uda\.flowstage\.values=.*$/m, V3_STAGE_LINE)
+      .trimEnd();
+    await writeFile(taskrcPath(), `data.location=${dataDir}\n${PREAMBLE}\n\n${v3Block}\n\n${EPILOGUE}\n`, 'utf8');
+  };
+
+  // The raw CLI against the disposable store — the seed path for a stage value
+  // no current tool can write. `rc.uda.flowstage.values` widens the store's
+  // values for the one call, as a v3 store would have accepted it.
+  const seedTask = async (description, ...attrs) => {
+    const { stdout } = await execFileAsync(
+      taskBin,
+      [`rc:${taskrcPath()}`, 'rc.confirmation=off', 'rc.verbose=new-uuid',
+        'rc.uda.flowstage.values=inbox,queued,refined,dispatched,reviewed,merged', 'add', ...attrs, '--', description],
+      { encoding: 'utf8' },
+    );
+    return /([0-9a-f-]{36})/.exec(stdout)[1];
+  };
+  const seedStagedTasks = async () => {
+    const pending = await seedTask('pending at inbox', 'flowstage:inbox', '+next');
+    const done = await seedTask('done at inbox', 'flowstage:inbox');
+    await execFileAsync(taskBin, [`rc:${taskrcPath()}`, 'rc.confirmation=off', done, 'done']);
+    const other = await seedTask('at refined', 'flowstage:refined', '+next');
+    return { pending, done, other };
+  };
+
+  const tasksByUuid = async () =>
+    new Map((await new TaskService({ taskBin, taskrc: taskrcPath() }).export()).map((t) => [t.uuid, t]));
+  const effectiveStages = async () => {
+    const { stdout } = await execFileAsync(taskBin, [`rc:${taskrcPath()}`, '_show'], { encoding: 'utf8' });
+    return /^uda\.flowstage\.values=(.*)$/m.exec(stdout)?.[1];
+  };
+  const backups = async () => (await readdir(root)).filter((f) => f.startsWith('.taskrc.backup.'));
+
+  it('reads a v3 store as unsatisfied on the stage values, not as missing keys', async () => {
+    await seedV3AppStore();
+
+    const status = await statusOf();
+
+    assert.equal(status.installedVersion, 3);
+    assert.deepEqual(status.missing, []);
+    assert.deepEqual(status.mismatched, ['uda.flowstage.values']);
+    assert.equal(status.satisfied, false);
+  });
+
+  it('upgrades a v3 block in place, keeping the config around it, and backs the taskrc up', async () => {
+    await seedV3AppStore();
+
+    const { stdout } = await runSetup();
+
+    const text = await readFile(taskrcPath(), 'utf8');
+    assert.equal(await markerCount(), 1, 'replaced, not stacked');
+    assert.ok(text.includes(`${PREAMBLE}\n\n${MARKER_START}`), 'config above the block kept');
+    assert.ok(text.endsWith(`\n\n${EPILOGUE}\n`), 'config below the block kept');
+    assert.ok(!text.includes(V3_STAGE_LINE));
+    const status = await statusOf();
+    assert.equal(status.satisfied, true, `missing ${status.missing} mismatched ${status.mismatched}`);
+    assert.equal(status.installedVersion, CONTRACT_VERSION);
+    assert.equal(await effectiveStages(), 'queued,refined,dispatched,reviewed,merged');
+    assert.equal((await backups()).length, 1);
+    assert.match(stdout, /upgraded contract v3 → v4/i);
+  });
+
+  it('moves every task at the retired stage to queued, completed ones too, and only those', async () => {
+    await seedV3AppStore();
+    const { pending, done, other } = await seedStagedTasks();
+
+    const { stdout } = await runSetup();
+
+    const tasks = await tasksByUuid();
+    assert.equal(tasks.get(pending).flowstage, 'queued');
+    assert.deepEqual(tasks.get(pending).tags, ['next'], 'its bucket is untouched');
+    assert.equal(tasks.get(done).flowstage, 'queued');
+    assert.equal(tasks.get(done).status, 'completed', 'a completed task stays completed');
+    assert.equal(tasks.get(other).flowstage, 'refined');
+    assert.match(stdout, /2 task\(s\) flowstage inbox → queued/);
+  });
+
+  it('is idempotent across the upgrade — a second run rewrites neither the taskrc nor a task', async () => {
+    await seedV3AppStore();
+    await seedStagedTasks();
+    await runSetup();
+    const text = await readFile(taskrcPath(), 'utf8');
+    const modified = [...(await tasksByUuid()).values()].map((t) => t.modified);
+
+    const { stdout } = await runSetup();
+
+    assert.equal(await readFile(taskrcPath(), 'utf8'), text);
+    assert.deepEqual([...(await tasksByUuid()).values()].map((t) => t.modified), modified);
+    assert.equal((await backups()).length, 1, 'no second backup');
+    assert.match(stdout, /already satisfied/i);
+    assert.doesNotMatch(stdout, /→ queued/);
+  });
+
+  // The taskrc can be current while tasks are not — the plugin's own setup may
+  // have upgraded the block first. The migration runs on its own.
+  it('migrates tasks at the retired stage even when the taskrc is already current', async () => {
+    await runSetup();
+    const { pending } = await seedStagedTasks();
+    const text = await readFile(taskrcPath(), 'utf8');
+
+    await runSetup();
+
+    assert.equal((await tasksByUuid()).get(pending).flowstage, 'queued');
+    assert.equal(await readFile(taskrcPath(), 'utf8'), text, 'the taskrc is left alone');
+  });
+
+  // A store with no marker of ours (a hand-assembled rc, an older plugin) that
+  // declares the old values: there is no block to swap, so ours is appended —
+  // Taskwarrior takes the last value, so the effective stages are the new ones.
+  it('appends the current block to an unmarked store declaring the old stage values', async () => {
+    await seedForeignTaskrc(`${PLUGIN_UDAS.replace(/^uda\.flowstage\.values=.*$/m, V3_STAGE_LINE)}\n${PLUGIN_URGENCY}`);
+    const { pending } = await seedStagedTasks();
+
+    await runSetup();
+
+    assert.equal(await markerCount(), 1);
+    assert.equal((await statusOf()).satisfied, true);
+    assert.equal(await effectiveStages(), 'queued,refined,dispatched,reviewed,merged');
+    assert.equal((await tasksByUuid()).get(pending).flowstage, 'queued');
+  });
+
+  // Never downgrade: a block written by a newer build is that build's to change.
+  it('leaves a block newer than this build alone', async () => {
+    await runSetup();
+    const newer = (await readFile(taskrcPath(), 'utf8'))
+      .replace(/^# contract-version=\d+$/m, `# contract-version=${CONTRACT_VERSION + 1}`)
+      .replace(/^uda\.flowstage\.values=.*$/m, 'uda.flowstage.values=queued,refined,dispatched,reviewed,merged,shipped');
+    await writeFile(taskrcPath(), newer, 'utf8');
+
+    const { stdout } = await runSetup();
+
+    assert.equal(await readFile(taskrcPath(), 'utf8'), newer);
+    assert.match(stdout, /newer/i);
   });
 });

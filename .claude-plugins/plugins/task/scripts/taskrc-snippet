@@ -79,9 +79,9 @@ context.online=+@online
 # Taskwarrior web-app (`~/repos/tasks/workspace`). Both installers write these
 # same keys with these same values; the marker + version let either side detect
 # the other's block and avoid duplicating it. If the app's contract-version
-# moves past 3, bump the `# contract-version=` line here to match.
+# moves past 4, bump the `# contract-version=` line here to match.
 # === gtd-taskrc-contract ===
-# contract-version=3
+# contract-version=4
 
 # Brain power required (High/Medium/Low)
 uda.brainpower.type=string
@@ -112,10 +112,11 @@ uda.gtdnote.type=string
 uda.gtdnote.label=Notes
 uda.gtdparent.type=string
 uda.gtdparent.label=ParentTask
-# Coding-work flow stage, in flow order (contract-version=2).
+# Coding-work flow stage, in flow order (contract-version=2; the first stage
+# renamed inbox → queued in contract-version=4).
 uda.flowstage.type=string
 uda.flowstage.label=FlowStage
-uda.flowstage.values=inbox,refined,dispatched,reviewed,merged
+uda.flowstage.values=queued,refined,dispatched,reviewed,merged
 # Manual work order, lower first (contract-version=3).
 uda.rank.type=numeric
 uda.rank.label=Rank

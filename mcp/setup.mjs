@@ -9,6 +9,8 @@
 //      exists, and make that store carry the .taskrc CONTRACT — the UDAs
 //      `TaskService.modify()` / the `/api/v1` PATCH set, plus the urgency
 //      coefficients `TaskService.list()` and the dashboard rank by.
+//      An older contract block is upgraded in place, and tasks still carrying a
+//      UDA value the contract renamed are migrated to the new name.
 //   2. Our own APP DATA: create the app data dir and seed an empty sidecar, so
 //      our state lives in our dir and never inside Taskwarrior's `.task`.
 //
@@ -21,7 +23,8 @@
 // configured is reported and left alone — appending our block on top of it would
 // leave two blocks declaring the same keys.
 //
-// Re-runnable: with the contract already satisfied it writes nothing.
+// Re-runnable: with the contract already satisfied and nothing left to migrate
+// it writes nothing.
 
 import { execFile, spawn } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -39,9 +42,14 @@ import { createInterface } from 'node:readline/promises';
 import { TaskService } from './services/TaskService.mjs';
 import {
   CONTRACT_BLOCK,
+  CONTRACT_MARKERS,
   CONTRACT_VERSION,
   MARKER_START,
   SOURCE,
+  describeGaps,
+  isBlockToReplace,
+  isNewerBlock,
+  replaceMarkedBlock,
   versionMatches,
 } from './contract.mjs';
 
@@ -88,18 +96,40 @@ async function main() {
   const created = await ensureTaskrc();
 
   const tasks = new TaskService({ taskBin: TASK_BIN, taskrc: TASKRC });
-  const before = await tasks.contractStatus();
-
-  if (before.satisfied) reportSatisfied(before);
-  else {
-    const backup = await installContract(before, created);
-    await verifyContract(tasks, backup);
-    reportInstalled();
-  }
+  await ensureContract(tasks, created);
+  await migrateValueRenames(tasks);
 
   await ensureAppData();
 
   if (LINK_DEFAULT) await ensureDefaultEntrypoint();
+}
+
+// 3. Bring the taskrc to this build's contract. Four outcomes, by what the
+//    store already carries: a block from a newer build is left alone (never
+//    downgrade); an older block of ours is swapped in place; a store missing or
+//    mis-setting keys with no block of ours gets the block appended; a
+//    satisfied store is reported and left alone.
+async function ensureContract(tasks, created) {
+  const before = await tasks.contractStatus();
+  if (isNewerBlock(before)) return reportNewerBlock(before);
+  if (isBlockToReplace(before)) {
+    const backup = await upgradeContract(before);
+    await verifyContract(tasks, backup);
+    return reportInstalled();
+  }
+  if (before.satisfied) return reportSatisfied(before);
+  const backup = await installContract(before, created);
+  await verifyContract(tasks, backup);
+  reportInstalled();
+}
+
+// 5. Move stored tasks off any UDA value the contract renamed. Runs on every
+//    setup, not only after an upgrade: the taskrc may already be current (the
+//    plugin's setup, or a hand edit, got there first) while tasks are not.
+async function migrateValueRenames(tasks) {
+  for (const { uda, from, to, migrated } of await tasks.migrateValueRenames()) {
+    if (migrated > 0) log(`✓ Migrated ${migrated} task(s) ${uda} ${from} → ${to}`);
+  }
 }
 
 // Our own data — provisioned separately from the Taskwarrior store. Create the
@@ -207,7 +237,7 @@ function reportVersion(status) {
     log('  Version: unversioned block, so a future contract bump will not be detectable here.');
   } else if (!matches) {
     log(`  ⚠ Version mismatch: store has v${status.installedVersion}, this build expects v${CONTRACT_VERSION}.`);
-    log(`    Remove the block between the ${MARKER_START} markers and re-run to update it.`);
+    log(`    Re-run setup to swap the block between the ${MARKER_START} markers for this one.`);
   }
 }
 
@@ -233,8 +263,27 @@ async function installContract(status, created) {
 // the last — and a user reading the taskrc later deserves to know why.
 function reportPartialStore(status) {
   if (status.source === SOURCE.NONE) return;
-  log(`… Store partly configured by ${SOURCE_LABEL[status.source]}, missing: ${status.missing.join(', ')}`);
-  log('  Appending our contract block to complete it (identical values; Taskwarrior takes the last).');
+  log(`… Store partly configured by ${SOURCE_LABEL[status.source]}, ${describeGaps(status).join('; ')}`);
+  log('  Appending our contract block to complete it (Taskwarrior takes the last value of a key).');
+}
+
+// 3c. Swap an older contract block for this one, in place: the user's config
+//     around it stays where it is, and the taskrc is backed up first.
+async function upgradeContract(status) {
+  const raw = await readFile(TASKRC, 'utf8');
+  const { text, replaced } = replaceMarkedBlock(raw, CONTRACT_MARKERS, CONTRACT_BLOCK.replace(/\s*$/, '\n'));
+  if (!replaced) fail(`The contract block in ${TASKRC} has no end marker; fix it by hand and re-run.`);
+  const backup = await backupTaskrc();
+  await writeFile(TASKRC, text, 'utf8');
+  log(`✓ Upgraded contract v${status.installedVersion} → v${CONTRACT_VERSION} in place`);
+  return backup;
+}
+
+// 3d. A block from a newer build is that build's to change; rewriting it would
+//     roll its keys back. Say so, and write nothing.
+function reportNewerBlock(status) {
+  log(`⚠ The store carries contract v${status.installedVersion}, newer than this build's v${CONTRACT_VERSION} — left as is.`);
+  log('  Update the app to match the store, rather than rolling the store back.');
 }
 
 const backupTaskrc = () => backupFile(TASKRC);
@@ -247,11 +296,11 @@ async function backupFile(path) {
   return backup;
 }
 
-// 4. Verify Taskwarrior now reports every contract key as set.
+// 4. Verify Taskwarrior now reports every contract key as set, to its value.
 async function verifyContract(tasks, backup) {
   const after = await tasks.contractStatus();
   if (!after.satisfied) {
-    fail(`Contract keys did not register: ${after.missing.join(', ')}.\n  Inspect ${TASKRC}${backup ? ` (backup at ${backup})` : ''}.`);
+    fail(`Contract keys did not register (${describeGaps(after).join('; ')}).\n  Inspect ${TASKRC}${backup ? ` (backup at ${backup})` : ''}.`);
   }
   log(`✓ Verified ${after.keys.length} contract keys (UDAs + urgency coefficients)`);
 }

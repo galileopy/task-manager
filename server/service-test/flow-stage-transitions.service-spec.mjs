@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Galileo Sanchez
 // Setting a task's flow stage also files it in the bucket that stage implies,
-// in one call: inbox and refined are the task's own next actions, dispatched
+// in one call: queued and refined are the task's own next actions, dispatched
 // waits on the agent, reviewed waits on the reviewers, and merged is the end
 // of the ticket, so it completes the task.
 //
@@ -32,7 +32,7 @@ describe('setting a task\'s flow stage', () => {
   describe('each stage lands its bucket', () => {
     // [stage, bucket tag, blocker] — the stage→bucket map as the caller sees it.
     const CASES = [
-      ['inbox', 'next', undefined],
+      ['queued', 'next', undefined],
       ['refined', 'next', undefined],
       ['dispatched', 'waiting', 'agent'],
       ['reviewed', 'waiting', 'reviewers'],
@@ -68,7 +68,7 @@ describe('setting a task\'s flow stage', () => {
 
       const viaMcp = await ctx.mcp.setFlowstage({ uuid, stage: 'refined' });
       await ctx.api.setFlowStage(uuid, 'dispatched');
-      const viaRest = await ctx.api.setFlowStage(uuid, 'inbox');
+      const viaRest = await ctx.api.setFlowStage(uuid, 'queued');
 
       assert.deepEqual(viaMcp.tags, ['next']);
       assert.equal(viaMcp.waitingon, undefined);
@@ -235,9 +235,23 @@ describe('setting a task\'s flow stage', () => {
 
       assert.equal(mcp.isError, true);
       assert.equal(rest.status, 400);
-      assert.match(rest.body.detail, /inbox, refined, dispatched, reviewed, merged/);
+      assert.match(rest.body.detail, /queued, refined, dispatched, reviewed, merged/);
       assert.equal(stored.flowStage, null);
       assert.equal(stored.status, 'inbox');
+    });
+
+    // Contract v4 renamed the first stage; the old name is not an alias. It also
+    // names the GTD inbox, which is exactly why the stage stopped using it.
+    it('the retired stage name inbox is refused on both transports', async () => {
+      const uuid = await inboxTask('retired stage');
+
+      const mcp = await ctx.mcp.setFlowstageExpectingError({ uuid, stage: 'inbox' });
+      const rest = await ctx.api.setFlowStage(uuid, 'inbox');
+      const stored = (await ctx.api.getTask(uuid)).body;
+
+      assert.equal(mcp.isError, true);
+      assert.equal(rest.status, 400);
+      assert.equal(stored.flowStage, null);
     });
 
     it('an unknown uuid is a not-found on both transports', async () => {

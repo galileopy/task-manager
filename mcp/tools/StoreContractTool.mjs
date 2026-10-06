@@ -15,8 +15,9 @@ Use it when a write fails on an unknown attribute, or when a limited/ranked list
 Parameters: none.
 
 Returns a JSON object:
-  - satisfied: true when the store sets every contract key.
+  - satisfied: true when the store sets every contract key, each to the contract's value.
   - missing: contract keys the store does not set (empty when satisfied).
+  - mismatched: contract keys the store sets to another value — e.g. an older contract's UDA values (empty when satisfied).
   - source: who configured it — "app" (our marker block), "gtd-plugin", "external" (unrecognised), or "none".
   - installedVersion: the contract version written into the store, or null when the block carries no version (the plugin's block and hand-rolled config do not).
   - expectedVersion: the contract version this build expects.
