@@ -16,6 +16,9 @@ off, along with any blocker (waitingon) and any tickler defer date. A task
 already in "next" is only timed, and so is a "reference" card: it holds no work
 to unpark, so it stays a card.
 
+Not for a flow task (one carrying flowstage): the promotion to "next" would
+split it from the bucket its stage files it in.
+
 Parameters:
   - uuid: The task uuid (full UUID or a leading prefix — Taskwarrior matches the START of the uuid, so a last-4 SUFFIX does not resolve). Never an integer id — those are relative and shift.
 
