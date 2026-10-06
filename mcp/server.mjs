@@ -30,6 +30,9 @@ import { StoreContractTool } from './tools/StoreContractTool.mjs';
 import { ListFlowStagesTool } from './tools/ListFlowStagesTool.mjs';
 import { MoveTaskTool } from './tools/MoveTaskTool.mjs';
 import { SetFlowStageTool } from './tools/SetFlowStageTool.mjs';
+import { ListFlowTasksTool } from './tools/ListFlowTasksTool.mjs';
+import { BlockFlowTaskTool } from './tools/BlockFlowTaskTool.mjs';
+import { UnblockFlowTaskTool } from './tools/UnblockFlowTaskTool.mjs';
 import { SERVER_INSTRUCTIONS } from './instructions.mjs';
 
 const SERVER_NAME = 'taskwarrior-mcp';
@@ -63,6 +66,9 @@ function buildTools(tasks) {
     new ListFlowStagesTool(tasks),
     new MoveTaskTool(tasks),
     new SetFlowStageTool(tasks),
+    new ListFlowTasksTool(tasks),
+    new BlockFlowTaskTool(tasks),
+    new UnblockFlowTaskTool(tasks),
   ];
 }
 

@@ -49,6 +49,16 @@ export class TestApiService {
   setFlowStage(uuid, stage) {
     return this.#json('POST', `/api/v1/tasks/${uuid}/flowstage`, { stage });
   }
+  // POST /api/v1/tasks/:id/flowstage/block — body { on, note? }; files the
+  // flow task in waiting on `on`, keeping its stage.
+  blockFlowTask(uuid, body) {
+    return this.#json('POST', `/api/v1/tasks/${uuid}/flowstage/block`, body);
+  }
+  // POST /api/v1/tasks/:id/flowstage/unblock — re-files the task in its
+  // stage's own bucket and blocker.
+  unblockFlowTask(uuid) {
+    return this.#json('POST', `/api/v1/tasks/${uuid}/flowstage/unblock`);
+  }
   // POST /api/v1/tasks/:id/move — body { before } or { after }: an anchor uuid
   // the task is placed directly above or below in the work order.
   moveTask(uuid, placement) {
@@ -146,6 +156,13 @@ export class TestApiService {
   // GET /api/v1/flow/stages — the ordered coding-work flow stages ({ stages }).
   flowStages() {
     return this.#json('GET', '/api/v1/flow/stages');
+  }
+
+  // GET /api/v1/flow/tasks — staged tasks as records grouped by stage
+  // ({ stages: [{ stage, tasks }] }); query { gtdparent, project, stage }.
+  flowTasks(query = {}) {
+    const qs = new URLSearchParams(query).toString();
+    return this.#json('GET', `/api/v1/flow/tasks${qs ? `?${qs}` : ''}`);
   }
 
   // GET /api/v1/tasks with an optional query object (e.g. { search, tag }).

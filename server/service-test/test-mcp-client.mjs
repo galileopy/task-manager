@@ -152,6 +152,29 @@ export class TestMcpClient {
   setFlowstageExpectingError(args) {
     return this.#callExpectingError('set_flowstage', args);
   }
+  // The staged tasks grouped by stage — MCP twin of GET /api/v1/flow/tasks.
+  listFlowTasks(args = {}) {
+    return this.#call('list_flow_tasks', args);
+  }
+  listFlowTasksExpectingError(args) {
+    return this.#callExpectingError('list_flow_tasks', args);
+  }
+  // Mark a flow task blocked on someone — MCP twin of
+  // POST /api/v1/tasks/:id/flowstage/block.
+  blockFlowTask(args) {
+    return this.#call('block_flow_task', args);
+  }
+  blockFlowTaskExpectingError(args) {
+    return this.#callExpectingError('block_flow_task', args);
+  }
+  // Clear a flow task's blocker — MCP twin of
+  // POST /api/v1/tasks/:id/flowstage/unblock.
+  unblockFlowTask(args) {
+    return this.#call('unblock_flow_task', args);
+  }
+  unblockFlowTaskExpectingError(args) {
+    return this.#callExpectingError('unblock_flow_task', args);
+  }
   // The work-order move — MCP twin of POST /api/v1/tasks/:id/move.
   moveTask(args) {
     return this.#call('move_task', args);

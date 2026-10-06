@@ -335,6 +335,28 @@ function invalidStage() {
   return err;
 }
 
+// Marks a rejection caused by a flow verb (block/unblock) addressing a task
+// that is not an open flow task — no stage, or already merged/closed. A bad
+// request, so a transport answers 400.
+export const ERR_NOT_FLOW_TASK = 'NOT_FLOW_TASK';
+
+function notFlowTask(uuid, reason) {
+  const err = new Error(`task ${uuid} ${reason}`);
+  err.code = ERR_NOT_FLOW_TASK;
+  return err;
+}
+
+// Marks a rejection caused by blocking a flow task on nobody, or on the very
+// blocker its stage already waits on — neither marks it blocked. A bad request,
+// so a transport answers 400.
+export const ERR_INVALID_BLOCKER = 'INVALID_BLOCKER';
+
+function invalidBlocker(reason) {
+  const err = new Error(`block: ${reason}`);
+  err.code = ERR_INVALID_BLOCKER;
+  return err;
+}
+
 // Marks a rejection caused by a move that names no anchor, both anchors, the
 // task itself, or an anchor on no open list — a bad request, so a transport
 // answers 400.
@@ -429,6 +451,16 @@ export function isFlowBlocked(task) {
   if (!stage || task.status !== STATUS.PENDING) return false;
   if (!(task.tags || []).includes(GTD_TAG.WAITING) || !task.waitingon) return false;
   return task.waitingon !== stage.waitingon;
+}
+
+// A blocker that would mark a task blocked at `stage`: someone, and not the
+// one FLOW_STAGE_BUCKET already files the stage under (isFlowBlocked's test).
+function assertFlowBlocker(blocker, stage) {
+  if (!blocker) throw invalidBlocker('`on` must name who the task is blocked on');
+  const expected = FLOW_STAGE_BUCKET[stage].waitingon;
+  if (blocker === expected) {
+    throw invalidBlocker(`a ${stage} task already waits on "${expected}" — name someone else, or use unblock_flow_task`);
+  }
 }
 
 // A flow task as flowTasks() answers it: projected like any list row, with the
@@ -1337,6 +1369,46 @@ export class TaskService {
     const { completes, ...move } = FLOW_STAGE_BUCKET[stage];
     const stored = await this.modify(task.uuid, { ...stageMoveSpec(move), flowstage: stage });
     return completes ? this.done(task.uuid) : stored;
+  }
+
+  /**
+   * Mark a flow task blocked on `on`: file it in waiting on that blocker while
+   * its stage stays put, which is what isFlowBlocked reads as blocked. So the
+   * blocker must differ from the one the stage already waits on — blocking a
+   * dispatched task on the agent would mark nothing.
+   *
+   * The move is one modify(), so a started task is refused by the parking guard
+   * and nothing is written. `note`, when given, is annotated after the move, so
+   * a refused block leaves no note behind either.
+   */
+  async blockFlowTask(uuid, { on, note } = {}) {
+    const task = await this.#readOpenFlowTask(uuid);
+    const blocker = String(on ?? '').trim();
+    assertFlowBlocker(blocker, task.flowstage);
+    const stored = await this.modify(task.uuid, { ...bucketMoveSpec(GTD_TAG.WAITING), waitingon: blocker });
+    return note ? this.annotate(task.uuid, note) : stored;
+  }
+
+  /**
+   * Clear a flow task's blocker by re-applying its own stage: the bucket and the
+   * default blocker come back exactly as setFlowStage files them.
+   */
+  async unblockFlowTask(uuid) {
+    const task = await this.#readOpenFlowTask(uuid);
+    return this.setFlowStage(task.uuid, task.flowstage);
+  }
+
+  // The task a flow verb acts on: it must exist, carry a stage, and still be
+  // open — merged has no bucket to block in, and a closed task no blocker. A
+  // ticket asleep in the tickler counts as open; the bucket move wakes it.
+  async #readOpenFlowTask(uuid) {
+    const [task] = await this.get(uuid);
+    if (!task) throw taskNotFound(uuid);
+    if (!task.flowstage) throw notFlowTask(uuid, 'has no flow stage — set one with set_flowstage first');
+    if (FLOW_STAGE_BUCKET[task.flowstage].completes || CLOSED_STATUSES.has(task.status)) {
+      throw notFlowTask(uuid, `is closed (${task.flowstage}, ${task.status}) — only an open flow task can be blocked or unblocked`);
+    }
+    return task;
   }
 
   /**

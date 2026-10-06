@@ -16,6 +16,8 @@ import {
   ERR_INVALID_MOVE,
   ERR_EMPTY_SPEC,
   ERR_BULK_TOO_LARGE,
+  ERR_NOT_FLOW_TASK,
+  ERR_INVALID_BLOCKER,
 } from '../../mcp/services/TaskService.mjs';
 import {
   ERR_CONTEXT_EXISTS,
@@ -77,6 +79,8 @@ const EVENT_STOPPED = 'stopped';
 const EVENT_REOPENED = 'reopened';
 const EVENT_BULK_MODIFIED = 'bulk_modified';
 const EVENT_FLOWSTAGE_SET = 'flowstage_set';
+const EVENT_FLOW_BLOCKED = 'flow_blocked';
+const EVENT_FLOW_UNBLOCKED = 'flow_unblocked';
 const EVENT_MOVED = 'moved';
 
 // HTTP status codes.
@@ -100,9 +104,16 @@ const SERVICE_ERROR_STATUS = {
   [ERR_INVALID_MOVE]: HTTP_BAD_REQUEST,
   [ERR_EMPTY_SPEC]: HTTP_BAD_REQUEST,
   [ERR_BULK_TOO_LARGE]: HTTP_BAD_REQUEST,
+  [ERR_NOT_FLOW_TASK]: HTTP_BAD_REQUEST,
+  [ERR_INVALID_BLOCKER]: HTTP_BAD_REQUEST,
   [ERR_CONTEXT_EXISTS]: HTTP_CONFLICT,
   [ERR_CONTEXT_NOT_FOUND]: HTTP_NOT_FOUND,
 };
+
+// A flowTasks() row as a task record, keeping the service's blocked marker.
+function toFlowRecord(tw) {
+  return { ...toTaskRecord(tw), blocked: tw.blocked };
+}
 
 function httpError(status, message) {
   const err = new Error(message);
@@ -412,6 +423,20 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.json({ stages: tasks.flowStages() });
   });
 
+  // Every staged task as a record, grouped by stage in flow order, each with
+  // its blocked marker. Parity for list_flow_tasks; TaskService.flowTasks owns
+  // the grouping, the statuses read and the stage check. An empty query value
+  // is no filter, like the board's ?card=.
+  r.get('/flow/tasks', asyncRoute(async (req, res) => {
+    const { gtdparent, project, stage } = req.query;
+    const { stages } = await tasks.flowTasks({
+      gtdparent: gtdparent || undefined,
+      project: project || undefined,
+      stage: stage || undefined,
+    });
+    res.json({ stages: stages.map(({ stage: s, tasks: rows }) => ({ stage: s, tasks: rows.map(toFlowRecord) })) });
+  }));
+
   r.get('/tasks', asyncRoute(async (req, res) => {
     const now = Date.now();
     const q = req.query;
@@ -546,6 +571,23 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     const tw = await tasks.setFlowStage(req.params.id, stage);
     await appendEvent(tw.uuid, null, EVENT_FLOWSTAGE_SET, { stage });
     if (tw.status === TW_STATUS.COMPLETED) await appendEvent(tw.uuid, null, EVENT_COMPLETED, {});
+    res.json(toTaskRecord(tw));
+  }));
+
+  // Mark a flow task blocked on someone, its stage kept. Parity for
+  // block_flow_task; TaskService.blockFlowTask owns the guards and the note.
+  r.post('/tasks/:id/flowstage/block', json, asyncRoute(async (req, res) => {
+    const { on, note } = req.body ?? {};
+    const tw = await tasks.blockFlowTask(req.params.id, { on, note });
+    await appendEvent(tw.uuid, null, EVENT_FLOW_BLOCKED, { stage: tw.flowstage, on: tw.waitingon });
+    res.json(toTaskRecord(tw));
+  }));
+
+  // Clear a flow task's blocker by re-applying its stage. Parity for
+  // unblock_flow_task.
+  r.post('/tasks/:id/flowstage/unblock', json, asyncRoute(async (req, res) => {
+    const tw = await tasks.unblockFlowTask(req.params.id);
+    await appendEvent(tw.uuid, null, EVENT_FLOW_UNBLOCKED, { stage: tw.flowstage });
     res.json(toTaskRecord(tw));
   }));
 
