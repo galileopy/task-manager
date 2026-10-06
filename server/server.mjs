@@ -517,6 +517,51 @@ async function buildCardModel(tasks, cardId) {
   };
 }
 
+// The Flow board's view model: one column per flow stage, as TaskService.flowTasks
+// groups them, with each ticket a decorated row plus its blocked marker and the
+// card it hangs off. `card` (when non-empty) narrows the columns to one card's
+// tickets; `cards` always lists every card on the flow, so the page's picker
+// can switch back.
+async function buildFlowModel(tasks, cardId) {
+  const todayISO = new Date().toISOString().slice(0, 10);
+  const narrowed = Boolean(cardId);
+  const [all, shown] = await Promise.all([
+    tasks.flowTasks(),
+    narrowed ? tasks.flowTasks({ gtdparent: cardId }) : null,
+  ]);
+  return {
+    flowStages: tasks.flowStages(),
+    cards: await flowCards(tasks, all.stages),
+    columns: (shown ?? all).stages.map(({ stage, tasks: rows }) => ({
+      stage,
+      tasks: rows.map((t) => flowRow(t, todayISO)),
+    })),
+  };
+}
+
+function flowRow(t, todayISO) {
+  return { ...decorateTask(t, todayISO, chainVariant(t)), blocked: t.blocked, cardUuid: t.gtdparent || null };
+}
+
+// Every card some ticket on the flow names as its gtdparent, with how many it
+// parents, ordered by title. A gtdparent naming no task is not a card to pick.
+async function flowCards(tasks, stages) {
+  const counts = new Map();
+  for (const t of stages.flatMap((s) => s.tasks)) {
+    if (t.gtdparent) counts.set(t.gtdparent, (counts.get(t.gtdparent) || 0) + 1);
+  }
+  const found = await Promise.all([...counts.keys()].map(async (uuid) => (await tasks.get(uuid))[0]));
+  return found
+    .filter(Boolean)
+    .map((card) => ({
+      uuid: card.uuid,
+      desc: stripPrefix(card.description),
+      project: card.project || null,
+      count: counts.get(card.uuid),
+    }))
+    .sort((a, b) => a.desc.localeCompare(b.desc));
+}
+
 // A started step keeps the in-progress variant, so its default button is Done.
 function chainVariant(t) {
   if (t.status === TW_STATUS.COMPLETED) return VARIANT_DONE;
@@ -652,6 +697,16 @@ export function createApp({ tasks, sidecar }) {
       const notFound = err.code === ERR_TASK_NOT_FOUND;
       if (!notFound) console.error(err);
       res.status(notFound ? HTTP_NOT_FOUND : HTTP_SERVER_ERROR).json({ error: errMessage(err) });
+    }
+  });
+
+  // The Flow board, `?card=` narrowing it to one card's tickets.
+  app.get('/api/v1/flow', async (req, res) => {
+    try {
+      res.json(await buildFlowModel(view, req.query.card));
+    } catch (err) {
+      console.error(err);
+      res.status(HTTP_SERVER_ERROR).json({ error: errMessage(err) });
     }
   });
 

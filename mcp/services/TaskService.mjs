@@ -71,6 +71,10 @@ export const FLOW_STAGE_BUCKET = Object.freeze({
   reviewed: { bucket: GTD_TAG.WAITING, waitingon: 'reviewers' },
   merged: { completes: true },
 });
+// The statuses a ticket can hold while it is on the flow: open, asleep in the
+// tickler (Taskwarrior `waiting`), or completed at merged. Deleted is dropped
+// work, so it is not among them.
+const FLOW_READ_STATUSES = [STATUS.PENDING, STATUS.WAITING, STATUS.COMPLETED];
 // The mutually-exclusive bucket tags a clarify swaps between (tick is dateless
 // here — a dated tickler defer goes through tickle()).
 const GTD_STATE_TAGS = [GTD_TAG.IN, GTD_TAG.NEXT, GTD_TAG.WAITING, GTD_TAG.SOMEDAY, GTD_TAG.REFERENCE];
@@ -91,6 +95,12 @@ const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 // the CLI as a filter (where `project:x` would be lexed as an attribute) — it
 // simply matches nothing.
 const UUID_PREFIX = /^[0-9a-fA-F][0-9a-fA-F-]{1,35}$/;
+// The `gtdparent:` filter for a parent uuid or leading prefix — or null when the
+// input is not uuid-shaped, which a reader answers as matching nothing.
+function gtdparentFilter(gtdparent) {
+  const parent = String(gtdparent).trim();
+  return UUID_PREFIX.test(parent) ? `gtdparent:${parent}` : null;
+}
 // A complete uuid. A bulk apply addresses exactly the rows a preview returned,
 // so a prefix — which can widen to tasks nobody previewed — is not accepted.
 const FULL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -407,6 +417,26 @@ function stageMoveSpec({ bucket, waitingon }) {
   return waitingon ? { ...bucketMoveSpec(bucket), waitingon } : bucketMoveSpec(bucket);
 }
 
+/**
+ * Whether a flow task is stuck on someone its stage does not expect. Blocked is
+ * a marker over a stage, not a stage of its own: the task is waiting, and on
+ * someone other than the blocker FLOW_STAGE_BUCKET files that stage under. A
+ * stage with no default blocker (one filed in next) is blocked by any blocker;
+ * a closed task is blocked by nothing.
+ */
+export function isFlowBlocked(task) {
+  const stage = FLOW_STAGE_BUCKET[task.flowstage];
+  if (!stage || task.status !== STATUS.PENDING) return false;
+  if (!(task.tags || []).includes(GTD_TAG.WAITING) || !task.waitingon) return false;
+  return task.waitingon !== stage.waitingon;
+}
+
+// A flow task as flowTasks() answers it: projected like any list row, with the
+// blocked marker read off the full task so a projection cannot drop its inputs.
+function shapeFlowTask(task, fields) {
+  return { ...shapeRows([task], fields)[0], blocked: isFlowBlocked(task) };
+}
+
 // Everything after this is free text, never Taskwarrior syntax. Required wherever
 // we pass user text (a description, an annotation): Taskwarrior lexes an argument
 // shaped `project:x` as an attribute even when it is the ENTIRE argument and the
@@ -560,9 +590,9 @@ export class TaskService {
     if (status && status !== STATUS.ALL) filter.push(`status:${status}`);
     if (project) filter.push(`project:${project}`);
     if (gtdparent !== undefined) {
-      const parent = String(gtdparent).trim();
-      if (!UUID_PREFIX.test(parent)) return [];
-      filter.push(`gtdparent:${parent}`);
+      const parent = gtdparentFilter(gtdparent);
+      if (!parent) return [];
+      filter.push(parent);
     }
     let tasks = await this.export(filter);
 
@@ -670,6 +700,51 @@ export class TaskService {
   // read of a waiting child cannot wake it mid-export (see tickler()).
   #childrenWithStatus(parentUuid, status) {
     return this.export([RC_GC_OFF, RC_CONTEXT_NONE, `status:${status}`, `gtdparent:${parentUuid}`]);
+  }
+
+  /**
+   * The coding-work flow as a board: every task carrying a flow stage, grouped
+   * one entry per stage in FLOW_STAGES order — empty stages included, so a
+   * reader draws the whole pipeline — or only `stage` when one is named. The
+   * stage, not the bucket, decides the group, so a ticket shows wherever its
+   * bucket has put it.
+   *
+   * Read across the same statuses as children(): a ticket asleep in the
+   * tickler is still in the pipeline, and a merged one completed into it.
+   * Deleted tickets are dropped work and leave the board. Within a stage the
+   * order is the chain's (byChainOrder), and each task carries `blocked`
+   * (isFlowBlocked) so no reader re-derives the marker.
+   *
+   * `gtdparent` narrows to one card's tickets and, like list()'s, matches
+   * nothing when it is not uuid-shaped; `fields` projects each task as in
+   * list(), `blocked` always kept.
+   */
+  async flowTasks({ gtdparent, project, stage, fields } = {}) {
+    if (stage !== undefined && !FLOW_STAGES.includes(stage)) throw invalidStage();
+    const stages = stage === undefined ? FLOW_STAGES : [stage];
+    const tasks = await this.#flowExport({ gtdparent, project });
+    return {
+      stages: stages.map((s) => ({
+        stage: s,
+        tasks: tasks.filter((t) => t.flowstage === s).sort(byChainOrder)
+          .map((t) => shapeFlowTask(t, fields)),
+      })),
+    };
+  }
+
+  // Every staged task under the filters, across FLOW_READ_STATUSES. `rc.gc=off`
+  // so reading a waiting ticket cannot wake it mid-export (see tickler()).
+  async #flowExport({ gtdparent, project }) {
+    const filter = ['flowstage.any:'];
+    if (project) filter.push(`project:${project}`);
+    if (gtdparent !== undefined) {
+      const parent = gtdparentFilter(gtdparent);
+      if (!parent) return [];
+      filter.push(parent);
+    }
+    const byStatus = await Promise.all(FLOW_READ_STATUSES.map((status) =>
+      this.export([RC_GC_OFF, RC_CONTEXT_NONE, `status:${status}`, ...filter])));
+    return byStatus.flat();
   }
 
   /**
@@ -1389,6 +1464,7 @@ export class TaskService {
       get: (uuid, opts) => this.get(uuid, opts),
       inbox: (opts) => this.inbox(opts),
       children: (uuid, opts) => this.children(uuid, opts),
+      flowTasks: (opts) => this.flowTasks(opts),
       tickler: (opts) => this.tickler(opts),
       projects: () => this.projects(),
       contractStatus: () => this.contractStatus(),

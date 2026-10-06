@@ -171,6 +171,13 @@ export class TestApiService {
     return this.#json('GET', `/api/v1/card/${encodeURIComponent(id)}`);
   }
 
+  // GET /api/v1/flow?card= — the Flow board's decorated view model
+  // ({ flowStages, cards, columns }).
+  flowView(query = {}) {
+    const qs = new URLSearchParams(query).toString();
+    return this.#json('GET', `/api/v1/flow${qs ? `?${qs}` : ''}`);
+  }
+
   // POST /api/v1/tasks/bulk/preview — body is the filter ({ status, project,
   // tag, search, gtdparent }); answers the matched { uuid, description } rows.
   bulkPreview(filter = {}) {
