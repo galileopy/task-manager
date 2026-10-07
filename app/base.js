@@ -199,7 +199,7 @@ function navLink(href, label, active) {
 
 // Surface every command-palette destination as a persistent list in the right
 // sidebar, so navigation doesn't depend on Cmd+. Grouped by `GROUPS` (the
-// catalog-table pages first, dashboard leading), each group under its own
+// overview pages first, dashboard leading), each group under its own
 // heading; the current page is marked active and the page's own callouts stay
 // below (the .stack gap spaces it).
 function mountAsideNav() {
