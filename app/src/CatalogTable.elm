@@ -5,7 +5,7 @@ port module CatalogTable exposing
     ( Model, Msg, OutMsg(..), init, update, subscriptions, settle
     , Config, RowOpts, MenuItem, defaultRowOpts, noExtras
     , tableView, rowView, rankedTableView
-    , Filters, defaultFilters, filtersActive, FilterMsgs, filterControls, selectRows, sortsByRank
+    , Filters, defaultFilters, filtersActive, FilterMsgs, filterControls, filterControlsWith, selectRows, sortsByRank
     , Placement(..), movedRanks
     , Pager, PageSize, defaultPageSize, pageSizeKey, pageSizeFromKey, PagerMsgs, pageSlice, pagerControls
     )
@@ -563,9 +563,22 @@ re-composes it.
 -}
 filterControls : FilterMsgs msg -> Filters -> Catalog.ProjectOpts -> List String -> Html msg
 filterControls msgs f opts tags =
+    filterControlsWith (Catalog.projectControl msgs.setProject f.project opts) msgs f tags
+
+
+{-| The same row around a caller's own project control — the dashboard's
+page-wide project scope, which is not one of the list's `Filters`.
+-}
+filterControlsWith :
+    Html msg
+    -> { a | setQuery : String -> msg, setTag : String -> msg, setSort : String -> msg, reset : msg }
+    -> Filters
+    -> List String
+    -> Html msg
+filterControlsWith projectControl msgs f tags =
     div [ class "flex flex-wrap items-center gap-4 pb-2" ]
         [ Catalog.searchControl msgs.setQuery f.query
-        , Catalog.projectControl msgs.setProject f.project opts
+        , projectControl
         , Catalog.tagControl msgs.setTag f.tag tags
         , Catalog.sortControl msgs.setSort sortOptions f.sort
         , button

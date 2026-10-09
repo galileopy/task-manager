@@ -3,13 +3,14 @@
 // Dashboard page (Elm.Dashboard) — the homepage. `GET /api/v1/dashboard`
 // returns a pre-built view model: in-progress (started) tasks pinned on top,
 // then one filterable list driven by a single-select state chip
-// (next|inbox|waiting|someday), a project filter, a tag filter, and a sort
+// (next|inbox|waiting|someday), a project scope, a tag filter, and a sort
 // (rank|due|project|urgency; moves and paging live in dashboard-order.spec).
-// Filter state is per-chip and held in memory: each chip keeps its own project/tag/sort/search, so switching chips and coming
-// back restores them, but nothing is persisted (no querystring, no storage) —
-// a reload opens on the default chip with filters cleared. The project/tag
-// dropdowns offer only what exists in the current bucket. A "Reset" button
-// clears the active chip's filters.
+// The project scope (Only / Hide per project, subprojects included) is one
+// choice for the whole dashboard: it narrows every bucket and chip count at
+// once. Tag, sort and search are per-chip: each chip keeps its own, so
+// switching chips and coming back restores them. Nothing is persisted (no
+// querystring, no storage) — a reload opens on the default chip with filters
+// cleared. "Reset" clears the active chip's filters; "Show all" clears the scope.
 //
 // Rows render as `tr` in a `table.task-table`; the description sits in
 // `td.c-desc span.desc`. The state chips are `button.tab-btn` (label + count);
@@ -112,33 +113,114 @@ test('each state chip filters the list to its bucket', async ({ page, request })
   await expect(drow(page, titles.next)).toBeVisible();
 });
 
-test('the project filter narrows the list to the selected project', async ({ page, request }) => {
+// The project scope: one Only/Hide choice per project, shared by every chip.
+const scopePanel = (page) => page.locator('details.project-scope');
+const scopeRow = (page, project) => scopePanel(page).locator(`[data-project="${project}"]`);
+
+async function openScope(page) {
+  const panel = scopePanel(page);
+  if (!(await panel.evaluate((el) => el.open))) await panel.locator('summary').click();
+}
+
+async function scopeProject(page, project, choice) {
+  await openScope(page);
+  await scopeRow(page, project).getByRole('button', { name: choice }).click();
+}
+
+// Two projects with one next and one someday task each.
+async function seedTwoProjects(request, label) {
   const stamp = Date.now();
-  const project = `dashproj-${stamp}`;
-  const inProject = `dash in project ${stamp}`;
-  const noProject = `dash no project ${stamp}`;
-  await createProject(request, project, 'ship it');
-  await seed.projectTask(request, inProject, project);
-  await seed.next(request, noProject);
+  const a = `dash${label}a-${stamp}`;
+  const b = `dash${label}b-${stamp}`;
+  await createProject(request, a, 'ship it');
+  await createProject(request, b, 'ship it');
+  const titles = {
+    nextA: `dash ${label} next a ${stamp}`,
+    nextB: `dash ${label} next b ${stamp}`,
+    somedayA: `dash ${label} someday a ${stamp}`,
+    somedayB: `dash ${label} someday b ${stamp}`,
+  };
+  await seed.projectTask(request, titles.nextA, a);
+  await seed.projectTask(request, titles.nextB, b);
+  for (const [title, project] of [[titles.somedayA, a], [titles.somedayB, b]]) {
+    const t = await seed.projectTask(request, title, project);
+    const res = await request.patch(`/api/v1/tasks/${t.id}`, { data: { status: 'someday' } });
+    expect(res.ok(), `someday ${t.id} -> ${res.status()}`).toBeTruthy();
+  }
+  return { a, b, titles };
+}
+
+test('Only a project narrows every bucket and its chip count', async ({ page, request }) => {
+  const { a, titles } = await seedTwoProjects(request, 'only');
 
   await page.goto('/dashboard.html');
-  // Both next tasks visible unfiltered, and the Next chip counts both.
-  await expect(drow(page, inProject)).toBeVisible();
-  await expect(drow(page, noProject)).toBeVisible();
   await expect(chip(page, 'Next').locator('.count')).toHaveText('2');
 
-  // Select the project — only its task remains, and the URL carries project=.
-  // Identify the project select by its "All projects" option (the "project"
-  // label text also matches the sort control's "Project" option).
-  const projectSelect = page
-    .locator('select')
-    .filter({ has: page.locator('option', { hasText: 'All projects' }) });
-  await projectSelect.selectOption(project);
-  await expect(drow(page, inProject)).toBeVisible();
-  await expect(drow(page, noProject)).toHaveCount(0);
-  // The chip count narrows with the filter — Next now reflects only the one
-  // project task, not the store-wide total.
+  await scopeProject(page, a, 'Only');
+
+  await expect(drow(page, titles.nextA)).toBeVisible();
+  await expect(drow(page, titles.nextB)).toHaveCount(0);
   await expect(chip(page, 'Next').locator('.count')).toHaveText('1');
+  await expect(chip(page, 'Someday').locator('.count')).toHaveText('1');
+  await chip(page, 'Someday').click();
+  await expect(drow(page, titles.somedayA)).toBeVisible();
+  await expect(drow(page, titles.somedayB)).toHaveCount(0);
+});
+
+test('Hide a project drops it from every bucket', async ({ page, request }) => {
+  const { b, titles } = await seedTwoProjects(request, 'hide');
+
+  await page.goto('/dashboard.html');
+  await scopeProject(page, b, 'Hide');
+
+  await expect(drow(page, titles.nextA)).toBeVisible();
+  await expect(drow(page, titles.nextB)).toHaveCount(0);
+  await expect(scopePanel(page).locator('summary')).toContainText(`hiding ${b}`);
+  await chip(page, 'Someday').click();
+  await expect(drow(page, titles.somedayA)).toBeVisible();
+  await expect(drow(page, titles.somedayB)).toHaveCount(0);
+  await expect(chip(page, 'Next').locator('.count')).toHaveText('1');
+});
+
+test('Hide a project also hides its subprojects', async ({ page, request }) => {
+  const stamp = Date.now();
+  const parent = `dashparent-${stamp}`;
+  const child = `${parent}.child`;
+  const inChild = `dash subproject ${stamp}`;
+  const other = `dash other ${stamp}`;
+  await createProject(request, parent, 'ship it');
+  await seed.projectTask(request, `dash parent ${stamp}`, parent);
+  await seed.projectTask(request, inChild, child);
+  await seed.next(request, other);
+
+  await page.goto('/dashboard.html');
+  await scopeProject(page, parent, 'Hide');
+
+  await expect(drow(page, inChild)).toHaveCount(0);
+  await expect(drow(page, other)).toBeVisible();
+});
+
+test('the scope offers projects from every bucket, and Show all clears it', async ({
+  page,
+  request,
+}) => {
+  const { a, b, titles } = await seedTwoProjects(request, 'clear');
+  const somedayOnly = `dashsomedayonly-${Date.now()}`;
+  await createProject(request, somedayOnly, 'ship it');
+  const t = await seed.projectTask(request, `dash someday only ${Date.now()}`, somedayOnly);
+  await request.patch(`/api/v1/tasks/${t.id}`, { data: { status: 'someday' } });
+
+  await page.goto('/dashboard.html');
+  await openScope(page);
+  await expect(scopeRow(page, somedayOnly)).toHaveCount(1);
+
+  await scopeProject(page, a, 'Only');
+  await expect(drow(page, titles.nextB)).toHaveCount(0);
+  await scopePanel(page).getByRole('button', { name: 'Show all' }).click();
+
+  await expect(drow(page, titles.nextA)).toBeVisible();
+  await expect(drow(page, titles.nextB)).toBeVisible();
+  await expect(scopeRow(page, b).getByRole('button', { name: 'Only' })).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('each sort option is selectable and reorders without dropping rows', async ({
@@ -168,88 +250,50 @@ test('each sort option is selectable and reorders without dropping rows', async 
 
 test('a chip keeps its own filter when you switch away and back', async ({ page, request }) => {
   const stamp = Date.now();
-  const project = `dashkeep-${stamp}`;
-  const inProject = `dash keep in project ${stamp}`;
-  const noProject = `dash keep no project ${stamp}`;
-  await createProject(request, project, 'ship it');
-  await seed.projectTask(request, inProject, project);
-  await seed.next(request, noProject);
+  const match = `dash keep match ${stamp}`;
+  const other = `dash keep other ${stamp}`;
+  await seed.next(request, match);
+  await seed.next(request, other);
   await seed.someday(request, `dash keep someday ${stamp}`);
 
   await page.goto('/dashboard.html');
-  const projectSelect = page
-    .locator('select')
-    .filter({ has: page.locator('option', { hasText: 'All projects' }) });
+  const search = page.locator('label', { hasText: 'search' }).locator('input');
 
-  // Filter the Next chip by the project.
-  await projectSelect.selectOption(project);
-  await expect(drow(page, inProject)).toBeVisible();
-  await expect(drow(page, noProject)).toHaveCount(0);
+  // Filter the Next chip by search.
+  await search.fill('keep match');
+  await expect(drow(page, match)).toBeVisible();
+  await expect(drow(page, other)).toHaveCount(0);
 
-  // Switch to Someday and back to Next: the Next chip's project filter survives.
+  // Switch to Someday and back to Next: the Next chip's search survives.
   await chip(page, 'Someday').click();
-  await expect(drow(page, inProject)).toHaveCount(0);
+  await expect(search).toHaveValue('');
   await chip(page, 'Next').click();
-  await expect(drow(page, inProject)).toBeVisible();
-  await expect(drow(page, noProject)).toHaveCount(0);
-});
-
-test('the project dropdown lists only projects present in the current bucket', async ({
-  page,
-  request,
-}) => {
-  const stamp = Date.now();
-  const nextProj = `dashnext-${stamp}`;
-  const somedayProj = `dashsomeday-${stamp}`;
-  await createProject(request, nextProj, 'ship it');
-  await createProject(request, somedayProj, 'ship it');
-  await seed.projectTask(request, `dash opt next ${stamp}`, nextProj);
-  const sd = await seed.projectTask(request, `dash opt someday ${stamp}`, somedayProj);
-  // Move the someday-project task into the someday bucket (keeping its project).
-  const res = await request.patch(`/api/v1/tasks/${sd.id}`, { data: { status: 'someday' } });
-  expect(res.ok(), `someday ${sd.id} -> ${res.status()}`).toBeTruthy();
-
-  await page.goto('/dashboard.html');
-  const projectSelect = page
-    .locator('select')
-    .filter({ has: page.locator('option', { hasText: 'All projects' }) });
-
-  // On Next: the next-bucket project is offered, the someday-only one is not.
-  await expect(projectSelect.locator('option', { hasText: nextProj })).toHaveCount(1);
-  await expect(projectSelect.locator('option', { hasText: somedayProj })).toHaveCount(0);
-
-  // On Someday: the offering flips.
-  await chip(page, 'Someday').click();
-  await expect(projectSelect.locator('option', { hasText: somedayProj })).toHaveCount(1);
-  await expect(projectSelect.locator('option', { hasText: nextProj })).toHaveCount(0);
+  await expect(search).toHaveValue('keep match');
+  await expect(drow(page, other)).toHaveCount(0);
 });
 
 test('Reset clears the active chip back to defaults', async ({ page, request }) => {
   const stamp = Date.now();
-  const project = `dashreset-${stamp}`;
-  const inProject = `dash reset in project ${stamp}`;
-  const noProject = `dash reset no project ${stamp}`;
-  await createProject(request, project, 'ship it');
-  await seed.projectTask(request, inProject, project);
-  await seed.next(request, noProject);
+  const match = `dash reset match ${stamp}`;
+  const other = `dash reset other ${stamp}`;
+  await seed.next(request, match);
+  await seed.next(request, other);
 
   await page.goto('/dashboard.html');
   const reset = page.locator('button', { hasText: 'Reset' });
-  const projectSelect = page
-    .locator('select')
-    .filter({ has: page.locator('option', { hasText: 'All projects' }) });
+  const search = page.locator('label', { hasText: 'search' }).locator('input');
 
   // Nothing filtered yet: Reset is disabled.
   await expect(reset).toBeDisabled();
 
-  await projectSelect.selectOption(project);
-  await expect(drow(page, noProject)).toHaveCount(0);
+  await search.fill('reset match');
+  await expect(drow(page, other)).toHaveCount(0);
   await expect(reset).toBeEnabled();
 
   await reset.click();
   await expect(reset).toBeDisabled();
-  await expect(drow(page, inProject)).toBeVisible();
-  await expect(drow(page, noProject)).toBeVisible();
+  await expect(drow(page, match)).toBeVisible();
+  await expect(drow(page, other)).toBeVisible();
 });
 
 test('the copy-id button has a fixed box that contains its widest state', async ({

@@ -20,15 +20,17 @@ is `CatalogTable`, shared with every other list page; the row shape and the pure
 filter/sort machinery under it are `Catalog`, shared with the read-only Done
 page.
 
-**Filter state is per-chip and in-memory** (`View` = active chip + a
-`Dict chip Filters`). Switching chips only moves the active chip; each chip keeps
-its own project/tag/sort/search, so returning to a chip restores what was left
-there. Nothing is persisted — no querystring, no storage — so a refresh opens on
-the default chip with every filter cleared, by design. The project/tag dropdowns
-offer only what exists in the *current* bucket (not every bucket unioned); a
-filter that no longer matches any present value is treated as "All" at render
-time (`Catalog.effectiveProject`/`effectiveTag`). "Reset" clears the active chip
-back to defaults.
+**Projects are scoped once for the whole page; the rest is per chip.** The
+project scope (`ProjectScope`: Only / Hide per project, subprojects included)
+narrows every bucket and every chip count at once, and offers every project in
+any bucket. Tag, sort and search are per chip (`View.filters`, a
+`Dict chip Filters`): switching chips only moves the active chip, so returning
+to a chip restores what was left there. The tag dropdown offers only what
+exists in the *current* bucket; a tag that no longer matches is treated as
+"All" at render time (`Catalog.effectiveTag`). "Reset" clears the active chip
+back to defaults; "Show all" clears the scope. Nothing is persisted — no
+querystring, no storage — so a refresh opens on the default chip with every
+filter cleared, by design.
 
 **The list is paged** — 5 / 10 / 50 / all rows, 5 by default. The size is one
 choice for the whole dashboard and the one thing here that survives a refresh:
@@ -58,6 +60,7 @@ import Html.Events exposing (onClick)
 import Http
 import Json.Decode as D
 import Json.Decode.Pipeline exposing (required)
+import ProjectScope exposing (ProjectScope)
 import Ui
 
 
@@ -88,13 +91,14 @@ type alias Filters =
     CatalogTable.Filters
 
 
-{-| The catalog's filter state: which chip is active, plus a per-chip filter
-map. Switching chips only moves `state`; each chip keeps its own `Filters`, so
+{-| The catalog's filter state: the page-wide project scope, which chip is
+active, plus a per-chip filter map. Switching chips only moves `state`; each chip keeps its own `Filters`, so
 returning to a chip restores exactly what was left there. The map is in-memory
 only — nothing survives a refresh (no querystring, no storage), by design. An
 untouched chip has no entry and reads back as `CatalogTable.defaultFilters`. -}
 type alias View =
-    { state : String
+    { scope : ProjectScope
+    , state : String
     , filters : Dict String Filters
     , pageSize : CatalogTable.PageSize
     , pages : Dict String Int
@@ -140,7 +144,7 @@ port savePageSize : String -> Cmd msg
 
 initialView : CatalogTable.PageSize -> View
 initialView pageSize =
-    { state = defaultState, filters = Dict.empty, pageSize = pageSize, pages = Dict.empty }
+    { scope = ProjectScope.empty, state = defaultState, filters = Dict.empty, pageSize = pageSize, pages = Dict.empty }
 
 
 {-| The filters in force for the active chip; an untouched chip is at defaults. -}
@@ -219,7 +223,9 @@ type Msg
     = GotModel (Result Http.Error Payload)
     | Reloaded (Result Http.Error Payload)
     | SetState String
-    | SetProject String
+    | ToggleOnly String
+    | ToggleHidden String
+    | ClearScope
     | SetTag String
     | SetSort String
     | SetQuery String
@@ -277,8 +283,14 @@ updateLoaded msg state =
         SetState s ->
             ( Loaded (mapView (\v -> { v | state = s }) state), Cmd.none )
 
-        SetProject raw ->
-            ( Loaded (mapFilters (\f -> { f | project = nonEmpty raw }) state), Cmd.none )
+        ToggleOnly project ->
+            ( Loaded (mapScope (ProjectScope.toggleOnly project) state), Cmd.none )
+
+        ToggleHidden project ->
+            ( Loaded (mapScope (ProjectScope.toggleHidden project) state), Cmd.none )
+
+        ClearScope ->
+            ( Loaded (mapScope (always ProjectScope.empty) state), Cmd.none )
 
         SetTag raw ->
             ( Loaded (mapFilters (\f -> { f | tag = nonEmpty raw }) state), Cmd.none )
@@ -341,6 +353,13 @@ mapFilters f state =
     state
         |> mapView (\v -> { v | filters = Dict.insert v.state (f (activeFilters v)) v.filters })
         |> toFirstPage
+
+
+{-| Change the project scope. It narrows every chip's list, so every chip goes
+back to its first page. -}
+mapScope : (ProjectScope -> ProjectScope) -> State -> State
+mapScope f =
+    mapView (\v -> { v | scope = f v.scope, pages = Dict.empty })
 
 
 toFirstPage : State -> State
@@ -425,15 +444,28 @@ payloadDecoder =
 -- BUCKET SELECTION (the rest of the filtering is CatalogTable's)
 
 
-{-| The row source for a chip: the "all" chip unions every bucket (buckets are
-disjoint by construction on the server), any other chip is its own bucket. -}
-rowsForState : String -> Dict String (List DashTask) -> List DashTask
-rowsForState s byState =
+{-| The row source for a chip, inside the project scope: the "all" chip unions
+every bucket (buckets are disjoint by construction on the server), any other
+chip is its own bucket. -}
+rowsForState : ProjectScope -> String -> Dict String (List DashTask) -> List DashTask
+rowsForState scope s byState =
+    bucketRows s byState |> List.filter (ProjectScope.matches scope)
+
+
+bucketRows : String -> Dict String (List DashTask) -> List DashTask
+bucketRows s byState =
     if s == allState then
         List.concatMap (\k -> Dict.get k byState |> Maybe.withDefault []) states
 
     else
         Dict.get s byState |> Maybe.withDefault []
+
+
+{-| The projects the scope offers: every one present in any bucket, whatever
+the scope already hides, so a hidden project can be brought back. -}
+scopeOptions : State -> Catalog.ProjectOpts
+scopeOptions state =
+    Catalog.projectOptions (bucketRows allState state.states)
 
 
 {-| Per-chip counts for the state chips: each chip is counted under *its own*
@@ -446,7 +478,7 @@ filteredCounts state =
         (\s acc ->
             let
                 rows =
-                    rowsForState s state.states
+                    rowsForState state.view.scope s state.states
 
                 v =
                     state.view
@@ -468,13 +500,13 @@ sorted — every page of it. -}
 catalogRows : State -> List DashTask
 catalogRows state =
     let
-        bucketRows =
-            rowsForState state.view.state state.states
+        rows =
+            rowsForState state.view.scope state.view.state state.states
     in
     CatalogTable.selectRows (activeFilters state.view)
-        (Catalog.projectOptions bucketRows)
-        (Catalog.tagOptions bucketRows)
-        bucketRows
+        (Catalog.projectOptions rows)
+        (Catalog.tagOptions rows)
+        rows
 
 
 
@@ -492,20 +524,14 @@ view model =
 
         Loaded state ->
             let
-                -- The dropdowns offer only what exists in the current bucket
-                -- (per-chip), not every bucket unioned.
-                bucketRows =
-                    rowsForState state.view.state state.states
-
-                opts =
-                    Catalog.projectOptions bucketRows
-
+                -- The tag dropdown offers only what exists in the current
+                -- bucket (per-chip), not every bucket unioned.
                 tags =
-                    Catalog.tagOptions bucketRows
+                    Catalog.tagOptions (rowsForState state.view.scope state.view.state state.states)
 
                 -- Active tasks are only ever shown here (never in a bucket), so
-                -- search narrows this pinned section directly — project/tag keep
-                -- their existing behaviour of not scoping in-progress.
+                -- search narrows this pinned section directly — the project scope
+                -- and tag keep their existing behaviour of not scoping in-progress.
                 activeRows =
                     Catalog.filterByQuery (activeFilters state.view).query state.inProgress.tasks
             in
@@ -522,7 +548,7 @@ view model =
 
                   else
                     inProgressSection state activeRows
-                , listSection state opts tags
+                , listSection state tags
                 ]
 
 
@@ -545,8 +571,8 @@ tableConfig rowOpts =
     { rowOpts = rowOpts, extraMenuItems = CatalogTable.noExtras }
 
 
-listSection : State -> Catalog.ProjectOpts -> List String -> Html Msg
-listSection state opts tags =
+listSection : State -> List String -> Html Msg
+listSection state tags =
     let
         af =
             activeFilters state.view
@@ -566,7 +592,16 @@ listSection state opts tags =
             }
 
         filterLabel =
-            Catalog.filterLabel af opts tags
+            [ if ProjectScope.isActive state.view.scope then
+                "in " ++ ProjectScope.label state.view.scope
+
+              else
+                ""
+            -- No project options: a chip carries no project filter of its own.
+            , Catalog.filterLabel af (Catalog.projectOptions []) tags
+            ]
+                |> List.filter ((/=) "")
+                |> String.join ", "
 
         stateNoun =
             if state.view.state == allState then
@@ -601,7 +636,11 @@ listSection state opts tags =
         [ h2 [] [ text "Catalog" ]
         , div [ class "flex flex-wrap items-end justify-between gap-4 mb-5 border-b border-rule" ]
             [ filterBar state.view (filteredCounts state)
-            , CatalogTable.filterControls filterMsgs af opts tags
+            , CatalogTable.filterControlsWith
+                (ProjectScope.control scopeMsgs state.view.scope (scopeOptions state))
+                filterMsgs
+                af
+                tags
             ]
         , body
         , if List.isEmpty rows then
@@ -617,10 +656,14 @@ pagerMsgs =
     { setSize = SetPageSize, setPage = SetPage }
 
 
-filterMsgs : CatalogTable.FilterMsgs Msg
+scopeMsgs : ProjectScope.Msgs Msg
+scopeMsgs =
+    { toggleOnly = ToggleOnly, toggleHidden = ToggleHidden, clear = ClearScope }
+
+
+filterMsgs : { setQuery : String -> Msg, setTag : String -> Msg, setSort : String -> Msg, reset : Msg }
 filterMsgs =
     { setQuery = SetQuery
-    , setProject = SetProject
     , setTag = SetTag
     , setSort = SetSort
     , reset = ResetFilters

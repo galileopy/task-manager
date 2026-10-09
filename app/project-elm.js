@@ -8629,96 +8629,6 @@ var $author$project$CatalogTable$filtersActive = function (f) {
 	return !_Utils_eq(f, $author$project$CatalogTable$defaultFilters);
 };
 var $elm$core$Basics$not = _Basics_not;
-var $author$project$Catalog$controlLabel = F2(
-	function (name, body) {
-		return A2(
-			$elm$html$Html$label,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('inline-flex items-center gap-2 text-caption text-em')
-				]),
-			A2(
-				$elm$core$List$cons,
-				$elm$html$Html$text(name),
-				body));
-	});
-var $author$project$Catalog$noProject = '__none__';
-var $author$project$Catalog$noProjectLabel = '(no project)';
-var $author$project$Catalog$selectInput = F2(
-	function (toMsg, options) {
-		return A2(
-			$elm$html$Html$select,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$class('input w-auto text-ui py-2 pl-3 pr-10'),
-					$elm$html$Html$Events$onInput(toMsg)
-				]),
-			options);
-	});
-var $author$project$Catalog$projectControl = F3(
-	function (toMsg, current, opts) {
-		var noneOption = opts.af ? _List_fromArray(
-			[
-				A2(
-				$elm$html$Html$option,
-				_List_fromArray(
-					[
-						$elm$html$Html$Attributes$value($author$project$Catalog$noProject),
-						$elm$html$Html$Attributes$selected(
-						_Utils_eq(
-							current,
-							$elm$core$Maybe$Just($author$project$Catalog$noProject)))
-					]),
-				_List_fromArray(
-					[
-						$elm$html$Html$text($author$project$Catalog$noProjectLabel)
-					]))
-			]) : _List_Nil;
-		var nameOptions = A2(
-			$elm$core$List$map,
-			function (name) {
-				return A2(
-					$elm$html$Html$option,
-					_List_fromArray(
-						[
-							$elm$html$Html$Attributes$value(name),
-							$elm$html$Html$Attributes$selected(
-							_Utils_eq(
-								current,
-								$elm$core$Maybe$Just(name)))
-						]),
-					_List_fromArray(
-						[
-							$elm$html$Html$text(name)
-						]));
-			},
-			opts.ah);
-		var allOption = A2(
-			$elm$html$Html$option,
-			_List_fromArray(
-				[
-					$elm$html$Html$Attributes$value(''),
-					$elm$html$Html$Attributes$selected(
-					_Utils_eq(current, $elm$core$Maybe$Nothing))
-				]),
-			_List_fromArray(
-				[
-					$elm$html$Html$text('All projects')
-				]));
-		return A2(
-			$author$project$Catalog$controlLabel,
-			'project',
-			_List_fromArray(
-				[
-					A2(
-					$author$project$Catalog$selectInput,
-					toMsg,
-					A2(
-						$elm$core$List$cons,
-						allOption,
-						_Utils_ap(nameOptions, noneOption)))
-				]));
-	});
 var $elm$virtual_dom$VirtualDom$attribute = F2(
 	function (key, value) {
 		return A2(
@@ -8733,6 +8643,19 @@ var $elm$html$Html$Attributes$autocomplete = function (bool) {
 		'autocomplete',
 		bool ? 'on' : 'off');
 };
+var $author$project$Catalog$controlLabel = F2(
+	function (name, body) {
+		return A2(
+			$elm$html$Html$label,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('inline-flex items-center gap-2 text-caption text-em')
+				]),
+			A2(
+				$elm$core$List$cons,
+				$elm$html$Html$text(name),
+				body));
+	});
 var $elm$html$Html$Attributes$placeholder = $elm$html$Html$Attributes$stringProperty('placeholder');
 var $author$project$Catalog$searchControlWith = F3(
 	function (placeholder, toMsg, query) {
@@ -8779,6 +8702,17 @@ var $author$project$Catalog$searchControlWith = F3(
 				]));
 	});
 var $author$project$Catalog$searchControl = $author$project$Catalog$searchControlWith('desc or notes…');
+var $author$project$Catalog$selectInput = F2(
+	function (toMsg, options) {
+		return A2(
+			$elm$html$Html$select,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$class('input w-auto text-ui py-2 pl-3 pr-10'),
+					$elm$html$Html$Events$onInput(toMsg)
+				]),
+			options);
+	});
 var $author$project$Catalog$selectControl = F4(
 	function (name, toMsg, options, current) {
 		return A2(
@@ -8880,8 +8814,8 @@ var $author$project$Catalog$tagControl = F3(
 							tags)))
 				]));
 	});
-var $author$project$CatalogTable$filterControls = F4(
-	function (msgs, f, opts, tags) {
+var $author$project$CatalogTable$filterControlsWith = F4(
+	function (projectControl, msgs, f, tags) {
 		return A2(
 			$elm$html$Html$div,
 			_List_fromArray(
@@ -8891,7 +8825,7 @@ var $author$project$CatalogTable$filterControls = F4(
 			_List_fromArray(
 				[
 					A2($author$project$Catalog$searchControl, msgs.bm, f.ar),
-					A3($author$project$Catalog$projectControl, msgs.bl, f.r, opts),
+					projectControl,
 					A3($author$project$Catalog$tagControl, msgs.bp, f.bt, tags),
 					A3($author$project$Catalog$sortControl, msgs.bo, $author$project$CatalogTable$sortOptions, f.V),
 					A2(
@@ -8909,6 +8843,81 @@ var $author$project$CatalogTable$filterControls = F4(
 							$elm$html$Html$text('Reset')
 						]))
 				]));
+	});
+var $author$project$Catalog$noProject = '__none__';
+var $author$project$Catalog$noProjectLabel = '(no project)';
+var $author$project$Catalog$projectControl = F3(
+	function (toMsg, current, opts) {
+		var noneOption = opts.af ? _List_fromArray(
+			[
+				A2(
+				$elm$html$Html$option,
+				_List_fromArray(
+					[
+						$elm$html$Html$Attributes$value($author$project$Catalog$noProject),
+						$elm$html$Html$Attributes$selected(
+						_Utils_eq(
+							current,
+							$elm$core$Maybe$Just($author$project$Catalog$noProject)))
+					]),
+				_List_fromArray(
+					[
+						$elm$html$Html$text($author$project$Catalog$noProjectLabel)
+					]))
+			]) : _List_Nil;
+		var nameOptions = A2(
+			$elm$core$List$map,
+			function (name) {
+				return A2(
+					$elm$html$Html$option,
+					_List_fromArray(
+						[
+							$elm$html$Html$Attributes$value(name),
+							$elm$html$Html$Attributes$selected(
+							_Utils_eq(
+								current,
+								$elm$core$Maybe$Just(name)))
+						]),
+					_List_fromArray(
+						[
+							$elm$html$Html$text(name)
+						]));
+			},
+			opts.ah);
+		var allOption = A2(
+			$elm$html$Html$option,
+			_List_fromArray(
+				[
+					$elm$html$Html$Attributes$value(''),
+					$elm$html$Html$Attributes$selected(
+					_Utils_eq(current, $elm$core$Maybe$Nothing))
+				]),
+			_List_fromArray(
+				[
+					$elm$html$Html$text('All projects')
+				]));
+		return A2(
+			$author$project$Catalog$controlLabel,
+			'project',
+			_List_fromArray(
+				[
+					A2(
+					$author$project$Catalog$selectInput,
+					toMsg,
+					A2(
+						$elm$core$List$cons,
+						allOption,
+						_Utils_ap(nameOptions, noneOption)))
+				]));
+	});
+var $author$project$CatalogTable$filterControls = F4(
+	function (msgs, f, opts, tags) {
+		return A4(
+			$author$project$CatalogTable$filterControlsWith,
+			A3($author$project$Catalog$projectControl, msgs.bl, f.r, opts),
+			msgs,
+			f,
+			tags);
 	});
 var $author$project$ProjectDetail$ResetFilters = {$: 6};
 var $author$project$ProjectDetail$SetProject = function (a) {
