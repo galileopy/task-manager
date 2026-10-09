@@ -112,6 +112,18 @@ describe('flow stage', () => {
       assert.equal(stored.status, 'next');
     });
 
+    it('REST PATCH status:dropped naming flowStage answers 400 and leaves the task pending', async () => {
+      const uuid = await stagedTask('rest drop stage', 'refined');
+
+      const res = await ctx.api.patchTask(uuid, { status: 'dropped', flowStage: null });
+
+      const stored = (await ctx.api.getTask(uuid)).body;
+      assert.equal(res.status, 400);
+      assert.match(res.body.detail, /set_flowstage/);
+      assert.equal(stored.status, 'next');
+      assert.equal(stored.flowStage, 'refined');
+    });
+
     it('REST POST /tasks/bulk naming flowStage answers 400 and writes nothing', async () => {
       const uuids = [await nextTask('rest bulk a'), await nextTask('rest bulk b')];
 

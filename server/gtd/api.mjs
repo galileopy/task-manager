@@ -511,14 +511,15 @@ export function registerGtdApi(app, { tasks, sidecar }) {
       validateContext(await sidecar.getContexts(), body.context);
     }
 
-    // Terminal transitions bypass the modify spec.
+    // Edits apply before either terminal transition, so a refused field (the
+    // flow stage) answers 400 instead of being dropped along with the task.
+    let tw = await tasks.modify(id, buildModifySpec(body));
     if (body.status === STATUS.DROPPED) {
-      const tw = await tasks.delete(id);
+      tw = await tasks.delete(id);
       await appendEvent(id, null, EVENT_DROPPED, {});
       return res.json(toTaskRecord(tw));
     }
 
-    let tw = await tasks.modify(id, buildModifySpec(body));
     if (body.status === STATUS.DONE) tw = await tasks.done(id);
     await recordPatchEvent(id, body, current);
     res.json(tasks.titleAdvisory(toTaskRecord(tw), body.title));
