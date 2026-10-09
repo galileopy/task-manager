@@ -11,6 +11,9 @@
 //     Enter, which Chromium's date input swallows, so no POST /tick fired.
 //  3. 0a06d20 — the projects "Open project" link used ?id= but ProjectDetail
 //     parses ?project=, landing on "Missing project id."
+//  4. resetStore swept only pending and tickler tasks, so a test that closed
+//     a task left it on the Done page, the card chain and the flow board's
+//     merged column for every later test.
 
 import { test, expect } from '@playwright/test';
 import {
@@ -100,4 +103,18 @@ test('projects Open-project link carries ?project=', async ({ page, request }) =
   await expect(page.locator('h1.js-project-name')).toHaveText(projectName);
   await expect(page.getByText('Missing project id.')).toHaveCount(0);
   await expect(page.getByText(taskTitle)).toBeVisible();
+});
+
+test('resetStore leaves no completed task behind', async ({ request }) => {
+  // Arrange
+  const t = await seed.next(request, `regression completed ${Date.now()}`);
+  const res = await request.post(`/api/v1/tasks/${t.id}/complete`);
+  expect(res.ok()).toBeTruthy();
+
+  // Act
+  await resetStore(request);
+
+  // Assert
+  const done = await (await request.get('/api/v1/done?days=0')).json();
+  expect(done.total).toBe(0);
 });

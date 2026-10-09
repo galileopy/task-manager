@@ -184,18 +184,19 @@ export async function getTask(request, id) {
 // --- reset (per-test clean) -----------------------------------------------
 // Drop every task the store currently holds. Pending tasks come from GET
 // /api/v1/tasks; ticklers sit in TW `waiting` status (future `wait`) and are not
-// pending, so we sweep the tickler list too. Uses the existing drop route.
+// pending, so we sweep the tickler list too. Completed tasks still show on the
+// Done page, a card's chain and the flow board's merged column, so they are
+// dropped as well. Uses the existing drop route.
 export async function resetStore(request) {
   const seen = new Set();
   for (const list of ['all', 'tickler']) {
-    const items = await listTasks(request, list);
-    for (const t of items) {
+    for (const t of await listTasks(request, list)) {
       if (seen.has(t.id)) continue;
       seen.add(t.id);
-      const res = await request.post(`/api/v1/tasks/${t.id}/drop`);
-      expect(res.ok(), `drop ${t.id} -> ${res.status()}`).toBeTruthy();
+      await dropTask(request, t.id);
     }
   }
+  await dropCompleted(request);
   // Settings live in the JSON sidecar, not the task store, so dropping tasks
   // doesn't touch them: a test that PATCHes a threshold (settings.spec) would
   // otherwise leak that value into every later test in the same server process
@@ -209,4 +210,18 @@ export async function resetStore(request) {
     waitingAgeThresholdDays: 14,
     somedayAgeThresholdDays: 30,
   });
+}
+
+async function dropTask(request, id) {
+  const res = await request.post(`/api/v1/tasks/${id}/drop`);
+  expect(res.ok(), `drop ${id} -> ${res.status()}`).toBeTruthy();
+}
+
+// The Done read caps its rows, so drop page by page until it reports none.
+async function dropCompleted(request) {
+  for (;;) {
+    const { tasks } = await getJson(request, '/api/v1/done?days=0');
+    if (tasks.length === 0) return;
+    for (const t of tasks) await dropTask(request, t.uuid);
+  }
 }
