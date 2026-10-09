@@ -3,7 +3,7 @@
 
 module ProjectScope exposing
     ( ProjectScope, empty, isActive, toggleOnly, toggleHidden, matches, label
-    , Msgs, control
+    , Msgs, control, closeOn
     )
 
 {-| Which projects a whole page shows, as opposed to a list's own project filter:
@@ -16,12 +16,19 @@ project's subprojects too (`work` covers `work.api`), the way Taskwarrior's own
 `project:work` filter does. Rows without a project are addressed by
 `Catalog.noProject`.
 
+The panel's open state is the host page's, not the browser's: a bare
+`<details>` only closes from its own summary, and this one should also close on
+a click anywhere else or on Escape (`closeOn`).
+
 -}
 
+import Browser.Events
 import Catalog
 import Html exposing (Html, button, div, li, span, text, ul)
-import Html.Attributes exposing (attribute, class, style, type_)
-import Html.Events exposing (onClick)
+import Html.Attributes exposing (attribute, class, property, style, type_)
+import Html.Events exposing (onClick, preventDefaultOn)
+import Json.Decode as D
+import Json.Encode as E
 import Set exposing (Set)
 
 
@@ -115,13 +122,14 @@ type alias Msgs msg =
     { toggleOnly : String -> msg
     , toggleHidden : String -> msg
     , clear : msg
+    , setOpen : Bool -> msg
     }
 
 
 {-| A disclosure listing every project on offer, each with an Only and a Hide
 toggle, and a Show all that clears both. -}
-control : Msgs msg -> ProjectScope -> Catalog.ProjectOpts -> Html msg
-control msgs scope opts =
+control : Msgs msg -> Bool -> ProjectScope -> Catalog.ProjectOpts -> Html msg
+control msgs open scope opts =
     let
         projects =
             opts.names
@@ -135,9 +143,11 @@ control msgs scope opts =
     div [ class "inline-flex items-center gap-2 text-caption text-em" ]
         [ text "projects"
         , Html.node "details"
-            [ class "project-scope relative" ]
+            [ class (panelClass ++ " relative"), property "open" (E.bool open) ]
             [ Html.node "summary"
-                [ class "input w-auto text-ui py-2 px-3 cursor-pointer list-none" ]
+                [ class "input w-auto text-ui py-2 px-3 cursor-pointer list-none"
+                , preventDefaultOn "click" (D.succeed ( msgs.setOpen (not open), True ))
+                ]
                 [ text (label scope) ]
             , div
                 [ class "absolute left-0 top-full mt-1 z-20 min-w-64 max-h-96 overflow-auto border border-solid border-rule rounded-2 bg-bg p-2"
@@ -154,6 +164,45 @@ control msgs scope opts =
                 ]
             ]
         ]
+
+
+panelClass : String
+panelClass =
+    "project-scope"
+
+
+{-| Close the open panel on a mouse-down outside it, or on Escape. Subscribe
+only while it is open. -}
+closeOn : msg -> Sub msg
+closeOn close =
+    Sub.batch
+        [ Browser.Events.onMouseDown (D.field "target" insidePanel |> D.andThen (closeUnless close))
+        , Browser.Events.onKeyDown (D.field "key" D.string |> D.andThen (\key -> closeUnless close (key /= "Escape")))
+        ]
+
+
+closeUnless : msg -> Bool -> D.Decoder msg
+closeUnless close keep =
+    if keep then
+        D.fail "keep the panel open"
+
+    else
+        D.succeed close
+
+
+{-| Whether a DOM node sits inside the panel, walking up its ancestors. An SVG
+node's `className` is not a string, so it reads as no class. -}
+insidePanel : D.Decoder Bool
+insidePanel =
+    D.field "className" (D.oneOf [ D.string, D.succeed "" ])
+        |> D.andThen
+            (\classes ->
+                if List.member panelClass (String.words classes) then
+                    D.succeed True
+
+                else
+                    D.oneOf [ D.field "parentNode" (D.lazy (\_ -> insidePanel)), D.succeed False ]
+            )
 
 
 projectRow : Msgs msg -> ProjectScope -> String -> Html msg

@@ -117,9 +117,13 @@ test('each state chip filters the list to its bucket', async ({ page, request })
 const scopePanel = (page) => page.locator('details.project-scope');
 const scopeRow = (page, project) => scopePanel(page).locator(`[data-project="${project}"]`);
 
+// Elm renders the open state a frame after the click, so wait for it before
+// the next read — a second click on a still-closed panel would toggle it shut.
 async function openScope(page) {
   const panel = scopePanel(page);
-  if (!(await panel.evaluate((el) => el.open))) await panel.locator('summary').click();
+  const isOpen = () => panel.evaluate((el) => el.open);
+  if (!(await isOpen())) await panel.locator('summary').click();
+  await expect.poll(isOpen).toBe(true);
 }
 
 async function scopeProject(page, project, choice) {
@@ -221,6 +225,25 @@ test('the scope offers projects from every bucket, and Show all clears it', asyn
   await expect(drow(page, titles.nextA)).toBeVisible();
   await expect(drow(page, titles.nextB)).toBeVisible();
   await expect(scopeRow(page, b).getByRole('button', { name: 'Only' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('the scope panel closes on a click outside or Escape, and stays open for its own toggles', async ({
+  page,
+  request,
+}) => {
+  const { a } = await seedTwoProjects(request, 'close');
+  await page.goto('/dashboard.html');
+  const isOpen = () => scopePanel(page).evaluate((el) => el.open);
+
+  await scopeProject(page, a, 'Only');
+  expect(await isOpen()).toBe(true);
+
+  await page.locator('h2', { hasText: 'Catalog' }).click();
+  await expect.poll(isOpen).toBe(false);
+
+  await openScope(page);
+  await page.keyboard.press('Escape');
+  await expect.poll(isOpen).toBe(false);
 });
 
 test('each sort option is selectable and reorders without dropping rows', async ({

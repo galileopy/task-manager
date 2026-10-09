@@ -98,6 +98,7 @@ only — nothing survives a refresh (no querystring, no storage), by design. An
 untouched chip has no entry and reads back as `CatalogTable.defaultFilters`. -}
 type alias View =
     { scope : ProjectScope
+    , scopeOpen : Bool
     , state : String
     , filters : Dict String Filters
     , pageSize : CatalogTable.PageSize
@@ -144,7 +145,7 @@ port savePageSize : String -> Cmd msg
 
 initialView : CatalogTable.PageSize -> View
 initialView pageSize =
-    { scope = ProjectScope.empty, state = defaultState, filters = Dict.empty, pageSize = pageSize, pages = Dict.empty }
+    { scope = ProjectScope.empty, scopeOpen = False, state = defaultState, filters = Dict.empty, pageSize = pageSize, pages = Dict.empty }
 
 
 {-| The filters in force for the active chip; an untouched chip is at defaults. -}
@@ -226,6 +227,7 @@ type Msg
     | ToggleOnly String
     | ToggleHidden String
     | ClearScope
+    | SetScopeOpen Bool
     | SetTag String
     | SetSort String
     | SetQuery String
@@ -291,6 +293,9 @@ updateLoaded msg state =
 
         ClearScope ->
             ( Loaded (mapScope (always ProjectScope.empty) state), Cmd.none )
+
+        SetScopeOpen open ->
+            ( Loaded (mapView (\v -> { v | scopeOpen = open }) state), Cmd.none )
 
         SetTag raw ->
             ( Loaded (mapFilters (\f -> { f | tag = nonEmpty raw }) state), Cmd.none )
@@ -637,7 +642,7 @@ listSection state tags =
         , div [ class "flex flex-wrap items-end justify-between gap-4 mb-5 border-b border-rule" ]
             [ filterBar state.view (filteredCounts state)
             , CatalogTable.filterControlsWith
-                (ProjectScope.control scopeMsgs state.view.scope (scopeOptions state))
+                (ProjectScope.control scopeMsgs state.view.scopeOpen state.view.scope (scopeOptions state))
                 filterMsgs
                 af
                 tags
@@ -658,7 +663,7 @@ pagerMsgs =
 
 scopeMsgs : ProjectScope.Msgs Msg
 scopeMsgs =
-    { toggleOnly = ToggleOnly, toggleHidden = ToggleHidden, clear = ClearScope }
+    { toggleOnly = ToggleOnly, toggleHidden = ToggleHidden, clear = ClearScope, setOpen = SetScopeOpen }
 
 
 filterMsgs : { setQuery : String -> Msg, setTag : String -> Msg, setSort : String -> Msg, reset : Msg }
@@ -706,5 +711,22 @@ main =
         { init = init
         , update = update
         , view = view
-        , subscriptions = \_ -> Sub.map TableMsg CatalogTable.subscriptions
+        , subscriptions = subscriptions
         }
+
+
+subscriptions : Model -> Sub Msg
+subscriptions model =
+    Sub.batch
+        [ Sub.map TableMsg CatalogTable.subscriptions
+        , case model of
+            Loaded state ->
+                if state.view.scopeOpen then
+                    ProjectScope.closeOn (SetScopeOpen False)
+
+                else
+                    Sub.none
+
+            _ ->
+                Sub.none
+        ]
