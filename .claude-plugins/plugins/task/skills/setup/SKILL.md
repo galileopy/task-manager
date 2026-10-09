@@ -1,5 +1,5 @@
 ---
-description: One-time install of the plugin's Taskwarrior config contract into the default store. Verifies Taskwarrior is present, backs up `~/.taskrc`, refuses to proceed when an existing config would be overwritten or when the store still holds un-clarified pre-GTD tasks (run /task:import first), then appends the contract and installs the optional scripts and shell aliases. Idempotent.
+description: One-time install of the plugin's Taskwarrior config contract into the default store. Verifies Taskwarrior is present, backs up `~/.taskrc`, refuses to proceed when an existing config would be overwritten or when the store still holds un-clarified pre-GTD tasks (run /task:import first), then upgrades an older contract block in place, migrates values a contract version renamed, appends the contract and installs the optional scripts and shell aliases. Idempotent.
 argument-hint: "[--reinstall]"
 allowed-tools: ["Bash", "Read", "Edit", "Write", "AskUserQuestion"]
 ---
@@ -75,7 +75,7 @@ task show uda 2>&1 | grep -E 'uda\.(context|energy|brainpower|estimate|waitingon
 
 Re-running with `--reinstall`, once they have moved their own definitions out of the way, proceeds past this gate.
 
-The one collision that is not a collision: the app's `# === gtd-taskrc-contract ===` block. It declares exactly the keys this snippet would, so treat it as already-satisfied rather than conflicting — see step 4.
+The one collision that is not a collision: the app's `# === gtd-taskrc-contract ===` block. It declares exactly the keys this snippet would, so treat it as already-satisfied rather than conflicting — see step 6.
 
 ---
 
@@ -96,7 +96,59 @@ Why this order: the contract installs reports that filter on the state tags (`re
 
 ---
 
-## Step 4: append the contract
+## Step 4: upgrade an older contract block
+
+Whichever side installed it, this plugin's or the app's, the contract sits between the same `# === gtd-taskrc-contract ===` markers and carries a `# contract-version=N` line. Compare it with the snippet's:
+
+```bash
+INSTALLED=$(grep -m1 '^# contract-version=' "$TASKRC" 2>/dev/null | cut -d= -f2)
+SHIPPED=$(grep -m1 '^# contract-version=' "${CLAUDE_PLUGIN_ROOT}/scripts/taskrc-snippet" | cut -d= -f2)
+```
+
+- **No block, or the same version** → nothing to upgrade. Go to step 5.
+- **Installed is newer** → never touch it: a newer app or plugin wrote it. Tell the user to update this plugin, and go to step 5.
+- **Installed is older** → swap the block's contents for the snippet's, in place, after the step-2 backup. Everything outside the markers stays as the user has it:
+
+  ```bash
+  NEW=$(mktemp)
+  sed -n '/^# === gtd-taskrc-contract ===/,/^# === end gtd-taskrc-contract ===/p' \
+    "${CLAUDE_PLUGIN_ROOT}/scripts/taskrc-snippet" > "$NEW"
+  awk -v new="$NEW" '
+    /^# === gtd-taskrc-contract ===/ { while ((getline l < new) > 0) print l; skip = 1; next }
+    skip && /^# === end gtd-taskrc-contract ===/ { skip = 0; next }
+    !skip
+  ' "$TASKRC" > "$TASKRC.new" && mv "$TASKRC.new" "$TASKRC"
+  rm -f "$NEW"
+  ```
+
+  Tell the user which version it moved from and to, and name the backup.
+
+The block is a shared contract, so an upgrade here is the same upgrade the app's `task-manager setup` would make: both produce the same text.
+
+---
+
+## Step 5: migrate values a contract version renamed
+
+A rename changes which values a UDA allows, so a task still holding the old value sits outside every value the contract names: the app's flow board and any filter on the new value miss it. Run this on **every** setup, upgrade or not, because the app may have upgraded the taskrc already without moving the tasks. The renames so far (mirrors `VALUE_RENAMES` in the app's `mcp/contract.mjs`; add a row to both when a contract version renames a value):
+
+| since | uda | from | to |
+|---|---|---|---|
+| 4 | `flowstage` | `inbox` | `queued` |
+
+For each row, widen the allowed values for the one command so the old value can be matched, count, and move only when there is something to move:
+
+```bash
+VALUES="$(task _get rc.uda.flowstage.values),inbox"
+task rc.context=none rc.uda.flowstage.values="$VALUES" flowstage.is:inbox count
+task rc.context=none rc.bulk=0 rc.confirmation=off rc.uda.flowstage.values="$VALUES" \
+  flowstage.is:inbox modify flowstage:queued
+```
+
+Report how many tasks moved. Zero is normal and needs no second command.
+
+---
+
+## Step 6: append the contract
 
 Cases, in precedence order:
 
@@ -133,7 +185,7 @@ If `brew --prefix` succeeds, rewrite the line to the absolute resolved path. If 
 
 ---
 
-## Step 5: install `process-inbox` onto `$PATH`
+## Step 7: install `process-inbox` onto `$PATH`
 
 Pick a `$BIN_DIR` already on the user's `$PATH` (`$HOME/.local/bin` is the usual answer; ask if it is not on `$PATH`):
 
@@ -147,7 +199,7 @@ It calls plain `task`, so nothing needs to be installed alongside it. If the fil
 
 ---
 
-## Step 6: offer the shell aliases
+## Step 8: offer the shell aliases
 
 **Optional, and say so.** They are typing shortcuts (`in`, `next`, `waiting`, `someday-list`, `ready`, `daily`, `tickle`, `ctx-work`/`ctx-home`, `gtd-done`, …) over plain `task`; every skill works without them. Ask before installing.
 
@@ -169,7 +221,7 @@ Some alias names are common (`next`, `start`, `stop`). If any collide with somet
 
 ---
 
-## Step 7: verify and summarise
+## Step 9: verify and summarise
 
 Prove the install rather than asserting it:
 
@@ -184,6 +236,8 @@ Then print:
 - **Store** — the taskrc and data dir in use.
 - **Taskwarrior** — version.
 - **Backup** — path, if step 2 wrote one.
+- **Upgrade** — contract version moved from and to, if step 4 swapped the block.
+- **Migration** — tasks moved per rename in step 5, zero included.
 - **Contract** — installed whole, or minus the app's shared portion.
 - **Scripts** — `process-inbox` at `$BIN_DIR`.
 - **Aliases** — installed and sourced, or declined.
@@ -193,6 +247,6 @@ Then print:
 
 ## Idempotency
 
-Safe to re-run. When this plugin's `# === GTD Configuration ===` block is already in `$TASKRC` (or the aliases source line is already in the shell rc), report what is in place and ask whether to **reinstall** — back up, remove the existing block, redo — or **abort**. Never double-install; a second definition of a key silently wins over the first.
+Safe to re-run, and re-running is how an installed store picks up a newer contract: steps 4 and 5 run before this check, so an older block is upgraded and renamed values migrated without a reinstall. When this plugin's `# === GTD Configuration ===` block is already in `$TASKRC` (or the aliases source line is already in the shell rc), report what is in place and ask whether to **reinstall** — back up, remove the existing block, redo — or **abort**. Never double-install; a second definition of a key silently wins over the first.
 
 Remember the distinction from step 1: the app's `# === gtd-taskrc-contract ===` block **without** this plugin's own marker is not a previous run. That is the app-then-plugin case, which appends the non-contract remainder.
