@@ -434,6 +434,13 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.json({ stages: stages.map(({ stage: s, tasks: rows }) => ({ stage: s, tasks: rows.map(toFlowRecord) })) });
   }));
 
+  // Parity for get_flow_progress.
+  r.get('/flow/progress', asyncRoute(async (req, res) => {
+    const { project } = req.query;
+    if (!project) throw httpError(HTTP_BAD_REQUEST, 'project is required');
+    res.json(await tasks.flowProgress({ project }));
+  }));
+
   r.get('/tasks', asyncRoute(async (req, res) => {
     const now = Date.now();
     const q = req.query;

@@ -18,3 +18,43 @@ export async function captureStagedTask(mcp, description, stage) {
   if (staged?.flowstage !== stage) throw new Error(`set_flowstage did not stage ${description} at ${stage}`);
   return uuid;
 }
+
+export async function addProjectTask(mcp, description, { project, tags = ['next'] }) {
+  const task = await mcp.addTask({ description, tags, project });
+  if (!task?.uuid) throw new Error(`add_task did not create ${description}`);
+  return task.uuid;
+}
+
+export async function addStagedProjectTask(mcp, description, stage, placement) {
+  const uuid = await addProjectTask(mcp, description, placement);
+  const staged = await mcp.setFlowstage({ uuid, stage });
+  if (staged?.flowstage !== stage) throw new Error(`set_flowstage did not stage ${description} at ${stage}`);
+  return uuid;
+}
+
+// The tasks after the tickler are seeded so progress has to exclude them; only
+// the returned uuids are expected to count.
+export async function seedFlowProgressProject(mcp, project) {
+  const stage = (description, flowstage, placement = { project }) =>
+    addStagedProjectTask(mcp, description, flowstage, placement);
+  const add = (description, placement = { project }) => addProjectTask(mcp, description, placement);
+
+  const second = await stage('[2/3] second', 'queued');
+  const first = await stage('[1/3] first', 'queued');
+  const dispatched = await stage('dispatched one', 'dispatched');
+  const merged = await stage('merged one', 'merged');
+  const sub = await stage('subproject one', 'refined', { project: `${project}.web` });
+  const unstaged = await add('[3/3] never staged');
+  const asleep = await add('asleep, never staged');
+  await mcp.setTickler(asleep, '2099-01-01');
+
+  await add('the card', { project, tags: ['reference'] });
+  await mcp.completeTask(await add('done outside the flow'));
+  await mcp.deleteTask(await stage('dropped', 'queued'));
+  await stage('elsewhere', 'queued', { project: 'beta' });
+
+  return {
+    byStage: { queued: [first, second], refined: [sub], dispatched: [dispatched], merged: [merged] },
+    unstaged: [unstaged, asleep],
+  };
+}

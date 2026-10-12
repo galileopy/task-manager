@@ -196,3 +196,40 @@ test('a merged ticket stays on the board as done, with nothing left to advance',
   await expect(tile(page, ticket.title).locator('.js-flow-advance')).toHaveCount(0);
   expect(stored.status).toBe('done');
 });
+
+test('the board header shows the project\'s progress by stage, flagging a task with no stage', async ({ page, request }) => {
+  // Arrange
+  const stamp = Date.now();
+  const project = `flow${stamp}`;
+  const card = await seed.projectReference(request, `card ${stamp}`, project);
+  await stagedChild(request, `shipped ${stamp}`, card.id, project, 'merged');
+  const working = await stagedChild(request, `working ${stamp}`, card.id, project, 'dispatched');
+  const unstaged = await seed.projectTask(request, `never staged ${stamp}`, project);
+
+  // Act
+  await page.goto(boardOf(project));
+  const header = page.locator('.js-flow-progress');
+  const dispatched = header.locator('.js-flow-progress-stage[data-stage="dispatched"]');
+  await dispatched.locator('summary').click();
+
+  // Assert
+  await expect(header.locator('.js-flow-progress-summary')).toHaveText('1 of 3 merged (33%)');
+  await expect(header.locator('.js-flow-segment')).toHaveCount(3);
+  await expect(header.locator('.js-flow-segment[data-stage="dispatched"]')).toHaveCount(1);
+  await expect(header.locator('.js-flow-segment.is-unstaged')).toHaveCount(1);
+  await expect(dispatched.locator('.js-flow-progress-count')).toHaveText('1');
+  await expect(dispatched.locator('li')).toHaveText([`${working.id.slice(0, 8)} ${working.title}`]);
+  await expect(header.locator('.js-flow-unstaged li')).toHaveText([`${unstaged.id.slice(0, 8)} ${unstaged.title}`]);
+});
+
+test('the project list carries no progress header', async ({ page, request }) => {
+  const stamp = Date.now();
+  const project = `flow${stamp}`;
+  const card = await seed.projectReference(request, `card ${stamp}`, project);
+  await stagedChild(request, `refined ${stamp}`, card.id, project, 'refined');
+
+  await page.goto('/flow.html');
+
+  await expect(page.locator('.js-flow-project')).toHaveText([project]);
+  await expect(page.locator('.js-flow-progress')).toHaveCount(0);
+});

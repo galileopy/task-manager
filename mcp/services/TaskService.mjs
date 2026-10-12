@@ -530,6 +530,10 @@ function shapeFlowTask(task, fields, filing) {
   return { ...shapeRows([task], fields)[0], blocked: isFlowBlocked(task, filing) };
 }
 
+function shapeProgressEntry(task) {
+  return { uuid: task.uuid, description: task.description };
+}
+
 // Everything after this is free text, never Taskwarrior syntax. Required wherever
 // we pass user text (a description, an annotation): Taskwarrior lexes an argument
 // shaped `project:x` as an attribute even when it is the ENTIRE argument and the
@@ -875,6 +879,35 @@ export class TaskService {
           .map((t) => shapeFlowTask(t, fields, filing)),
       })),
     };
+  }
+
+  /**
+   * How far one project's work has moved through the flow: its tasks grouped
+   * by stage, in the store's order, plus `unstaged` — the open tasks carrying
+   * no stage yet. `total` counts both. A reference card is not work, and a task
+   * completed without a stage was done outside the flow; neither counts.
+   * `project` matches subprojects, as on the board.
+   */
+  async flowProgress({ project }) {
+    const [{ stages }, unstaged] = await Promise.all([
+      this.flowTasks({ project }),
+      this.#loadOpenUnstaged(project),
+    ]);
+    const grouped = stages.map(({ stage, tasks }) => ({ stage, tasks: tasks.map(shapeProgressEntry) }));
+    return {
+      project,
+      total: unstaged.length + grouped.reduce((n, s) => n + s.tasks.length, 0),
+      stages: grouped,
+      unstaged: unstaged.map(shapeProgressEntry),
+    };
+  }
+
+  // A tickler-asleep task is still open work, hence status:waiting too.
+  async #loadOpenUnstaged(project) {
+    const filter = [RC_GC_OFF, RC_CONTEXT_NONE, `project:${project}`, 'flowstage:', `-${GTD_TAG.REFERENCE}`];
+    const byStatus = await Promise.all([STATUS.PENDING, STATUS.WAITING].map((status) =>
+      this.export([...filter, `status:${status}`])));
+    return byStatus.flat().sort(byChainOrder);
   }
 
   // Every staged task under the filters, across FLOW_READ_STATUSES. `rc.gc=off`
@@ -1687,6 +1720,7 @@ export class TaskService {
       inbox: (opts) => this.inbox(opts),
       children: (uuid, opts) => this.children(uuid, opts),
       flowTasks: (opts) => this.flowTasks(opts),
+      flowProgress: (opts) => this.flowProgress(opts),
       tickler: (opts) => this.tickler(opts),
       projects: () => this.projects(),
       contractStatus: () => this.contractStatus(),

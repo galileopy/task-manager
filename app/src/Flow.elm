@@ -17,6 +17,9 @@ narrow for the table's cells, and a tile only needs to say what the ticket is,
 which card it belongs to, whether someone other than the stage's own default
 is holding it up, and how to move it on.
 
+The header above the columns is the whole project's progress, whatever card
+narrows them, and counts the open tasks with no stage as not started.
+
 The project and the card filter both live in the address bar (`?project=`,
 `&card=`), the card through the `pushQuery` port, so a refresh or a copied link
 reopens the same board.
@@ -27,7 +30,7 @@ import Api
 import Browser
 import Catalog
 import Html exposing (Html, a, button, div, h1, h2, li, ol, p, section, span, text, ul)
-import Html.Attributes exposing (attribute, class, classList, disabled, href, title, type_)
+import Html.Attributes exposing (attribute, class, classList, disabled, href, style, title, type_)
 import Html.Events exposing (onClick)
 import Http
 import Json.Decode as D
@@ -66,9 +69,29 @@ type alias FlowProject =
     }
 
 
+type alias Progress =
+    { total : Int
+    , stages : List StageProgress
+    , unstaged : List ProgressEntry
+    }
+
+
+type alias StageProgress =
+    { stage : String
+    , tasks : List ProgressEntry
+    }
+
+
+type alias ProgressEntry =
+    { uuid : String
+    , description : String
+    }
+
+
 type alias Payload =
     { flowStages : List String
     , projects : List FlowProject
+    , progress : Maybe Progress
     , cards : List Card
     , columns : List Column
     }
@@ -239,6 +262,7 @@ payloadDecoder =
     D.succeed Payload
         |> required "flowStages" (D.list D.string)
         |> required "projects" (D.list flowProjectDecoder)
+        |> required "progress" (D.nullable progressDecoder)
         |> required "cards" (D.list cardDecoder)
         |> required "columns" (D.list columnDecoder)
 
@@ -248,6 +272,28 @@ flowProjectDecoder =
     D.map2 FlowProject
         (D.field "name" D.string)
         (D.field "count" D.int)
+
+
+progressDecoder : D.Decoder Progress
+progressDecoder =
+    D.map3 Progress
+        (D.field "total" D.int)
+        (D.field "stages"
+            (D.list
+                (D.map2 StageProgress
+                    (D.field "stage" D.string)
+                    (D.field "tasks" (D.list progressEntryDecoder))
+                )
+            )
+        )
+        (D.field "unstaged" (D.list progressEntryDecoder))
+
+
+progressEntryDecoder : D.Decoder ProgressEntry
+progressEntryDecoder =
+    D.map2 ProgressEntry
+        (D.field "uuid" D.string)
+        (D.field "description" D.string)
 
 
 cardDecoder : D.Decoder Card
@@ -326,6 +372,7 @@ boardView state project =
     div [ class "stack" ]
         [ h1 [ class "js-flow-title" ] [ text project ]
         , toolbarView state
+        , state.payload.progress |> Maybe.map progressView |> Maybe.withDefault (text "")
         , case state.banner of
             Just b ->
                 Ui.bannerView b
@@ -386,6 +433,133 @@ ticketCountLabel n =
             else
                 " tickets"
            )
+
+
+progressView : Progress -> Html msg
+progressView progress =
+    section [ class "flow-progress js-flow-progress" ]
+        [ p [ class "flow-progress-summary js-flow-progress-summary" ] [ text (progressSummary progress) ]
+        , div [ class "flow-progress-bar", attribute "role" "img", attribute "aria-label" (progressSummary progress) ]
+            (unstagedSegment progress.unstaged
+                :: List.indexedMap (stageSegment (List.length progress.stages)) progress.stages
+            )
+        , ul [ class "flow-progress-legend" ]
+            (List.indexedMap (stageLegendEntry (List.length progress.stages)) progress.stages)
+        , unstagedView progress.unstaged
+        ]
+
+
+{-| The last stage is the one that completes a task, so it is what counts as done. -}
+progressSummary : Progress -> String
+progressSummary progress =
+    case List.head (List.reverse progress.stages) of
+        Just last ->
+            let
+                done =
+                    List.length last.tasks
+            in
+            String.fromInt done
+                ++ " of "
+                ++ String.fromInt progress.total
+                ++ " "
+                ++ last.stage
+                ++ " ("
+                ++ String.fromInt (percentOf progress.total done)
+                ++ "%)"
+
+        Nothing ->
+            ticketCountLabel progress.total
+
+
+percentOf : Int -> Int -> Int
+percentOf total part =
+    if total == 0 then
+        0
+
+    else
+        round (100 * toFloat part / toFloat total)
+
+
+segment : List (Html.Attribute msg) -> Int -> String -> Html msg
+segment attrs count label =
+    if count == 0 then
+        text ""
+
+    else
+        span
+            ([ class "flow-progress-segment js-flow-segment"
+             , style "flex-grow" (String.fromInt count)
+             , title (label ++ ": " ++ String.fromInt count)
+             ]
+                ++ attrs
+            )
+            [ text (String.fromInt count) ]
+
+
+unstagedSegment : List ProgressEntry -> Html msg
+unstagedSegment unstaged =
+    segment [ class "is-unstaged" ] (List.length unstaged) "missing flow stage"
+
+
+stageSegment : Int -> Int -> StageProgress -> Html msg
+stageSegment stageCount index stage =
+    segment [ attribute "data-stage" stage.stage, style "background" (stageColor stageCount index) ]
+        (List.length stage.tasks)
+        stage.stage
+
+
+{-| The stages are the user's, so a stage's colour comes from its position,
+not its name: the `--stage-N` palette in turn, and success for the last. -}
+stageColor : Int -> Int -> String
+stageColor stageCount index =
+    if index == stageCount - 1 then
+        "var(--color-success)"
+
+    else
+        "var(--stage-" ++ String.fromInt (modBy stagePaletteSize index) ++ ")"
+
+
+stagePaletteSize : Int
+stagePaletteSize =
+    6
+
+
+stageLegendEntry : Int -> Int -> StageProgress -> Html msg
+stageLegendEntry stageCount index stage =
+    li [ class "flow-progress-stage js-flow-progress-stage", attribute "data-stage" stage.stage ]
+        [ Html.details []
+            [ Html.summary []
+                [ span [ class "flow-progress-swatch", style "background" (stageColor stageCount index) ] []
+                , text stage.stage
+                , span [ class "flow-count js-flow-progress-count" ] [ text (String.fromInt (List.length stage.tasks)) ]
+                ]
+            , progressEntries stage.tasks
+            ]
+        ]
+
+
+unstagedView : List ProgressEntry -> Html msg
+unstagedView unstaged =
+    if List.isEmpty unstaged then
+        text ""
+
+    else
+        div [ class "flow-progress-unstaged js-flow-unstaged" ]
+            [ p [ class "flow-progress-unstaged-title" ]
+                [ text ("Missing flow stage: " ++ String.fromInt (List.length unstaged) ++ " not started") ]
+            , progressEntries unstaged
+            ]
+
+
+progressEntries : List ProgressEntry -> Html msg
+progressEntries entries =
+    ol [ class "flow-progress-entries" ]
+        (List.map
+            (\entry ->
+                li [] [ span [ class "flow-tile-id" ] [ text (String.left 8 entry.uuid) ], text (" " ++ entry.description) ]
+            )
+            entries
+        )
 
 
 columnView : State -> Column -> Html Msg

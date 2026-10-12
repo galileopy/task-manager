@@ -523,18 +523,21 @@ async function buildCardModel(tasks, cardId) {
 }
 
 // `project` is Taskwarrior's project: filter, so subprojects are on the board.
-// `cards` ignores `card` so the page's picker can switch back, and `projects`
-// spans the whole flow so the page can offer one when none is picked.
+// `cards` and `progress` ignore `card`, so the picker can switch back and the
+// header stays the project's; `projects` spans the whole flow so the page can
+// offer one when none is picked.
 async function buildFlowModel(tasks, { project, card }) {
-  const [scope, all, onProject, shown] = await Promise.all([
+  const [scope, all, onProject, shown, progress] = await Promise.all([
     loadRowScope(tasks),
     tasks.flowTasks(),
     project ? tasks.flowTasks({ project }) : null,
     project && card ? tasks.flowTasks({ project, gtdparent: card }) : null,
+    project ? tasks.flowProgress({ project }) : null,
   ]);
   return {
     flowStages: scope.flowStages,
     projects: listFlowProjects(all.stages),
+    progress,
     cards: onProject ? await loadFlowCards(tasks, onProject.stages) : [],
     columns: buildFlowColumns(all.stages, shown ?? onProject, scope),
   };

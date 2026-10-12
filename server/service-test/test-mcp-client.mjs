@@ -159,6 +159,13 @@ export class TestMcpClient {
   listFlowTasksExpectingError(args) {
     return this.#callExpectingError('list_flow_tasks', args);
   }
+  // MCP twin of GET /api/v1/flow/progress.
+  getFlowProgress(args) {
+    return this.#call('get_flow_progress', args);
+  }
+  getFlowProgressExpectingError(args) {
+    return this.#callExpectingError('get_flow_progress', args);
+  }
   // Mark a flow task blocked on someone — MCP twin of
   // POST /api/v1/tasks/:id/flowstage/block.
   blockFlowTask(args) {

@@ -165,6 +165,11 @@ export class TestApiService {
     return this.#json('GET', `/api/v1/flow/tasks${qs ? `?${qs}` : ''}`);
   }
 
+  flowProgress(query = {}) {
+    const qs = new URLSearchParams(query).toString();
+    return this.#json('GET', `/api/v1/flow/progress${qs ? `?${qs}` : ''}`);
+  }
+
   // GET /api/v1/tasks with an optional query object (e.g. { search, tag }).
   listTasks(query = {}) {
     const qs = new URLSearchParams(query).toString();
