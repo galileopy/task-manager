@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Galileo Sanchez
-// The coding-work flow stage — where a task sits in queued → refined → dispatched
-// → reviewed → merged. This suite pins that the general edit (modify / bulk /
-// PATCH) cannot write it on either transport — set_flowstage is the only way in
-// and its null the only way out — that every read surface carries it, and that
-// the ordered stage list has one source both transports read. The bucket each
+// The coding-work flow stage — where a task sits among the store's stages (by
+// default queued → refined → dispatched → self-review → in-review → merged).
+// This suite pins that the general edit (modify / bulk / PATCH) cannot write it
+// on either transport — set_flowstage is the only way in and its null the only
+// way out — that every read surface carries it, and that the ordered stage list
+// has one source both transports read. The bucket each
 // stage files is flow-stage-transitions.service-spec.mjs.
 //
 // The stage is a Taskwarrior UDA, so it is part of the .taskrc contract: a store
@@ -16,14 +17,21 @@ import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FLOW_STAGES } from '../../shared/vocab.js';
 import { CONTRACT_BLOCK, CONTRACT_VERSION } from '../../mcp/contract.mjs';
 import { TaskService } from '../../mcp/services/TaskService.mjs';
 import { loadConfig } from './service-test.config.mjs';
 import { createTestContext } from './test-context.mjs';
 import { writeStaleContractStore } from './test-store.mjs';
+import { FLOW_STAGE_ORDER } from './decorated-row-assertion.mjs';
 
-const EXPECTED_STAGES = ['queued', 'refined', 'dispatched', 'reviewed', 'merged'];
+const EXPECTED_FILING = {
+  queued: { bucket: 'next' },
+  refined: { bucket: 'next' },
+  dispatched: { bucket: 'waiting', waitingon: 'agent' },
+  'self-review': { bucket: 'next' },
+  'in-review': { bucket: 'waiting', waitingon: 'reviewers' },
+  merged: { completes: true },
+};
 const FLOWSTAGE_KEYS = ['uda.flowstage.type', 'uda.flowstage.label', 'uda.flowstage.values'];
 
 describe('flow stage', () => {
@@ -38,21 +46,17 @@ describe('flow stage', () => {
     (await ctx.mcp.addTask({ description, tags: ['next'] })).uuid;
 
   describe('the ordered stage list', () => {
-    it('shared vocab spells the stages in flow order', () => {
-      assert.deepEqual([...FLOW_STAGES], EXPECTED_STAGES);
-    });
-
-    it('MCP list_flow_stages returns the ordered list', async () => {
+    it('MCP list_flow_stages returns the contract\'s default stages and how each files', async () => {
       const result = await ctx.mcp.listFlowStages();
 
-      assert.deepEqual(result, { stages: EXPECTED_STAGES });
+      assert.deepEqual(result, { stages: FLOW_STAGE_ORDER, filing: EXPECTED_FILING });
     });
 
-    it('REST GET /api/v1/flow/stages returns the same list', async () => {
+    it('REST GET /api/v1/flow/stages returns the same stages and filing', async () => {
       const res = await ctx.api.flowStages();
 
       assert.equal(res.status, 200);
-      assert.deepEqual(res.body, { stages: EXPECTED_STAGES });
+      assert.deepEqual(res.body, { stages: FLOW_STAGE_ORDER, filing: EXPECTED_FILING });
     });
 
     it('the dashboard view model carries the list, so the UI needs no copy of its own', async () => {
@@ -60,7 +64,7 @@ describe('flow stage', () => {
 
       const dash = (await ctx.api.dashboard()).body;
 
-      assert.deepEqual(dash.flowStages, EXPECTED_STAGES);
+      assert.deepEqual(dash.flowStages, FLOW_STAGE_ORDER);
     });
   });
 
@@ -90,7 +94,7 @@ describe('flow stage', () => {
     it('MCP bulk_modify_tasks refuses flowstage and writes nothing', async () => {
       const uuids = [await nextTask('bulk a'), await nextTask('bulk b')];
 
-      const res = await ctx.mcp.bulkModifyTasksExpectingError({ uuids, flowstage: 'reviewed' });
+      const res = await ctx.mcp.bulkModifyTasksExpectingError({ uuids, flowstage: 'in-review' });
 
       const stored = await Promise.all(uuids.map(async (uuid) => (await ctx.mcp.getTask({ uuid }))[0]));
       assert.equal(res.isError, true);
@@ -127,7 +131,7 @@ describe('flow stage', () => {
     it('REST POST /tasks/bulk naming flowStage answers 400 and writes nothing', async () => {
       const uuids = [await nextTask('rest bulk a'), await nextTask('rest bulk b')];
 
-      const res = await ctx.api.bulkModify({ uuids, flowStage: 'reviewed' });
+      const res = await ctx.api.bulkModify({ uuids, flowStage: 'in-review' });
 
       const stored = await Promise.all(uuids.map(async (uuid) => (await ctx.api.getTask(uuid)).body));
       assert.equal(res.status, 400);
@@ -217,7 +221,7 @@ describe('the flow stage in the taskrc contract', () => {
     const [, values] = /^uda\.flowstage\.values=(.*)$/m.exec(CONTRACT_BLOCK) ?? [];
 
     assert.ok(CONTRACT_VERSION >= 2, `contract-version=${CONTRACT_VERSION}`);
-    assert.deepEqual(values?.split(','), EXPECTED_STAGES);
+    assert.deepEqual(values?.split(','), FLOW_STAGE_ORDER);
   });
 
   it('a v1 store reads as missing exactly the flow stage keys, at the older version', async () => {

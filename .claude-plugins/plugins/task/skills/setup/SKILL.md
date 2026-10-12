@@ -134,10 +134,12 @@ A rename changes which values a UDA allows, so a task still holding the old valu
 | since | uda | from | to |
 |---|---|---|---|
 | 4 | `flowstage` | `inbox` | `queued` |
+| 5 | `flowstage` | `reviewed` | `in-review` |
 
-For each row, widen the allowed values for the one command so the old value can be matched, count, and move only when there is something to move:
+The flow stages are the user's, so first check that the new value is one the store's own list allows; when the user's `uda.flowstage.values` does not name it, skip the row, because there is nothing to move the tasks to. Otherwise widen the allowed values for the one command so the old value can be matched, count, and move only when there is something to move. For the v4 row:
 
 ```bash
+task _get rc.uda.flowstage.values | tr ',' '\n' | grep -qx queued || echo "skip: no queued stage"
 VALUES="$(task _get rc.uda.flowstage.values),inbox"
 task rc.context=none rc.uda.flowstage.values="$VALUES" flowstage.is:inbox count
 task rc.context=none rc.bulk=0 rc.confirmation=off rc.uda.flowstage.values="$VALUES" \

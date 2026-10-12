@@ -86,7 +86,7 @@ test('the chain is grouped by flow stage, and Advance moves a row to the next on
 test('advancing the last open stage completes the row, under merged', async ({ page, request }) => {
   const stamp = Date.now();
   const { card, first } = await seedChain(request, stamp);
-  await setFlowStage(request, first.id, 'reviewed');
+  await setFlowStage(request, first.id, 'in-review');
 
   await page.goto(`/card.html?id=${card.id}`);
   await menuAction(page, first.title, 'Advance to merged');

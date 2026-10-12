@@ -6,8 +6,9 @@
 
 import assert from 'node:assert/strict';
 
-// Spelled here rather than imported: the oracle must not be the constant under test.
-export const FLOW_STAGE_ORDER = ['queued', 'refined', 'dispatched', 'reviewed', 'merged'];
+// The contract's default stages, which the test store keeps. Spelled here rather
+// than imported: the oracle must not be the constant under test.
+export const FLOW_STAGE_ORDER = ['queued', 'refined', 'dispatched', 'self-review', 'in-review', 'merged'];
 
 export function assertDecoratedRow(row) {
   for (const key of [

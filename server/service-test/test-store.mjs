@@ -32,8 +32,9 @@ export async function writeStaleContractStore({ root, version, dropPrefix }) {
 // Create the temp store and write its .taskrc. The contract block is the very
 // block `pnpm run setup` installs (imported, not re-spelled), so the UDAs
 // modify()/PATCH set and the urgency coefficients a ranked list depends on
-// resolve exactly as in production.
-export async function createTestStore({ taskBin = 'task' } = {}) {
+// resolve exactly as in production. `taskrcExtra` lines go after the block, where
+// a user's own overrides sit, so a spec can configure the store as a user would.
+export async function createTestStore({ taskBin = 'task', taskrcExtra = [] } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'tasks-service-test-'));
   const dataDir = join(dir, 'task');
   const taskrc = join(dir, 'taskrc');
@@ -42,7 +43,8 @@ export async function createTestStore({ taskBin = 'task' } = {}) {
   await mkdir(dataDir, { recursive: true });
   // rc.confirmation/rc.json.array are set per-invocation by TaskService; here we
   // only need the data location + the contract block.
-  await writeFile(taskrc, `data.location=${dataDir}\n\n${CONTRACT_BLOCK}\n`);
+  const extra = taskrcExtra.length ? `\n${taskrcExtra.join('\n')}\n` : '';
+  await writeFile(taskrc, `data.location=${dataDir}\n\n${CONTRACT_BLOCK}\n${extra}`);
 
   return {
     taskrc,

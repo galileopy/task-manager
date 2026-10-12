@@ -127,20 +127,41 @@ describe('contract source detection when the plugin writes our marker too', () =
   });
 });
 
-// A key can be set and still be wrong. Contract v4 renamed the first flow stage
-// (inbox → queued), so a v3 store declares every key yet rejects
-// `flowstage:queued` — reading it as satisfied would leave setup with nothing
-// to do and every move to the first stage failing.
+// A key can be set and still be wrong: a store setting a contract key to its own
+// value (a someday coefficient that ranks parked tasks otherwise, say) declares
+// every key, yet behaves otherwise — reading it as satisfied would leave setup
+// with nothing to do.
+//
+// The flow stages are the exception. They are the user's, so the contract only
+// defaults them (`# user-tunable`): a store with its own stage list, or its own
+// blocker for a stage, is satisfied.
 describe('contract values, not just keys', () => {
-  const V3_STAGES = 'uda.flowstage.values=inbox,refined,dispatched,reviewed,merged';
-  const v3Show = ALL_KEYS.replace(/^uda\.flowstage\.values=.*$/m, V3_STAGES);
+  // Spelled here rather than imported: the oracle must not be the list under test.
+  const TUNABLE = ['uda.flowstage.values', 'flowstage.dispatched.waitingon', 'flowstage.in-review.waitingon'];
 
-  it('a store setting a contract key to another value is not satisfied, and names the key', () => {
-    const status = contractStatus({ show: v3Show, baseline: BASELINE, taskrc: APP_TASKRC });
+  for (const key of CONTRACT_KEYS) {
+    const tunable = TUNABLE.includes(key);
+    it(`a store setting ${key} to its own value ${tunable ? 'is satisfied' : 'is not satisfied, and names the key'}`, () => {
+      const escaped = key.replace(/[.]/g, '\\.');
+      const show = ALL_KEYS.replace(new RegExp(`^${escaped}=.*$`, 'm'), `${key}=user-own-value`);
 
-    assert.equal(status.satisfied, false);
-    assert.deepEqual(status.missing, []);
-    assert.deepEqual(status.mismatched, ['uda.flowstage.values']);
+      const status = contractStatus({ show, baseline: BASELINE, taskrc: APP_TASKRC });
+
+      assert.equal(status.satisfied, tunable);
+      assert.deepEqual(status.missing, []);
+      assert.deepEqual(status.mismatched, tunable ? [] : [key]);
+    });
+  }
+
+  it('a store with its own stages and blockers is satisfied', () => {
+    const ownFlow = ALL_KEYS
+      .replace(/^uda\.flowstage\.values=.*$/m, 'uda.flowstage.values=todo,doing,done')
+      .replace(/^flowstage\.dispatched\.waitingon=.*$/m, 'flowstage.dispatched.waitingon=');
+
+    const status = contractStatus({ show: ownFlow, baseline: BASELINE, taskrc: APP_TASKRC });
+
+    assert.equal(status.satisfied, true);
+    assert.deepEqual(status.mismatched, []);
   });
 
   it('a store at the contract values has nothing mismatched', () => {

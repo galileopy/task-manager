@@ -79,9 +79,9 @@ context.online=+@online
 # Taskwarrior web-app (`~/repos/tasks/workspace`). Both installers write these
 # same keys with these same values; the marker + version let either side detect
 # the other's block and avoid duplicating it. If the app's contract-version
-# moves past 4, bump the `# contract-version=` line here to match.
+# moves past 5, bump the `# contract-version=` line here to match.
 # === gtd-taskrc-contract ===
-# contract-version=4
+# contract-version=5
 
 # Brain power required (High/Medium/Low)
 uda.brainpower.type=string
@@ -112,11 +112,19 @@ uda.gtdnote.type=string
 uda.gtdnote.label=Notes
 uda.gtdparent.type=string
 uda.gtdparent.label=ParentTask
-# Coding-work flow stage, in flow order (contract-version=2; the first stage
-# renamed inbox → queued in contract-version=4).
+# Coding-work flow stage (contract-version=2; the first stage renamed inbox →
+# queued in contract-version=4, reviewed split into self-review and in-review
+# in contract-version=5). The stages are the user's: a `# user-tunable` key is a
+# default, so override it after this block. The last stage completes the task;
+# flowstage.<stage>.waitingon names who a stage waits on (none → +next).
 uda.flowstage.type=string
 uda.flowstage.label=FlowStage
-uda.flowstage.values=queued,refined,dispatched,reviewed,merged
+# user-tunable
+uda.flowstage.values=queued,refined,dispatched,self-review,in-review,merged
+# user-tunable
+flowstage.dispatched.waitingon=agent
+# user-tunable
+flowstage.in-review.waitingon=reviewers
 # Manual work order, lower first (contract-version=3).
 uda.rank.type=numeric
 uda.rank.label=Rank

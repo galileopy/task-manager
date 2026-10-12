@@ -140,6 +140,13 @@ names in this table are the workspace's, for `pnpm --filter`.
     `# contract-version=N`. `mcp/contract.mjs` **parses** the snippet for the required
     key list, so adding a line to the snippet extends the contract and no second list
     can go stale. Never re-spell those keys elsewhere.
+  - **The flow stages are the user's; the contract only defaults them.** A key under a
+    `# user-tunable` comment (the stage list `uda.flowstage.values` and each
+    `flowstage.<stage>.waitingon` blocker) must be set but may hold any value, so a
+    user's override after the block is not a mismatch. `TaskService.flowConfig()`
+    reads the effective stages off `_show` on every call and both transports answer
+    with it; no module keeps a stage list of its own, and the last stage is the one
+    that completes a task.
   - `TaskService.contractStatus()` reads the effective config (`task _show`) plus the
     raw taskrc, and answers *is it satisfied, what's missing, who configured it, which
     version*. Exposed on both transports (`store_contract`, `GET /api/v1/contract`), and
@@ -156,7 +163,7 @@ names in this table are the workspace's, for `pnpm --filter`.
     contract-wrapped portion out and installs only what is *its* — reports, contexts,
     settings, theme, aliases. So *plugin-then-app* and *app-then-plugin* both end with
     exactly one contract block. The dependency runs both ways: if the app's
-    `contract-version` moves past 4, the plugin's `scripts/taskrc-snippet` needs the same
+    `contract-version` moves past 5, the plugin's `scripts/taskrc-snippet` needs the same
     bump — same repo now, same commit.
 
 - **We own the operations, so we don't brand them.** Every MCP tool is `verb_noun`

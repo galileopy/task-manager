@@ -414,10 +414,11 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.json(results.map(toBulkResultRecord));
   }));
 
-  // The ordered flow stages, from the service. Parity for list_flow_stages.
-  r.get('/flow/stages', (_req, res) => {
-    res.json({ stages: tasks.flowStages() });
-  });
+  // The store's ordered flow stages and how each files a task, from the
+  // service. Parity for list_flow_stages.
+  r.get('/flow/stages', asyncRoute(async (_req, res) => {
+    res.json(await tasks.flowConfig());
+  }));
 
   // Every staged task as a record, grouped by stage in flow order, each with
   // its blocked marker. Parity for list_flow_tasks; TaskService.flowTasks owns

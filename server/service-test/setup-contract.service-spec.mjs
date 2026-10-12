@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { TaskService } from '../../mcp/services/TaskService.mjs';
 import { CONTRACT_BLOCK, CONTRACT_VERSION, MARKER_START, SOURCE } from '../../mcp/contract.mjs';
 import { loadConfig } from './service-test.config.mjs';
+import { FLOW_STAGE_ORDER } from './decorated-row-assertion.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -56,7 +57,10 @@ const PLUGIN_UDAS = [
   // contract-version=2
   'uda.flowstage.type=string',
   'uda.flowstage.label=FlowStage',
-  'uda.flowstage.values=queued,refined,dispatched,reviewed,merged',
+  'uda.flowstage.values=queued,refined,dispatched,self-review,in-review,merged',
+  // contract-version=5
+  'flowstage.dispatched.waitingon=agent',
+  'flowstage.in-review.waitingon=reviewers',
   // contract-version=3
   'uda.rank.type=numeric',
   'uda.rank.label=Rank',
@@ -212,11 +216,13 @@ describe('pnpm run setup installs the contract', () => {
     assert.equal(existsSync(seededSidecar()), false, 'left for the runtime migration');
   });
   // --- Contract upgrades -----------------------------------------------------
-  // v4 renamed the first flow stage, inbox → queued: a breaking change (COMPAT in
-  // the snippet), so declaring the new name is not enough — the block has to be
-  // swapped in place, and every task still at the old stage moved to the new one.
+  // v4 renamed the first flow stage, inbox → queued, and v5 split reviewed into
+  // self-review and in-review (reviewed → in-review): breaking changes (COMPAT in
+  // the snippet), so declaring the new names is not enough — the block has to be
+  // swapped in place, and every task still at an old stage moved to the new one.
 
   const V3_STAGE_LINE = 'uda.flowstage.values=inbox,refined,dispatched,reviewed,merged';
+  const DEFAULT_STAGES = FLOW_STAGE_ORDER.join(',');
   const PREAMBLE = '# my own settings\nreport.mine.filter=+next';
   const EPILOGUE = '# after the block\nreport.later.filter=+waiting';
 
@@ -248,7 +254,8 @@ describe('pnpm run setup installs the contract', () => {
     const done = await seedTask('done at inbox', 'flowstage:inbox');
     await execFileAsync(taskBin, [`rc:${taskrcPath()}`, 'rc.confirmation=off', done, 'done']);
     const other = await seedTask('at refined', 'flowstage:refined', '+next');
-    return { pending, done, other };
+    const reviewed = await seedTask('at reviewed', 'flowstage:reviewed', '+waiting', 'waitingon:reviewers');
+    return { pending, done, other, reviewed };
   };
 
   const tasksByUuid = async () =>
@@ -259,15 +266,18 @@ describe('pnpm run setup installs the contract', () => {
   };
   const backups = async () => (await readdir(root)).filter((f) => f.startsWith('.taskrc.backup.'));
 
-  it('reads a v3 store as unsatisfied on the stage values, not as missing keys', async () => {
+  // The stage list is tunable, so v3's values are no mismatch: what makes the
+  // block one to swap is its version.
+  it('reads a v3 store as an older block to replace, not as a mismatch', async () => {
     await seedV3AppStore();
 
     const status = await statusOf();
 
     assert.equal(status.installedVersion, 3);
     assert.deepEqual(status.missing, []);
-    assert.deepEqual(status.mismatched, ['uda.flowstage.values']);
-    assert.equal(status.satisfied, false);
+    assert.deepEqual(status.mismatched, []);
+    assert.equal(status.source, SOURCE.APP);
+    assert.ok(status.installedVersion < status.expectedVersion, 'an older block of ours');
   });
 
   it('upgrades a v3 block in place, keeping the config around it, and backs the taskrc up', async () => {
@@ -283,9 +293,9 @@ describe('pnpm run setup installs the contract', () => {
     const status = await statusOf();
     assert.equal(status.satisfied, true, `missing ${status.missing} mismatched ${status.mismatched}`);
     assert.equal(status.installedVersion, CONTRACT_VERSION);
-    assert.equal(await effectiveStages(), 'queued,refined,dispatched,reviewed,merged');
+    assert.equal(await effectiveStages(), DEFAULT_STAGES);
     assert.equal((await backups()).length, 1);
-    assert.match(stdout, /upgraded contract v3 → v4/i);
+    assert.match(stdout, new RegExp(`upgraded contract v3 → v${CONTRACT_VERSION}`, 'i'));
   });
 
   it('moves every task at the retired stage to queued, completed ones too, and only those', async () => {
@@ -301,6 +311,34 @@ describe('pnpm run setup installs the contract', () => {
     assert.equal(tasks.get(done).status, 'completed', 'a completed task stays completed');
     assert.equal(tasks.get(other).flowstage, 'refined');
     assert.match(stdout, /2 task\(s\) flowstage inbox → queued/);
+  });
+
+  it('moves every task at reviewed to in-review, its bucket untouched', async () => {
+    await seedV3AppStore();
+    const { reviewed } = await seedStagedTasks();
+
+    const { stdout } = await runSetup();
+
+    const task = (await tasksByUuid()).get(reviewed);
+    assert.equal(task.flowstage, 'in-review');
+    assert.deepEqual(task.tags, ['waiting']);
+    assert.equal(task.waitingon, 'reviewers');
+    assert.match(stdout, /1 task\(s\) flowstage reviewed → in-review/);
+  });
+
+  // The stages are the user's: a list of their own without in-review has no
+  // stage to move a reviewed task to, so it stays where it is.
+  it('leaves reviewed tasks alone in a store whose own stages have no in-review', async () => {
+    await runSetup();
+    const own = 'uda.flowstage.values=inbox,queued,refined,dispatched,reviewed,merged';
+    await writeFile(taskrcPath(), `${await readFile(taskrcPath(), 'utf8')}\n${own}\n`, 'utf8');
+    const { reviewed } = await seedStagedTasks();
+
+    const { stdout } = await runSetup();
+
+    const task = (await tasksByUuid()).get(reviewed);
+    assert.equal(task.flowstage, 'reviewed');
+    assert.doesNotMatch(stdout, /→ in-review/);
   });
 
   it('is idempotent across the upgrade — a second run rewrites neither the taskrc nor a task', async () => {
@@ -332,19 +370,29 @@ describe('pnpm run setup installs the contract', () => {
     assert.equal(await readFile(taskrcPath(), 'utf8'), text, 'the taskrc is left alone');
   });
 
-  // A store with no marker of ours (a hand-assembled rc, an older plugin) that
-  // declares the old values: there is no block to swap, so ours is appended —
-  // Taskwarrior takes the last value, so the effective stages are the new ones.
-  it('appends the current block to an unmarked store declaring the old stage values', async () => {
-    await seedForeignTaskrc(`${PLUGIN_UDAS.replace(/^uda\.flowstage\.values=.*$/m, V3_STAGE_LINE)}\n${PLUGIN_URGENCY}`);
+  // A store with no marker of ours written by an older plugin: the old stage
+  // values and no stage blockers. There is no block to swap, so ours is
+  // appended — Taskwarrior takes the last value, so the effective stages are the
+  // new ones.
+  it('appends the current block to an unmarked older-plugin store', async () => {
+    // Arrange
+    const olderPlugin = PLUGIN_UDAS.replace(/^uda\.flowstage\.values=.*$/m, V3_STAGE_LINE)
+      .replace(/^flowstage\..*\n/gm, '');
+    await seedForeignTaskrc(`${olderPlugin}\n${PLUGIN_URGENCY}`);
     const { pending } = await seedStagedTasks();
 
+    // Act
     await runSetup();
 
-    assert.equal(await markerCount(), 1);
-    assert.equal((await statusOf()).satisfied, true);
-    assert.equal(await effectiveStages(), 'queued,refined,dispatched,reviewed,merged');
-    assert.equal((await tasksByUuid()).get(pending).flowstage, 'queued');
+    // Assert
+    const markers = await markerCount();
+    const status = await statusOf();
+    const stages = await effectiveStages();
+    const task = (await tasksByUuid()).get(pending);
+    assert.equal(markers, 1);
+    assert.equal(status.satisfied, true);
+    assert.equal(stages, DEFAULT_STAGES);
+    assert.equal(task.flowstage, 'queued');
   });
 
   // Never downgrade: a block written by a newer build is that build's to change.

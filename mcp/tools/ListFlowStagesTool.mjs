@@ -8,12 +8,12 @@ export class ListFlowStagesTool {
   name = 'list_flow_stages';
 
   description = `
-List the coding-work flow stages a task's \`flowstage\` can hold, in flow order — the values set_flowstage accepts for stage, the only way a task's stage moves.
+List the coding-work flow stages a task's \`flowstage\` can hold, in flow order — the values set_flowstage accepts for stage, the only way a task's stage moves — and how each files a task. The stages are the user's: the store's own uda.flowstage.values, with a stage's blocker set by flowstage.<stage>.waitingon.
 
 Parameters: none.
 
 Returns:
-  - JSON object { stages: [...] }, first stage to last.
+  - JSON object { stages: [...], filing: { <stage>: { bucket, waitingon? } | { completes: true } } }, stages first to last. The last stage completes the task.
   `.trim();
 
   inputSchema = z.object({});
@@ -22,7 +22,7 @@ Returns:
     this.tasks = tasks;
   }
 
-  execute() {
-    return present({ stages: this.tasks.flowStages() });
+  async execute() {
+    return present(await this.tasks.flowConfig());
   }
 }

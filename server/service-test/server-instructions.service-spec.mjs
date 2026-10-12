@@ -4,25 +4,17 @@
 // only guidance a client outside this repo ever sees (CLAUDE.md is not sent
 // over the wire), so it has to describe the flow the tools serve and place
 // every registered tool in it — a tool the text does not name is one a session
-// has to guess the use of. The facts it states (the stage order, the bucket
-// each stage files into, the bulk limit) come from the service's own exports,
-// so the text cannot drift from the behaviour. A dispatched worker is handed
+// has to guess the use of. The flow stages are the user's, configured per
+// store, so the text names none of them: it states the rule a stage files by
+// and points at list_flow_stages for the list. The bulk limit comes from the
+// service's own export, so it cannot drift. A dispatched worker is handed
 // nothing but a task uuid, so the Flow section and its protocol must carry the
 // whole contract for working one.
 
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestContext } from './test-context.mjs';
-import {
-  FLOW_STAGES,
-  FLOW_STAGE_BUCKET,
-  BULK_MODIFY_LIMIT,
-} from '../../mcp/services/TaskService.mjs';
-
-// The stage that closes a flow task, and the one a finished worker hands off to:
-// read off the service's map so a rename of either moves the expectation too.
-const CLOSING_STAGE = FLOW_STAGES.find((stage) => FLOW_STAGE_BUCKET[stage].completes);
-const REVIEW_STAGE = FLOW_STAGES[FLOW_STAGES.indexOf(CLOSING_STAGE) - 1];
+import { BULK_MODIFY_LIMIT } from '../../mcp/services/TaskService.mjs';
 
 // The body under a top-level `# <heading>`, up to the next top-level heading.
 function sectionOf(text, heading) {
@@ -55,13 +47,11 @@ describe('the MCP server instructions', () => {
     assert.deepEqual(unnamed, []);
   });
 
-  it('spell the flow stages in order, with the bucket each one files into', () => {
-    assertInOrder(text, FLOW_STAGES.map((stage) => `\n  - ${stage} `));
-    for (const stage of FLOW_STAGES) {
-      const { bucket, waitingon } = FLOW_STAGE_BUCKET[stage];
-      if (bucket) assert.match(text, new RegExp(`${stage} .*\\b${bucket}\\b`));
-      if (waitingon) assert.match(text, new RegExp(`${stage} .*\\b${waitingon}\\b`));
-    }
+  it('state how a stage files a task, and send the reader to list_flow_stages for the stages', () => {
+    const flow = sectionOf(text, 'Flow');
+
+    assert.ok(flow.includes('list_flow_stages'));
+    assertInOrder(flow, ['waits on someone → waiting', 'waits on no one → next', 'last stage → completes']);
   });
 
   it('split the two use cases: GTD for the user\'s own tasks, Flow for dispatched coding work', () => {
@@ -77,8 +67,8 @@ describe('the MCP server instructions', () => {
     for (const gtdMove of ['clarify_task', 'start_task']) {
       assert.ok(flow.includes(gtdMove), `Flow rules out ${gtdMove}`);
     }
-    assert.ok(flow.includes(`set_flowstage ${CLOSING_STAGE}`), 'closing is a stage move');
-    assert.match(flow, /complete_task[^.]*\bmerges\b/, 'complete_task closes a flow task at the closing stage too');
+    assert.ok(flow.includes('set_flowstage to the last stage'), 'closing is a stage move');
+    assert.match(flow, /complete_task[^.]*\bcloses\b/, 'complete_task closes a flow task at the closing stage too');
     assert.doesNotMatch(flow, /strands/, 'complete_task no longer strands a flow task');
   });
 
@@ -93,8 +83,8 @@ describe('the MCP server instructions', () => {
       'annotate_task',
       'block_flow_task',
       'unblock_flow_task',
-      `set_flowstage ${REVIEW_STAGE}`,
-      CLOSING_STAGE,
+      'set_flowstage to the stage after yours',
+      'The last stage is set by the owner',
     ]);
     assert.ok(protocol.includes('`result:`'), 'the hand-off leaves a result note');
   });
@@ -106,9 +96,9 @@ describe('the MCP server instructions', () => {
     for (const gtdMove of ['clarify_task', 'start_task']) {
       assert.match(described(gtdMove), /flow task/, `${gtdMove} warns off flow tasks`);
     }
-    assert.match(described('complete_task'), /flow task[^.]*\bmerges\b/, 'complete_task says it merges a flow task');
+    assert.match(described('complete_task'), /flow task[^.]*\bcloses\b/, 'complete_task says it closes a flow task');
     assert.doesNotMatch(described('complete_task'), /strands/);
-    assert.ok(described('complete_task').includes(`set_flowstage "${CLOSING_STAGE}"`));
+    assert.ok(described('complete_task').includes('set_flowstage to that stage'));
   });
 
   it('state the bulk limit the service enforces', () => {

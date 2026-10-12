@@ -25,9 +25,9 @@ function listen(app) {
   });
 }
 
-export async function createTestContext() {
+export async function createTestContext({ taskrcExtra } = {}) {
   const config = loadConfig();
-  const store = await createTestStore({ taskBin: config.taskBin });
+  const store = await createTestStore({ taskBin: config.taskBin, taskrcExtra });
 
   const tasks = new TaskService({ taskBin: config.taskBin, taskrc: store.taskrc });
   const sidecar = new Sidecar(store.sidecarPath);

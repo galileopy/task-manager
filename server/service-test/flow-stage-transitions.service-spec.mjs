@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Galileo Sanchez
 // Setting a task's flow stage also files it in the bucket that stage implies,
-// in one call: queued and refined are the task's own next actions, dispatched
-// waits on the agent, reviewed waits on the reviewers, and merged is the end
-// of the ticket, so it completes the task.
+// in one call, by the contract's default stages: queued, refined and
+// self-review are the task's own next actions, dispatched waits on the agent,
+// in-review waits on the reviewers, and merged is the end of the ticket, so it
+// completes the task. A store's own stages are flow-config.service-spec.mjs.
 //
 // The move is one modify, so every bucket guard applies to it, and a refusal
 // leaves the stage as it was — a started task cannot be parked by advancing it
@@ -16,6 +17,8 @@
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestContext } from './test-context.mjs';
+import { captureStagedTask } from './flows/flow-task.flow.mjs';
+import { FLOW_STAGE_ORDER } from './decorated-row-assertion.mjs';
 
 const ABSENT = '00000000-0000-4000-8000-000000000000';
 
@@ -35,7 +38,8 @@ describe('setting a task\'s flow stage', () => {
       ['queued', 'next', undefined],
       ['refined', 'next', undefined],
       ['dispatched', 'waiting', 'agent'],
-      ['reviewed', 'waiting', 'reviewers'],
+      ['self-review', 'next', undefined],
+      ['in-review', 'waiting', 'reviewers'],
     ];
 
     for (const [stage, tag, blocker] of CASES) {
@@ -63,8 +67,7 @@ describe('setting a task\'s flow stage', () => {
     }
 
     it('leaving a waiting stage clears the blocker', async () => {
-      const uuid = await inboxTask('reviewed back to refined');
-      await ctx.mcp.setFlowstage({ uuid, stage: 'reviewed' });
+      const uuid = await captureStagedTask(ctx.mcp, 'in-review back to refined', 'in-review');
 
       const viaMcp = await ctx.mcp.setFlowstage({ uuid, stage: 'refined' });
       await ctx.api.setFlowStage(uuid, 'dispatched');
@@ -77,10 +80,10 @@ describe('setting a task\'s flow stage', () => {
     });
 
     it('moving between waiting stages re-names the blocker', async () => {
-      const uuid = await inboxTask('dispatched then reviewed');
+      const uuid = await inboxTask('dispatched then in-review');
       await ctx.api.setFlowStage(uuid, 'dispatched');
 
-      const res = await ctx.api.setFlowStage(uuid, 'reviewed');
+      const res = await ctx.api.setFlowStage(uuid, 'in-review');
 
       assert.equal(res.body.status, 'waiting');
       assert.equal(res.body.waitingOn, 'reviewers');
@@ -89,8 +92,7 @@ describe('setting a task\'s flow stage', () => {
 
   describe('merged', () => {
     it('MCP set_flowstage merged completes the task and stamps the stage', async () => {
-      const uuid = await inboxTask('mcp merged');
-      await ctx.mcp.setFlowstage({ uuid, stage: 'reviewed' });
+      const uuid = await captureStagedTask(ctx.mcp, 'mcp merged', 'in-review');
 
       const task = await ctx.mcp.setFlowstage({ uuid, stage: 'merged' });
 
@@ -113,8 +115,7 @@ describe('setting a task\'s flow stage', () => {
     // Merging leaves every bucket: a completed ticket carrying `waiting` and
     // its reviewers would reopen into a wait on nobody.
     it('MCP set_flowstage merged drops the bucket tag and the blocker', async () => {
-      const uuid = await inboxTask('mcp merged residue');
-      await ctx.mcp.setFlowstage({ uuid, stage: 'reviewed' });
+      const uuid = await captureStagedTask(ctx.mcp, 'mcp merged residue', 'in-review');
 
       const task = await ctx.mcp.setFlowstage({ uuid, stage: 'merged' });
 
@@ -124,7 +125,7 @@ describe('setting a task\'s flow stage', () => {
 
     it('REST merged drops the bucket tag and the blocker', async () => {
       const uuid = await inboxTask('rest merged residue');
-      await ctx.api.setFlowStage(uuid, 'reviewed');
+      await ctx.api.setFlowStage(uuid, 'in-review');
 
       await ctx.api.setFlowStage(uuid, 'merged');
 
@@ -138,14 +139,13 @@ describe('setting a task\'s flow stage', () => {
     // Setting the closing stage on it stamps the stage and clears the residue,
     // with no second completion: it stays completed, its end date untouched.
     const staleCompleted = async (description) => {
-      const uuid = await inboxTask(description);
-      await ctx.mcp.setFlowstage({ uuid, stage: 'reviewed' });
+      const uuid = await captureStagedTask(ctx.mcp, description, 'in-review');
       await ctx.seed([uuid, 'done']);
       return (await ctx.mcp.getTask({ uuid }))[0];
     };
 
     it('MCP set_flowstage merged on an already-completed ticket stamps the stage only', async () => {
-      const stale = await staleCompleted('mcp stale reviewed');
+      const stale = await staleCompleted('mcp stale in-review');
 
       const task = await ctx.mcp.setFlowstage({ uuid: stale.uuid, stage: 'merged' });
 
@@ -157,7 +157,7 @@ describe('setting a task\'s flow stage', () => {
     });
 
     it('REST merged on an already-completed ticket stamps the stage only', async () => {
-      const stale = await staleCompleted('rest stale reviewed');
+      const stale = await staleCompleted('rest stale in-review');
 
       const res = await ctx.api.setFlowStage(stale.uuid, 'merged');
 
@@ -235,7 +235,7 @@ describe('setting a task\'s flow stage', () => {
 
       assert.equal(mcp.isError, true);
       assert.equal(rest.status, 400);
-      assert.match(rest.body.detail, /queued, refined, dispatched, reviewed, merged/);
+      assert.match(rest.body.detail, new RegExp(FLOW_STAGE_ORDER.join(', ')));
       assert.equal(stored.flowStage, null);
       assert.equal(stored.status, 'inbox');
     });
@@ -268,7 +268,7 @@ describe('setting a task\'s flow stage', () => {
       await ctx.mcp.startTask(uuid);
 
       const mcp = await ctx.mcp.setFlowstageExpectingError({ uuid, stage: 'dispatched' });
-      const rest = await ctx.api.setFlowStage(uuid, 'reviewed');
+      const rest = await ctx.api.setFlowStage(uuid, 'in-review');
       const stored = (await ctx.api.getTask(uuid)).body;
 
       assert.equal(mcp.isError, true);

@@ -5,7 +5,7 @@
 // "what do I do today"; this one answers "where is each dispatched ticket".
 //
 // Blocked is a marker, not a stage: a staged task waiting on someone other than
-// its stage's own default blocker (dispatched → agent, reviewed → reviewers) is
+// its stage's own default blocker (dispatched → agent, in-review → reviewers) is
 // stuck on that someone.
 //
 // GET /api/v1/flow reads TaskService.flowTasks; the MCP twin (list_flow_tasks)

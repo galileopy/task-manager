@@ -30,6 +30,11 @@ const SNIPPET_PATH = join(HERE, 'taskrc.contract-snippet');
 export const MARKER_START = '# === gtd-taskrc-contract ===';
 export const MARKER_END = '# === end gtd-taskrc-contract ===';
 const VERSION_KEY = '# contract-version=';
+// The key on the next line must be set, but any value satisfies it: the flow
+// stages are the user's.
+const TUNABLE_MARK = '# user-tunable';
+// A key may carry a hyphen: a flow stage's name is part of its blocker key.
+const SETTING_LINE = /^([a-z][\w.-]*)=(.*)$/;
 
 // Who configured the store.
 export const SOURCE = Object.freeze({
@@ -73,6 +78,9 @@ export const CONTRACT_KEYS = Object.freeze(parseKeys(snippet));
 /** Each contract key's value as the block spells it — what a store must set it to. */
 export const CONTRACT_VALUES = Object.freeze(parseSettings(snippet));
 
+/** The keys the block only defaults: they must be set, but any value satisfies them. */
+export const TUNABLE_KEYS = Object.freeze(parseTunableKeys(snippet));
+
 /**
  * UDA values a contract version renamed. Declaring the new value moves no
  * task, so each rename is also a migration `pnpm run setup` runs: every task
@@ -81,6 +89,7 @@ export const CONTRACT_VALUES = Object.freeze(parseSettings(snippet));
  */
 export const VALUE_RENAMES = Object.freeze([
   Object.freeze({ since: 4, uda: 'flowstage', from: 'inbox', to: 'queued' }),
+  Object.freeze({ since: 5, uda: 'flowstage', from: 'reviewed', to: 'in-review' }),
 ]);
 
 /**
@@ -120,7 +129,9 @@ function missingKeys(show) {
 // UDA value leaves every key declared while Taskwarrior rejects the new value.
 function mismatchedKeys(show) {
   const effective = parseSettings(show);
-  return CONTRACT_KEYS.filter((key) => key in effective && effective[key] !== CONTRACT_VALUES[key]);
+  return CONTRACT_KEYS.filter(
+    (key) => !TUNABLE_KEYS.includes(key) && key in effective && effective[key] !== CONTRACT_VALUES[key],
+  );
 }
 
 // Only our marker carries a version, so an unmarked store is never "older" —
@@ -279,8 +290,20 @@ function parseKeys(text) {
 function parseSettings(text) {
   const settings = {};
   for (const line of text.split('\n')) {
-    const match = /^([a-z][\w.]*)=(.*)$/.exec(line.trim());
+    const match = SETTING_LINE.exec(line.trim());
     if (match) settings[match[1]] = match[2];
   }
   return settings;
+}
+
+function parseTunableKeys(text) {
+  const lines = text.split('\n').map((line) => line.trim());
+  return lines.flatMap((line, i) => {
+    if (lines[i - 1] !== TUNABLE_MARK) return [];
+    const match = SETTING_LINE.exec(line);
+    // The snippet is ours, so a mark with no setting under it is a typo that
+    // would silently make the key required again.
+    if (!match) throw new Error(`${TUNABLE_MARK} must be followed by a key=value line, found "${line}"`);
+    return [match[1]];
+  });
 }

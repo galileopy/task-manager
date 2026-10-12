@@ -4,10 +4,11 @@
 // and marking a flow task blocked / unblocked.
 //
 // Blocked is a marker over a stage, not a stage: the task waits on someone its
-// stage does not expect (dispatched → agent, reviewed → reviewers; queued and
-// refined expect nobody). Blocking keeps the stage and files the task in
-// waiting on that someone; unblocking re-applies the stage, so the bucket and
-// the default blocker come back exactly as set_flowstage would leave them.
+// stage does not expect (dispatched → agent, in-review → reviewers; queued,
+// refined and self-review expect nobody). Blocking keeps the stage and files the
+// task in waiting on that someone; unblocking re-applies the stage, so the
+// bucket and the default blocker come back exactly as set_flowstage would leave
+// them.
 //
 // Both transports, thin over TaskService.flowTasks / blockFlowTask /
 // unblockFlowTask: list_flow_tasks ↔ GET /api/v1/flow/tasks, block_flow_task ↔
@@ -16,7 +17,7 @@
 
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { FLOW_STAGES } from '../../shared/vocab.js';
+import { FLOW_STAGE_ORDER } from './decorated-row-assertion.mjs';
 import { createTestContext } from './test-context.mjs';
 
 const ABSENT = '00000000-0000-4000-8000-000000000000';
@@ -64,7 +65,7 @@ describe('flow tools', () => {
       const viaRest = await ctx.api.flowTasks();
 
       assert.equal(viaRest.status, 200);
-      assert.deepEqual(viaMcp.stages.map((s) => s.stage), [...FLOW_STAGES]);
+      assert.deepEqual(viaMcp.stages.map((s) => s.stage), FLOW_STAGE_ORDER);
       assert.deepEqual(grouping(viaRest.body), grouping(viaMcp));
       const byStage = Object.fromEntries(grouping(viaMcp).map((s) => [s.stage, s.tasks]));
       assert.deepEqual(byStage.refined, [{ uuid: refined, blocked: false }]);
@@ -72,13 +73,13 @@ describe('flow tools', () => {
     });
 
     it('REST answers task records, carrying the stage and the blocker', async () => {
-      const uuid = await staged('record shape', 'reviewed');
+      const uuid = await staged('record shape', 'in-review');
 
-      const res = await ctx.api.flowTasks({ stage: 'reviewed' });
+      const res = await ctx.api.flowTasks({ stage: 'in-review' });
 
       const [row] = res.body.stages[0].tasks;
       assert.equal(row.id, uuid);
-      assert.equal(row.flowStage, 'reviewed');
+      assert.equal(row.flowStage, 'in-review');
       assert.equal(row.waitingOn, 'reviewers');
       assert.equal(row.blocked, false);
     });

@@ -4,7 +4,7 @@ import { execFile } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { promisify } from 'node:util';
 import { resolveStore } from '../config.mjs';
-import { contractStatus, CONTRACT_VALUES, VALUE_RENAMES } from '../contract.mjs';
+import { contractStatus, VALUE_RENAMES } from '../contract.mjs';
 import { byChainOrder } from './chain.mjs';
 import { classifyState, isDeferredFutureTw, STATE } from './gtd-state.mjs';
 import { withTitleWarnings } from './title.mjs';
@@ -61,22 +61,14 @@ const GTD_TAG = {
   REFERENCE: 'reference',
   TICK: 'tick',
 };
-// The coding-work flow a task moves through, in order. Local for the same
-// reason as GTD_TAG — mirrors @task-manager/shared/vocab FLOW_STAGES and
-// uda.flowstage.values in the contract snippet, keep the three in sync.
-// Exported so modify_task's schema enumerates the same list.
-export const FLOW_STAGES = Object.freeze(['queued', 'refined', 'dispatched', 'reviewed', 'merged']);
-// The bucket each flow stage files a task in, which setFlowStage() applies with
-// the stage: until dispatch the ticket is the owner's own next action; once
-// dispatched it waits on the agent working it, once reviewed on the reviewers.
-// `merged` has no bucket — a ticket is done only at merged, so it completes.
-export const FLOW_STAGE_BUCKET = Object.freeze({
-  queued: { bucket: GTD_TAG.NEXT },
-  refined: { bucket: GTD_TAG.NEXT },
-  dispatched: { bucket: GTD_TAG.WAITING, waitingon: 'agent' },
-  reviewed: { bucket: GTD_TAG.WAITING, waitingon: 'reviewers' },
-  merged: { completes: true },
-});
+// The coding-work flow is the user's: the app only tracks a task through it.
+// The ordered stages are the store's own `uda.flowstage.values` — the list
+// Taskwarrior already holds `flowstage` to — and who a stage waits on is a
+// `flowstage.<stage>.waitingon` setting beside it. Both are read off `_show`
+// (parseFlowConfig), so a user's override after the contract block wins.
+const buildUdaValuesKey = (uda) => `uda.${uda}.values`;
+const FLOW_STAGES_KEY = buildUdaValuesKey(STAGE_ATTR);
+const buildFlowBlockerKey = (stage) => `flowstage.${stage}.waitingon`;
 // The statuses a ticket can hold while it is on the flow: open, asleep in the
 // tickler (Taskwarrior `waiting`), or completed at merged. Deleted is dropped
 // work, so it is not among them.
@@ -331,12 +323,12 @@ function waitingNeedsBlocker() {
 // bad request, so a transport answers 400.
 export const ERR_INVALID_BUCKET = 'INVALID_BUCKET';
 
-// Marks a rejection caused by naming a flow stage outside FLOW_STAGES — a bad
-// request, so a transport answers 400.
+// Marks a rejection caused by naming a flow stage outside the store's
+// configured stages — a bad request, so a transport answers 400.
 export const ERR_INVALID_STAGE = 'INVALID_STAGE';
 
-function invalidStage() {
-  const err = new Error(`flow stage must be one of ${FLOW_STAGES.join(', ')}, or null to leave the flow`);
+function invalidStage(stages) {
+  const err = new Error(`flow stage must be one of ${stages.join(', ')}, or null to leave the flow`);
   err.code = ERR_INVALID_STAGE;
   return err;
 }
@@ -458,7 +450,7 @@ export function bucketMoveSpec(bucket) {
   };
 }
 
-// A FLOW_STAGE_BUCKET entry as a modify spec: the bucket move plus the blocker a
+// A stage's filing as a modify spec: the bucket move plus the blocker a
 // waiting stage names. The closing stage has no bucket, so it leaves every one:
 // a merged ticket keeps no state tag, defer or blocker that would read as open
 // work — or reopen into a wait on nobody.
@@ -467,28 +459,66 @@ function stageMoveSpec({ bucket, waitingon }) {
   return waitingon ? { ...bucketMoveSpec(bucket), waitingon } : bucketMoveSpec(bucket);
 }
 
+/**
+ * The flow as a store configures it, read off `task _show`: the ordered stages
+ * and how each files a task. The last stage completes the task; every other
+ * stage waits on its `flowstage.<stage>.waitingon` when that names someone, and
+ * is the owner's next action when it names no one. A store that declares no
+ * stages has an empty flow, which refuses every stage.
+ */
+function parseFlowConfig(show) {
+  const settings = parseShowSettings(show);
+  const stages = parseValueList(settings.get(FLOW_STAGES_KEY));
+  const last = stages.length - 1;
+  const filing = Object.fromEntries(
+    stages.map((stage, i) => [stage, buildStageFiling(i === last, settings.get(buildFlowBlockerKey(stage)))]),
+  );
+  return { stages, filing };
+}
+
+// By hand rather than through the contract's key pattern: a stage name may
+// carry a hyphen (`self-review`), which that pattern does not admit.
+function parseShowSettings(show) {
+  const settings = new Map();
+  for (const line of show.split('\n')) {
+    const eq = line.indexOf('=');
+    if (eq > 0) settings.set(line.slice(0, eq).trim(), line.slice(eq + 1).trim());
+  }
+  return settings;
+}
+
+function parseValueList(value) {
+  return (value || '').split(',').map((v) => v.trim()).filter(Boolean);
+}
+
+function buildStageFiling(isLast, waitingon) {
+  if (isLast) return { completes: true };
+  return waitingon ? { bucket: GTD_TAG.WAITING, waitingon } : { bucket: GTD_TAG.NEXT };
+}
+
 // The stage that completes a flow task — the one done() closes a flow task at.
-const CLOSING_STAGE = FLOW_STAGES.find((stage) => FLOW_STAGE_BUCKET[stage].completes);
+const getClosingStage = ({ stages }) => stages.at(-1);
 
 /**
  * Whether a flow task is stuck on someone its stage does not expect. Blocked is
  * a marker over a stage, not a stage of its own: the task is waiting, and on
- * someone other than the blocker FLOW_STAGE_BUCKET files that stage under. A
- * stage with no default blocker (one filed in next) is blocked by any blocker;
- * a closed task is blocked by nothing.
+ * someone other than the blocker the store files that stage under (`filing`,
+ * from parseFlowConfig). A stage with no default blocker (one filed in next) is
+ * blocked by any blocker; a closed task, or one at a stage the store no longer
+ * declares, is blocked by nothing.
  */
-export function isFlowBlocked(task) {
-  const stage = FLOW_STAGE_BUCKET[task.flowstage];
+export function isFlowBlocked(task, filing) {
+  const stage = filing[task.flowstage];
   if (!stage || task.status !== STATUS.PENDING) return false;
   if (!(task.tags || []).includes(GTD_TAG.WAITING) || !task.waitingon) return false;
   return task.waitingon !== stage.waitingon;
 }
 
 // A blocker that would mark a task blocked at `stage`: someone, and not the
-// one FLOW_STAGE_BUCKET already files the stage under (isFlowBlocked's test).
-function assertFlowBlocker(blocker, stage) {
+// one the store already files the stage under (isFlowBlocked's test).
+function assertFlowBlocker(blocker, stage, filing) {
   if (!blocker) throw invalidBlocker('`on` must name who the task is blocked on');
-  const expected = FLOW_STAGE_BUCKET[stage].waitingon;
+  const expected = filing[stage]?.waitingon;
   if (blocker === expected) {
     throw invalidBlocker(`a ${stage} task already waits on "${expected}" — name someone else, or use unblock_flow_task`);
   }
@@ -496,8 +526,8 @@ function assertFlowBlocker(blocker, stage) {
 
 // A flow task as flowTasks() answers it: projected like any list row, with the
 // blocked marker read off the full task so a projection cannot drop its inputs.
-function shapeFlowTask(task, fields) {
-  return { ...shapeRows([task], fields)[0], blocked: isFlowBlocked(task) };
+function shapeFlowTask(task, fields, filing) {
+  return { ...shapeRows([task], fields)[0], blocked: isFlowBlocked(task, filing) };
 }
 
 // Everything after this is free text, never Taskwarrior syntax. Required wherever
@@ -640,11 +670,30 @@ export class TaskService {
   }
 
   async #migrateValueRename({ uda, from, to }) {
-    const widened = `rc.uda.${uda}.values=${CONTRACT_VALUES[`uda.${uda}.values`]},${from}`;
+    const allowed = await this.#loadAllowedValues(uda);
+    // A store whose own list dropped the new name has nothing to move tasks to.
+    if (!allowed.includes(to)) return 0;
+    const widened = `rc.${buildUdaValuesKey(uda)}=${[...allowed, from].join(',')}`;
     const filter = [RC_CONTEXT_NONE, widened, `${uda}.is:${from}`];
     const count = Number((await this.#run([...filter, 'count'])).trim()) || 0;
     if (count > 0) await this.#run([RC_BULK_OFF, ...filter, 'modify', `${uda}:${to}`]);
     return count;
+  }
+
+  // The values a UDA is held to in THIS store — the effective list, so a user's
+  // own override is what a migration widens, not the contract's default.
+  async #loadAllowedValues(uda) {
+    const settings = parseShowSettings(await this.#run(['_show']));
+    return parseValueList(settings.get(buildUdaValuesKey(uda)));
+  }
+
+  /**
+   * The store's coding-work flow (parseFlowConfig). Read on every call, so an
+   * edit to the taskrc takes effect without a restart; both transports answer
+   * with it, so no client keeps a copy of its own.
+   */
+  async flowConfig() {
+    return parseFlowConfig(await this.#run(['_show']));
   }
 
   // Taskwarrior's built-in defaults, read through an empty rc (`rc:/dev/null`) so
@@ -799,7 +848,7 @@ export class TaskService {
 
   /**
    * The coding-work flow as a board: every task carrying a flow stage, grouped
-   * one entry per stage in FLOW_STAGES order — empty stages included, so a
+   * one entry per stage in the store's order (flowConfig) — empty stages included, so a
    * reader draws the whole pipeline — or only `stage` when one is named. The
    * stage, not the bucket, decides the group, so a ticket shows wherever its
    * bucket has put it.
@@ -815,14 +864,15 @@ export class TaskService {
    * list(), `blocked` always kept.
    */
   async flowTasks({ gtdparent, project, stage, fields } = {}) {
-    if (stage !== undefined && !FLOW_STAGES.includes(stage)) throw invalidStage();
-    const stages = stage === undefined ? FLOW_STAGES : [stage];
+    const { stages: all, filing } = await this.flowConfig();
+    if (stage !== undefined && !all.includes(stage)) throw invalidStage(all);
+    const stages = stage === undefined ? all : [stage];
     const tasks = await this.#flowExport({ gtdparent, project });
     return {
       stages: stages.map((s) => ({
         stage: s,
         tasks: tasks.filter((t) => t.flowstage === s).sort(byChainOrder)
-          .map((t) => shapeFlowTask(t, fields)),
+          .map((t) => shapeFlowTask(t, fields, filing)),
       })),
     };
   }
@@ -989,20 +1039,22 @@ export class TaskService {
    */
   async done(uuid) {
     const [task] = await this.get(uuid);
-    return task?.flowstage ? this.#merge(task) : this.#command(uuid, 'done');
+    const config = task?.flowstage ? await this.flowConfig() : null;
+    // A store that declares no stages has no closing stage to stamp.
+    return config?.stages.length ? this.#merge(task, config) : this.#command(uuid, 'done');
   }
 
   // Close a task at the closing stage. A completed one is stamped and left
   // completed (`done` is idempotent), its end date untouched.
-  async #merge(task) {
-    if (task.status !== STATUS.DELETED) await this.#stampStage(task.uuid, CLOSING_STAGE);
+  async #merge(task, config) {
+    if (task.status !== STATUS.DELETED) await this.#stampStage(task.uuid, getClosingStage(config), config.filing);
     return this.#command(task.uuid, 'done');
   }
 
-  // Write a flow stage together with the bucket move FLOW_STAGE_BUCKET gives it
-  // — the one write behind setFlowStage() and a flow task's done().
-  #stampStage(uuid, stage) {
-    return this.#modify(uuid, { ...stageMoveSpec(FLOW_STAGE_BUCKET[stage]), [STAGE_ATTR]: stage });
+  // Write a flow stage together with the bucket move its filing gives it — the
+  // one write behind setFlowStage() and a flow task's done().
+  #stampStage(uuid, stage, filing) {
+    return this.#modify(uuid, { ...stageMoveSpec(filing[stage]), [STAGE_ATTR]: stage });
   }
 
   /**
@@ -1447,15 +1499,15 @@ export class TaskService {
 
   /**
    * Advance (or move back) a task along the coding-work flow: write `flowstage`
-   * AND file the task in the bucket FLOW_STAGE_BUCKET gives the stage, so the
+   * AND file the task in the bucket the store files the stage under, so the
    * stage and the bucket can't disagree.
    *
    * A bucket stage is one modify() — the stage merged into bucketMoveSpec — so
    * every guard on a bucket move applies, and a refusal (a started task parked
-   * by dispatched/reviewed) writes neither the bucket nor the stage. Leaving a
+   * by a waiting stage) writes neither the bucket nor the stage. Leaving a
    * waiting stage drops the blocker through modify's own invariant.
    *
-   * `merged` closes the task the way done() closes a flow task: it stamps the
+   * The last stage closes the task the way done() closes a flow task: it stamps the
    * stage, drops the bucket and blocker, and completes the task. A task already
    * completed keeps its status and end date, so this is how a ticket closed
    * before it was merged is unstuck.
@@ -1468,12 +1520,13 @@ export class TaskService {
    * resolved to.
    */
   async setFlowStage(uuid, stage) {
-    if (stage !== null && !FLOW_STAGES.includes(stage)) throw invalidStage();
+    const config = await this.flowConfig();
+    if (stage !== null && !config.stages.includes(stage)) throw invalidStage(config.stages);
     const [task] = await this.get(uuid);
     if (!task) throw taskNotFound(uuid);
     if (stage === null) return this.#modify(task.uuid, { [STAGE_ATTR]: null });
-    if (FLOW_STAGE_BUCKET[stage].completes) return this.#merge(task);
-    return this.#stampStage(task.uuid, stage);
+    if (config.filing[stage].completes) return this.#merge(task, config);
+    return this.#stampStage(task.uuid, stage, config.filing);
   }
 
   /**
@@ -1487,9 +1540,10 @@ export class TaskService {
    * a refused block leaves no note behind either.
    */
   async blockFlowTask(uuid, { on, note } = {}) {
-    const task = await this.#readOpenFlowTask(uuid);
+    const { filing } = await this.flowConfig();
+    const task = await this.#readOpenFlowTask(uuid, filing);
     const blocker = String(on ?? '').trim();
-    assertFlowBlocker(blocker, task.flowstage);
+    assertFlowBlocker(blocker, task.flowstage, filing);
     const stored = await this.modify(task.uuid, { ...bucketMoveSpec(GTD_TAG.WAITING), waitingon: blocker });
     return note ? this.annotate(task.uuid, note) : stored;
   }
@@ -1499,30 +1553,21 @@ export class TaskService {
    * default blocker come back exactly as setFlowStage files them.
    */
   async unblockFlowTask(uuid) {
-    const task = await this.#readOpenFlowTask(uuid);
+    const task = await this.#readOpenFlowTask(uuid, (await this.flowConfig()).filing);
     return this.setFlowStage(task.uuid, task.flowstage);
   }
 
   // The task a flow verb acts on: it must exist, carry a stage, and still be
   // open — merged has no bucket to block in, and a closed task no blocker. A
   // ticket asleep in the tickler counts as open; the bucket move wakes it.
-  async #readOpenFlowTask(uuid) {
+  async #readOpenFlowTask(uuid, filing) {
     const [task] = await this.get(uuid);
     if (!task) throw taskNotFound(uuid);
     if (!task.flowstage) throw notFlowTask(uuid, 'has no flow stage — set one with set_flowstage first');
-    if (FLOW_STAGE_BUCKET[task.flowstage].completes || CLOSED_STATUSES.has(task.status)) {
+    if (filing[task.flowstage]?.completes || CLOSED_STATUSES.has(task.status)) {
       throw notFlowTask(uuid, `is closed (${task.flowstage}, ${task.status}) — only an open flow task can be blocked or unblocked`);
     }
     return task;
-  }
-
-  /**
-   * The ordered flow stages — the one list both transports answer with, so a
-   * client renders every step without keeping a copy of its own. Pure: the
-   * stages are the contract's vocabulary, not store state.
-   */
-  flowStages() {
-    return [...FLOW_STAGES];
   }
 
   /**
@@ -1645,7 +1690,7 @@ export class TaskService {
       tickler: (opts) => this.tickler(opts),
       projects: () => this.projects(),
       contractStatus: () => this.contractStatus(),
-      flowStages: () => this.flowStages(),
+      flowConfig: () => this.flowConfig(),
     });
   }
 }

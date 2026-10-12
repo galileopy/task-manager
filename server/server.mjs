@@ -4,7 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { registerMcp } from '../mcp/server.mjs';
-import { ERR_TASK_NOT_FOUND, FLOW_STAGES, TaskService } from '../mcp/services/TaskService.mjs';
+import { ERR_TASK_NOT_FOUND, TaskService } from '../mcp/services/TaskService.mjs';
 import {
   resolveStore,
   assertStoreReady,
@@ -214,7 +214,13 @@ function buildPills(t, extras, includeStatePills = true) {
   return pills;
 }
 
-function decorateTask(t, todayISO, variant = '') {
+// Read once per response, not once per row: the flow stages cost a store read.
+async function loadRowScope(tasks, now = Date.now()) {
+  const { stages } = await tasks.flowConfig();
+  return { todayISO: new Date(now).toISOString().slice(0, 10), flowStages: stages };
+}
+
+function decorateTask(t, { todayISO, flowStages }, variant = '') {
   // A completed task's due date is history: an overdue/today label on a row
   // that is already closed reads as work outstanding, so the done variant drops
   // the due labelling entirely and the meta line carries the close date instead.
@@ -249,10 +255,9 @@ function decorateTask(t, todayISO, variant = '') {
     // The coding-work flow stage, and the ordered stages it sits among. The
     // list rides on every row (not only on the payloads that have one) so the
     // shared catalog row can draw its breadcrumb on any page without each page
-    // threading the list through its own model. FLOW_STAGES is the constant
-    // tasks.flowStages() copies, so there is still one list.
+    // threading the list through its own model.
     flowStage: t.flowstage || null,
-    flowStages: FLOW_STAGES,
+    flowStages,
     // The manual work order (TaskService.move). Null, not 0, until the task is
     // placed, so the client's rank sort can put unranked rows last.
     rank: t.rank ?? null,
@@ -345,7 +350,8 @@ async function partition(tasks, nowMs) {
 
 async function buildViewModel(tasks) {
   const today = new Date();
-  const todayISO = today.toISOString().slice(0, 10);
+  const scope = await loadRowScope(tasks, today.getTime());
+  const { todayISO } = scope;
   const dateStr = today.toLocaleDateString('en-US', {
     weekday: 'long',
     year: 'numeric',
@@ -363,16 +369,16 @@ async function buildViewModel(tasks) {
   // the client renders one table and sorts/filters it). Each row carries
   // project/urgency/dueISO so the client can sort by due/project/urgency and
   // filter by project, composably with the single-select state.
-  const decorate = (list) => list.map((t) => decorateTask(t, todayISO));
+  const decorate = (list) => list.map((t) => decorateTask(t, scope));
 
   return {
     dateStr,
     // The ordered stages, so the client can render every step of a row's
     // flowStage without keeping its own copy of the list.
-    flowStages: tasks.flowStages(),
+    flowStages: scope.flowStages,
     inProgress: {
       count: activeSorted.length,
-      tasks: activeSorted.map((t) => decorateTask(t, todayISO, VARIANT_IN_PROGRESS)),
+      tasks: activeSorted.map((t) => decorateTask(t, scope, VARIANT_IN_PROGRESS)),
     },
     states: {
       [STATE_NEXT]: decorate(next),
@@ -409,7 +415,7 @@ function doneWindowDays(raw) {
 
 async function buildDoneModel(tasks, days) {
   const today = new Date();
-  const todayISO = today.toISOString().slice(0, 10);
+  const scope = await loadRowScope(tasks, today.getTime());
   const filter = [`status:${TW_STATUS.COMPLETED}`];
   if (days > 0) {
     const from = new Date(today.getTime() - days * 24 * 3600 * 1000);
@@ -431,7 +437,7 @@ async function buildDoneModel(tasks, days) {
     days,
     total: completed.length,
     truncated: completed.length > rows.length,
-    tasks: rows.map((t) => decorateTask(t, todayISO, VARIANT_DONE)),
+    tasks: rows.map((t) => decorateTask(t, scope, VARIANT_DONE)),
   };
 }
 
@@ -458,10 +464,10 @@ async function pendingSnapshot(tasks) {
 
 async function buildTodayModel(tasks, sidecar) {
   const now = Date.now();
-  const todayISO = new Date(now).toISOString().slice(0, 10);
+  const scope = await loadRowScope(tasks, now);
   const settings = await sidecar.getSettings();
   const { records, byUuid } = await pendingSnapshot(tasks);
-  const rows = (list) => list.map((t) => decorateTask(byUuid.get(t.id), todayISO));
+  const rows = (list) => list.map((t) => decorateTask(byUuid.get(t.id), scope));
 
   return {
     inboxCount: inboxCount(records, now),
@@ -479,24 +485,24 @@ const withRecord = (row, record) => ({ ...row, record });
 
 async function buildReadyModel(tasks, query) {
   const now = Date.now();
-  const todayISO = new Date(now).toISOString().slice(0, 10);
+  const scope = await loadRowScope(tasks, now);
   const { records, byUuid } = await pendingSnapshot(tasks);
   const selected = applyCapacityFilters(
     readyTasks(records, now, query.context || undefined),
     query,
   );
-  return { tasks: selected.map((r) => withRecord(decorateTask(byUuid.get(r.id), todayISO), r)) };
+  return { tasks: selected.map((r) => withRecord(decorateTask(byUuid.get(r.id), scope), r)) };
 }
 
 async function buildProjectModel(tasks, sidecar, slug) {
   const now = Date.now();
-  const todayISO = new Date(now).toISOString().slice(0, 10);
+  const scope = await loadRowScope(tasks, now);
   const projectMeta = await sidecar.getProjects();
   const { records, byUuid } = await pendingSnapshot(tasks);
   const project = buildProject(slug, projectMeta, records, now);
   return {
     ...project,
-    tasks: project.tasks.map((r) => withRecord(decorateTask(byUuid.get(r.id), todayISO), r)),
+    tasks: project.tasks.map((r) => withRecord(decorateTask(byUuid.get(r.id), scope), r)),
   };
 }
 
@@ -507,13 +513,12 @@ async function buildProjectModel(tasks, sidecar, slug) {
 // `flowStages` is the order the page groups the chain's rows by, so the client
 // keeps no copy of the list (the dashboard model carries it for the same reason).
 async function buildCardModel(tasks, cardId) {
-  const todayISO = new Date().toISOString().slice(0, 10);
-  const { card, children, progress } = await tasks.children(cardId);
+  const [scope, { card, children, progress }] = await Promise.all([loadRowScope(tasks), tasks.children(cardId)]);
   return {
-    card: decorateTask(card, todayISO),
+    card: decorateTask(card, scope),
     progress,
-    flowStages: tasks.flowStages(),
-    tasks: children.map((t) => decorateTask(t, todayISO, chainVariant(t))),
+    flowStages: scope.flowStages,
+    tasks: children.map((t) => decorateTask(t, scope, chainVariant(t))),
   };
 }
 
@@ -523,24 +528,24 @@ async function buildCardModel(tasks, cardId) {
 // tickets; `cards` always lists every card on the flow, so the page's picker
 // can switch back.
 async function buildFlowModel(tasks, cardId) {
-  const todayISO = new Date().toISOString().slice(0, 10);
   const narrowed = Boolean(cardId);
-  const [all, shown] = await Promise.all([
+  const [scope, all, shown] = await Promise.all([
+    loadRowScope(tasks),
     tasks.flowTasks(),
     narrowed ? tasks.flowTasks({ gtdparent: cardId }) : null,
   ]);
   return {
-    flowStages: tasks.flowStages(),
+    flowStages: scope.flowStages,
     cards: await flowCards(tasks, all.stages),
     columns: (shown ?? all).stages.map(({ stage, tasks: rows }) => ({
       stage,
-      tasks: rows.map((t) => flowRow(t, todayISO)),
+      tasks: rows.map((t) => buildFlowRow(t, scope)),
     })),
   };
 }
 
-function flowRow(t, todayISO) {
-  return { ...decorateTask(t, todayISO, chainVariant(t)), blocked: t.blocked, cardUuid: t.gtdparent || null };
+function buildFlowRow(t, scope) {
+  return { ...decorateTask(t, scope, chainVariant(t)), blocked: t.blocked, cardUuid: t.gtdparent || null };
 }
 
 // Every card some ticket on the flow names as its gtdparent, with how many it
@@ -580,12 +585,12 @@ function chainVariant(t) {
 // returns, which is what the shared ProjectTable decodes.
 async function buildWeeklyReviewModel(tasks, sidecar) {
   const now = Date.now();
-  const todayISO = new Date(now).toISOString().slice(0, 10);
+  const scope = await loadRowScope(tasks, now);
   const [settings, projectMeta] = await Promise.all([sidecar.getSettings(), sidecar.getProjects()]);
   const { records, byUuid } = await pendingSnapshot(tasks);
   const awake = awakeRecords(records, now);
   const aging = (status, thresholdDays) =>
-    agingOf(awake, status, thresholdDays, now).map((t) => decorateTask(byUuid.get(t.id), todayISO));
+    agingOf(awake, status, thresholdDays, now).map((t) => decorateTask(byUuid.get(t.id), scope));
 
   const projects = allProjectSlugs(projectMeta, records).map((slug) =>
     projectRow(buildProject(slug, projectMeta, records, now)),

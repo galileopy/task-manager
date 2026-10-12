@@ -1,5 +1,5 @@
 # === gtd-taskrc-contract ===
-# contract-version=4
+# contract-version=5
 #
 # The Taskwarrior configuration the tasks app (web + MCP) owns and depends on.
 # Installed by `pnpm run setup`, which appends this file verbatim.
@@ -46,6 +46,11 @@
 #     and never touches a block written by a newer version.
 #   v4 renamed the first flow stage inbox → queued: "inbox" is the GTD inbox
 #     (+in, list_inbox), and a stage sharing its name read as that bucket.
+#   v5 made the flow stages the user's, and split reviewed into self-review and
+#     in-review (reviewed → in-review). A key marked `# user-tunable` below is
+#     a default, not a requirement on its value: override it AFTER this block
+#     (the last spelling wins, and setup's in-place swap leaves lines outside
+#     the block alone), and the store still reads as satisfied.
 #   A store configured by the plugin carries no version marker, so its version
 #     reads as unknown rather than as a mismatch. That is deliberate: the plugin
 #     ships its own copy of these keys, and only the values matter to us.
@@ -87,13 +92,23 @@ uda.brainpower.label=BrainPower
 uda.brainpower.values=H,M,L
 uda.brainpower.default=M
 
-# The coding-work flow stage, in flow order (@task-manager/shared/vocab
-# FLOW_STAGES — keep the two in sync). No default: a task outside the coding
-# flow has no stage. Added in contract-version=2; the first stage was renamed
-# inbox → queued in contract-version=4.
+# The coding-work flow stage. No default: a task outside the coding flow has no
+# stage. Added in contract-version=2; the first stage was renamed inbox → queued
+# in contract-version=4, and reviewed split into self-review and in-review in
+# contract-version=5.
 uda.flowstage.type=string
 uda.flowstage.label=FlowStage
-uda.flowstage.values=queued,refined,dispatched,reviewed,merged
+# The stages are the user's, in flow order; these are only the defaults. The
+# app reads the effective list (TaskService.flowConfig), and the last stage
+# completes the task.
+# user-tunable
+uda.flowstage.values=queued,refined,dispatched,self-review,in-review,merged
+# Who a stage waits on: set_flowstage files a task at <stage> in +waiting on
+# this blocker. A stage with no blocker (or an empty one) files in +next.
+# user-tunable
+flowstage.dispatched.waitingon=agent
+# user-tunable
+flowstage.in-review.waitingon=reviewers
 
 # The manual work order: lower runs first, unranked tasks after every ranked one
 # (by urgency). Written by TaskService.move() only, and always an integer within
