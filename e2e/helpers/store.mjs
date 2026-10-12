@@ -157,6 +157,11 @@ export async function setFlowStage(request, id, stage) {
   return postJson(request, `/api/v1/tasks/${id}/flowstage`, { stage });
 }
 
+// Annotate a task (POST /api/v1/tasks/:id/annotate).
+export async function annotate(request, id, note) {
+  return postJson(request, `/api/v1/tasks/${id}/annotate`, { note });
+}
+
 // --- resource helpers (projects / contexts) -------------------------------
 // Projects and contexts are created through the same write API the app uses.
 // A project's id IS its name (the server slugs by name).

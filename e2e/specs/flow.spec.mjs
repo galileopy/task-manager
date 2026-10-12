@@ -7,7 +7,7 @@
 // ticket's flowStage via GET /api/v1/tasks/:id).
 
 import { test, expect } from '@playwright/test';
-import { seed, resetStore, getTask, setFlowStage } from '../helpers/store.mjs';
+import { seed, resetStore, getTask, setFlowStage, annotate } from '../helpers/store.mjs';
 
 test.beforeEach(async ({ request }) => {
   await resetStore(request);
@@ -210,7 +210,7 @@ test('the board header shows the project\'s progress by stage, flagging a task w
   await page.goto(boardOf(project));
   const header = page.locator('.js-flow-progress');
   const dispatched = header.locator('.js-flow-progress-stage[data-stage="dispatched"]');
-  await dispatched.locator('summary').click();
+  await dispatched.click();
 
   // Assert
   await expect(header.locator('.js-flow-progress-summary')).toHaveText('1 of 3 merged (33%)');
@@ -218,7 +218,7 @@ test('the board header shows the project\'s progress by stage, flagging a task w
   await expect(header.locator('.js-flow-segment[data-stage="dispatched"]')).toHaveCount(1);
   await expect(header.locator('.js-flow-segment.is-unstaged')).toHaveCount(1);
   await expect(dispatched.locator('.js-flow-progress-count')).toHaveText('1');
-  await expect(dispatched.locator('li')).toHaveText([`${working.id.slice(0, 8)} ${working.title}`]);
+  await expect(header.locator('.js-flow-progress-tickets li')).toHaveText([`${working.id.slice(0, 8)} ${working.title}`]);
   await expect(header.locator('.js-flow-unstaged li')).toHaveText([`${unstaged.id.slice(0, 8)} ${unstaged.title}`]);
 });
 
@@ -232,4 +232,69 @@ test('the project list carries no progress header', async ({ page, request }) =>
 
   await expect(page.locator('.js-flow-project')).toHaveText([project]);
   await expect(page.locator('.js-flow-progress')).toHaveCount(0);
+});
+
+// e2e/start-test-server.mjs answers these two MRs through a fake glab.
+test('a ticket in the header links its MR with the approvals GitLab still wants', async ({ page, request }) => {
+  // Arrange
+  const stamp = Date.now();
+  const project = `flow${stamp}`;
+  const card = await seed.projectReference(request, `card ${stamp}`, project);
+  const waiting = await stagedChild(request, `waiting ${stamp}`, card.id, project, 'in-review');
+  const approved = await stagedChild(request, `approved ${stamp}`, card.id, project, 'in-review');
+  await annotate(request, waiting.id, 'https://gitlab.com/acme/app/-/merge_requests/7');
+  await annotate(request, approved.id, 'https://gitlab.com/acme/app/-/merge_requests/8');
+
+  // Act
+  await page.goto(boardOf(project));
+  await page.locator('.js-flow-progress-stage[data-stage="in-review"]').click();
+
+  // Assert
+  const entry = (title) => page.locator('.js-flow-progress-tickets li', { hasText: title });
+  await expect(entry(waiting.title).locator('.js-flow-mr')).toHaveAttribute('href', 'https://gitlab.com/acme/app/-/merge_requests/7');
+  await expect(entry(waiting.title).locator('.js-flow-approvals')).toHaveText('1 of 2 approvals left');
+  await expect(entry(approved.title).locator('.js-flow-approvals')).toHaveText('approved');
+});
+
+const measureChipPlaces = (page) =>
+  page.locator('.js-flow-progress-stage').evaluateAll((els) => els.map((el) => el.getBoundingClientRect().toJSON()));
+
+// The list opens below the chip row, never inside it, so no chip moves under
+// the click that closes it.
+test('a stage chip opens its ticket list below the row, the chips staying put', async ({ page, request }) => {
+  // Arrange
+  const stamp = Date.now();
+  const project = `flow${stamp}`;
+  const card = await seed.projectReference(request, `card ${stamp}`, project);
+  for (const n of [1, 2, 3]) await stagedChild(request, `queued ${n} ${stamp}`, card.id, project, 'queued');
+  await page.goto(boardOf(project));
+  const queued = page.locator('.js-flow-progress-stage[data-stage="queued"]');
+  await queued.waitFor();
+  const placesBefore = await measureChipPlaces(page);
+
+  // Act
+  await queued.click();
+  const tickets = page.locator('.js-flow-progress-tickets li');
+  await tickets.nth(2).waitFor();
+  const placesOpen = await measureChipPlaces(page);
+
+  // Assert
+  expect(placesOpen).toEqual(placesBefore);
+  await expect(tickets).toHaveCount(3);
+});
+
+test('clicking an open stage chip closes its ticket list', async ({ page, request }) => {
+  const stamp = Date.now();
+  const project = `flow${stamp}`;
+  const card = await seed.projectReference(request, `card ${stamp}`, project);
+  await stagedChild(request, `queued ${stamp}`, card.id, project, 'queued');
+  await page.goto(boardOf(project));
+  const queued = page.locator('.js-flow-progress-stage[data-stage="queued"]');
+  await queued.click();
+  await page.locator('.js-flow-progress-tickets').waitFor();
+
+  await queued.click();
+
+  await expect(page.locator('.js-flow-progress-tickets')).toHaveCount(0);
+  await expect(queued).toHaveAttribute('aria-expanded', 'false');
 });

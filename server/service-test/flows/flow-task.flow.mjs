@@ -32,6 +32,21 @@ export async function addStagedProjectTask(mcp, description, stage, placement) {
   return uuid;
 }
 
+// A project task annotated with each of `mrUrls` in order, so the last is its
+// MR; staged at `stage` when given. Throws if an annotation did not take.
+export async function addProjectTaskWithMrs(mcp, description, { stage, mrUrls, ...placement }) {
+  const uuid = stage
+    ? await addStagedProjectTask(mcp, description, stage, placement)
+    : await addProjectTask(mcp, description, placement);
+  for (const url of mrUrls) {
+    const annotated = await mcp.annotateTask(uuid, url);
+    if (!annotated?.annotations?.some((a) => a.description === url)) {
+      throw new Error(`annotate_task did not annotate ${description} with ${url}`);
+    }
+  }
+  return uuid;
+}
+
 // The tasks after the tickler are seeded so progress has to exclude them; only
 // the returned uuids are expected to count.
 export async function seedFlowProgressProject(mcp, project) {

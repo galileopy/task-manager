@@ -85,6 +85,21 @@ type alias StageProgress =
 type alias ProgressEntry =
     { uuid : String
     , description : String
+    , mr : Maybe MergeRequest
+    }
+
+
+{-| A ticket's MR. The approval counts are absent once the ticket is done or
+when GitLab could not be read. -}
+type alias MergeRequest =
+    { url : String
+    , approvals : Maybe Approvals
+    }
+
+
+type alias Approvals =
+    { required : Int
+    , left : Int
     }
 
 
@@ -108,6 +123,7 @@ type alias State =
     , payload : Payload
     , busyId : Maybe String
     , banner : Maybe Ui.Banner
+    , openStage : Maybe String
     }
 
 
@@ -180,13 +196,14 @@ type Msg
     | SetCard String
     | Advance String String
     | Advanced (Result Http.Error ())
+    | ToggleStage String
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case ( msg, model ) of
         ( GotBoard (Ok payload), Loading query ) ->
-            ( Loaded { query = query, payload = payload, busyId = Nothing, banner = Nothing }, Cmd.none )
+            ( Loaded { query = query, payload = payload, busyId = Nothing, banner = Nothing, openStage = Nothing }, Cmd.none )
 
         ( GotBoard (Err err), Loading _ ) ->
             ( Failed (Api.httpErrorLabel err), Cmd.none )
@@ -196,6 +213,19 @@ update msg model =
 
         ( GotBoard (Err err), Loaded state ) ->
             ( withBanner state (Api.httpErrorLabel err), Cmd.none )
+
+        ( ToggleStage stage, Loaded state ) ->
+            ( Loaded
+                { state
+                    | openStage =
+                        if state.openStage == Just stage then
+                            Nothing
+
+                        else
+                            Just stage
+                }
+            , Cmd.none
+            )
 
         ( SetCard raw, Loaded state ) ->
             let
@@ -291,9 +321,22 @@ progressDecoder =
 
 progressEntryDecoder : D.Decoder ProgressEntry
 progressEntryDecoder =
-    D.map2 ProgressEntry
+    D.map3 ProgressEntry
         (D.field "uuid" D.string)
         (D.field "description" D.string)
+        (D.maybe (D.field "mr" mergeRequestDecoder))
+
+
+mergeRequestDecoder : D.Decoder MergeRequest
+mergeRequestDecoder =
+    D.map2 MergeRequest
+        (D.field "url" D.string)
+        (D.maybe
+            (D.map2 Approvals
+                (D.field "approvalsRequired" D.int)
+                (D.field "approvalsLeft" D.int)
+            )
+        )
 
 
 cardDecoder : D.Decoder Card
@@ -372,7 +415,7 @@ boardView state project =
     div [ class "stack" ]
         [ h1 [ class "js-flow-title" ] [ text project ]
         , toolbarView state
-        , state.payload.progress |> Maybe.map progressView |> Maybe.withDefault (text "")
+        , state.payload.progress |> Maybe.map (progressView state.openStage) |> Maybe.withDefault (text "")
         , case state.banner of
             Just b ->
                 Ui.bannerView b
@@ -435,8 +478,8 @@ ticketCountLabel n =
            )
 
 
-progressView : Progress -> Html msg
-progressView progress =
+progressView : Maybe String -> Progress -> Html Msg
+progressView openStage progress =
     section [ class "flow-progress js-flow-progress" ]
         [ p [ class "flow-progress-summary js-flow-progress-summary" ] [ text (progressSummary progress) ]
         , div [ class "flow-progress-bar", attribute "role" "img", attribute "aria-label" (progressSummary progress) ]
@@ -444,7 +487,8 @@ progressView progress =
                 :: List.indexedMap (stageSegment (List.length progress.stages)) progress.stages
             )
         , ul [ class "flow-progress-legend" ]
-            (List.indexedMap (stageLegendEntry (List.length progress.stages)) progress.stages)
+            (List.indexedMap (stageChip openStage (List.length progress.stages)) progress.stages)
+        , openStageView openStage progress.stages
         , unstagedView progress.unstaged
         ]
 
@@ -524,18 +568,46 @@ stagePaletteSize =
     6
 
 
-stageLegendEntry : Int -> Int -> StageProgress -> Html msg
-stageLegendEntry stageCount index stage =
-    li [ class "flow-progress-stage js-flow-progress-stage", attribute "data-stage" stage.stage ]
-        [ Html.details []
-            [ Html.summary []
-                [ span [ class "flow-progress-swatch", style "background" (stageColor stageCount index) ] []
-                , text stage.stage
-                , span [ class "flow-count js-flow-progress-count" ] [ text (String.fromInt (List.length stage.tasks)) ]
-                ]
-            , progressEntries stage.tasks
+{-| A stage's chip toggles its ticket list. The list opens below the whole
+row rather than under the chip, so the chips never move between clicks. -}
+stageChip : Maybe String -> Int -> Int -> StageProgress -> Html Msg
+stageChip openStage stageCount index stage =
+    li []
+        [ button
+            [ class "flow-progress-chip js-flow-progress-stage"
+            , classList [ ( "is-open", openStage == Just stage.stage ) ]
+            , type_ "button"
+            , attribute "data-stage" stage.stage
+            , attribute "aria-expanded"
+                (if openStage == Just stage.stage then
+                    "true"
+
+                 else
+                    "false"
+                )
+            , onClick (ToggleStage stage.stage)
+            ]
+            [ span [ class "flow-progress-swatch", style "background" (stageColor stageCount index) ] []
+            , text stage.stage
+            , span [ class "flow-count js-flow-progress-count" ] [ text (String.fromInt (List.length stage.tasks)) ]
             ]
         ]
+
+
+openStageView : Maybe String -> List StageProgress -> Html msg
+openStageView openStage stages =
+    case openStage |> Maybe.andThen (\open -> List.head (List.filter (\s -> s.stage == open) stages)) of
+        Just stage ->
+            div [ class "flow-progress-panel js-flow-progress-tickets", attribute "data-stage" stage.stage ]
+                [ if List.isEmpty stage.tasks then
+                    p [ class "flow-progress-none" ] [ text ("Nothing at " ++ stage.stage ++ ".") ]
+
+                  else
+                    progressEntries stage.tasks
+                ]
+
+        Nothing ->
+            text ""
 
 
 unstagedView : List ProgressEntry -> Html msg
@@ -556,10 +628,31 @@ progressEntries entries =
     ol [ class "flow-progress-entries" ]
         (List.map
             (\entry ->
-                li [] [ span [ class "flow-tile-id" ] [ text (String.left 8 entry.uuid) ], text (" " ++ entry.description) ]
+                li []
+                    ([ span [ class "flow-tile-id" ] [ text (String.left 8 entry.uuid) ], text (" " ++ entry.description) ]
+                        ++ (entry.mr |> Maybe.map mergeRequestView |> Maybe.withDefault [])
+                    )
             )
             entries
         )
+
+
+mergeRequestView : MergeRequest -> List (Html msg)
+mergeRequestView mr =
+    [ text " "
+    , a [ class "flow-progress-mr js-flow-mr", href mr.url, Html.Attributes.target "_blank", Html.Attributes.rel "noopener" ] [ text "MR" ]
+    , mr.approvals |> Maybe.map approvalsBadge |> Maybe.withDefault (text "")
+    ]
+
+
+approvalsBadge : Approvals -> Html msg
+approvalsBadge approvals =
+    if approvals.left == 0 then
+        span [ class "pill success js-flow-approvals" ] [ text "approved" ]
+
+    else
+        span [ class "pill warning js-flow-approvals" ]
+            [ text (String.fromInt approvals.left ++ " of " ++ String.fromInt approvals.required ++ " approvals left") ]
 
 
 columnView : State -> Column -> Html Msg

@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { resolveStore } from '../config.mjs';
 import { contractStatus, VALUE_RENAMES } from '../contract.mjs';
 import { byChainOrder } from './chain.mjs';
+import { findLatestMrUrl, MrApprovals } from './MrApprovals.mjs';
 import { classifyState, isDeferredFutureTw, STATE } from './gtd-state.mjs';
 import { withTitleWarnings } from './title.mjs';
 
@@ -588,10 +589,11 @@ export class TaskService {
   // An injected taskrc wins (the test harness and the e2e server pass a
   // disposable store); otherwise the configured store answers — never the
   // checkout's position on disk. See config.mjs.
-  constructor({ taskBin, taskrc } = {}) {
+  constructor({ taskBin, taskrc, glabBin } = {}) {
     const configured = taskBin && taskrc ? { taskBin, taskrc } : resolveStore(process.env);
     this.taskBin = taskBin || configured.taskBin;
     this.taskrc = taskrc || configured.taskrc;
+    this.mrApprovals = new MrApprovals({ glabBin });
   }
 
   // execFile (no shell) — args are passed as an array, so no injection risk.
@@ -893,13 +895,30 @@ export class TaskService {
       this.flowTasks({ project }),
       this.#loadOpenUnstaged(project),
     ]);
-    const grouped = stages.map(({ stage, tasks }) => ({ stage, tasks: tasks.map(shapeProgressEntry) }));
+    const grouped = await this.#shapeStagedProgress(stages);
     return {
       project,
       total: unstaged.length + grouped.reduce((n, s) => n + s.tasks.length, 0),
       stages: grouped,
       unstaged: unstaged.map(shapeProgressEntry),
     };
+  }
+
+  #shapeStagedProgress(stages) {
+    return Promise.all(stages.map(async ({ stage, tasks }) => ({
+      stage,
+      tasks: await Promise.all(tasks.map((t) => this.#shapeStagedProgressEntry(t))),
+    })));
+  }
+
+  // A staged ticket carries its MR when one is annotated, and, while the
+  // ticket is open, the approvals GitLab still wants on it.
+  async #shapeStagedProgressEntry(task) {
+    const entry = shapeProgressEntry(task);
+    const url = findLatestMrUrl(task);
+    if (!url) return entry;
+    const approvals = task.status === STATUS.COMPLETED ? null : await this.mrApprovals.loadApprovals(url);
+    return { ...entry, mr: { url, ...approvals } };
   }
 
   // A tickler-asleep task is still open work, hence status:waiting too.

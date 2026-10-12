@@ -13,8 +13,10 @@ How far one project's work has moved through the coding-work flow: the project's
 Parameters:
   - project: The project to report (subprojects included).
 
+A staged task whose annotations carry a GitLab merge request URL gets \`mr\`: the latest such URL and, while the task is open, the approvals GitLab still wants (read through the user's glab, cached for a minute). Without glab, or when the MR cannot be read, \`mr\` holds the URL alone.
+
 Returns:
-  - JSON object { project, total, stages: [{ stage, tasks: [{ uuid, description }] }], unstaged: [{ uuid, description }] }.
+  - JSON object { project, total, stages: [{ stage, tasks: [{ uuid, description, mr?: { url, approvalsRequired?, approvalsLeft? } }] }], unstaged: [{ uuid, description }] }.
   `.trim();
 
   inputSchema = z.object({

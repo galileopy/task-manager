@@ -20,14 +20,20 @@ import { TaskService } from '../mcp/services/TaskService.mjs';
 import { createApp } from '../server/server.mjs';
 import { Sidecar } from '../server/gtd/sidecar.mjs';
 import { createTestStore } from '../server/service-test/test-store.mjs';
+import { createFakeGlab } from '../server/service-test/fakes/fake-glab.mjs';
 
 // High, explicitly-chosen test port — matches playwright.config.mjs baseURL.
 // Never the production service port.
 const PORT = Number(process.env.PORT || 4199);
 
 const store = await createTestStore();
+// GitLab as the flow header reads it: the e2e specs annotate these MRs.
+const glab = await createFakeGlab({
+  'projects/acme%2Fapp/merge_requests/7/approvals': { approvals_required: 2, approvals_left: 1 },
+  'projects/acme%2Fapp/merge_requests/8/approvals': { approvals_required: 1, approvals_left: 0 },
+});
 
-const tasks = new TaskService({ taskrc: store.taskrc });
+const tasks = new TaskService({ taskrc: store.taskrc, glabBin: glab.bin });
 const sidecar = new Sidecar(store.sidecarPath);
 const app = createApp({ tasks, sidecar });
 
@@ -40,6 +46,7 @@ const server = app.listen(PORT, () => {
 async function shutdown() {
   await new Promise((res) => server.close(res));
   await store.destroy();
+  await glab.destroy();
   process.exit(0);
 }
 
