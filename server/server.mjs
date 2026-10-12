@@ -522,39 +522,44 @@ async function buildCardModel(tasks, cardId) {
   };
 }
 
-// The Flow board's view model: one column per flow stage, as TaskService.flowTasks
-// groups them, with each ticket a decorated row plus its blocked marker and the
-// card it hangs off. `card` (when non-empty) narrows the columns to one card's
-// tickets; `cards` always lists every card on the flow, so the page's picker
-// can switch back.
-async function buildFlowModel(tasks, cardId) {
-  const narrowed = Boolean(cardId);
-  const [scope, all, shown] = await Promise.all([
+// `project` is Taskwarrior's project: filter, so subprojects are on the board.
+// `cards` ignores `card` so the page's picker can switch back, and `projects`
+// spans the whole flow so the page can offer one when none is picked.
+async function buildFlowModel(tasks, { project, card }) {
+  const [scope, all, onProject, shown] = await Promise.all([
     loadRowScope(tasks),
     tasks.flowTasks(),
-    narrowed ? tasks.flowTasks({ gtdparent: cardId }) : null,
+    project ? tasks.flowTasks({ project }) : null,
+    project && card ? tasks.flowTasks({ project, gtdparent: card }) : null,
   ]);
   return {
     flowStages: scope.flowStages,
-    cards: await flowCards(tasks, all.stages),
-    columns: (shown ?? all).stages.map(({ stage, tasks: rows }) => ({
-      stage,
-      tasks: rows.map((t) => buildFlowRow(t, scope)),
-    })),
+    projects: listFlowProjects(all.stages),
+    cards: onProject ? await loadFlowCards(tasks, onProject.stages) : [],
+    columns: buildFlowColumns(all.stages, shown ?? onProject, scope),
   };
 }
 
-function buildFlowRow(t, scope) {
-  return { ...decorateTask(t, scope, chainVariant(t)), blocked: t.blocked, cardUuid: t.gtdparent || null };
+// Ticket counts are the project's own, not its parent's.
+function listFlowProjects(stages) {
+  const counts = countFlowTickets(stages, (t) => (t.status === TW_STATUS.COMPLETED ? null : t.project));
+  return [...counts]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-// Every card some ticket on the flow names as its gtdparent, with how many it
-// parents, ordered by title. A gtdparent naming no task is not a card to pick.
-async function flowCards(tasks, stages) {
+function countFlowTickets(stages, keyOf) {
   const counts = new Map();
   for (const t of stages.flatMap((s) => s.tasks)) {
-    if (t.gtdparent) counts.set(t.gtdparent, (counts.get(t.gtdparent) || 0) + 1);
+    const key = keyOf(t);
+    if (key) counts.set(key, (counts.get(key) || 0) + 1);
   }
+  return counts;
+}
+
+// A gtdparent naming no task is not a card to pick.
+async function loadFlowCards(tasks, stages) {
+  const counts = countFlowTickets(stages, (t) => t.gtdparent);
   const found = await Promise.all([...counts.keys()].map(async (uuid) => (await tasks.get(uuid))[0]));
   return found
     .filter(Boolean)
@@ -565,6 +570,17 @@ async function flowCards(tasks, stages) {
       count: counts.get(card.uuid),
     }))
     .sort((a, b) => a.desc.localeCompare(b.desc));
+}
+
+function buildFlowColumns(stages, board, scope) {
+  return stages.map(({ stage }) => ({
+    stage,
+    tasks: board ? board.stages.find((s) => s.stage === stage).tasks.map((t) => buildFlowRow(t, scope)) : [],
+  }));
+}
+
+function buildFlowRow(t, scope) {
+  return { ...decorateTask(t, scope, chainVariant(t)), blocked: t.blocked, cardUuid: t.gtdparent || null };
 }
 
 // A started step keeps the in-progress variant, so its default button is Done.
@@ -705,10 +721,9 @@ export function createApp({ tasks, sidecar }) {
     }
   });
 
-  // The Flow board, `?card=` narrowing it to one card's tickets.
   app.get('/api/v1/flow', async (req, res) => {
     try {
-      res.json(await buildFlowModel(view, req.query.card));
+      res.json(await buildFlowModel(view, { project: req.query.project, card: req.query.card }));
     } catch (err) {
       console.error(err);
       res.status(HTTP_SERVER_ERROR).json({ error: errMessage(err) });

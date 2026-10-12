@@ -3,41 +3,37 @@
 
 port module Flow exposing (main)
 
-{-| The Flow board: every staged ticket, one column per flow stage.
+{-| The Flow board: one project's staged tickets, one column per flow stage.
 
 The bucket pages answer "what do I do today"; this one answers "where is each
-ticket". Rows come from `GET /api/v1/flow`, which sends the ordered stages,
-every card that parents a ticket, and one column per stage — empty ones too, so
-the board's shape never depends on what happens to be in flight. The page keeps
-no copy of the stage list: columns render in the order they arrive, and the
-stage after a column is read from the payload's `flowStages`.
+ticket of this project". Rows come from `GET /api/v1/flow?project=`, which sends
+one column per stage — empty ones too, so the board's shape never depends on
+what happens to be in flight. The page keeps no copy of the stage list: columns
+render in the order they arrive, and the stage after a column is read from the
+payload's `flowStages`.
 
 Each ticket is a compact tile rather than a catalog-table row: a column is too
 narrow for the table's cells, and a tile only needs to say what the ticket is,
 which card it belongs to, whether someone other than the stage's own default
 is holding it up, and how to move it on.
 
-Two controls, both kept in the address bar through the `pushQuery` port so a
-refresh or a copied link reopens the same board. The card filter narrows on the
-server (`?card=`). "Hide finished projects" is on by default (`&finished=show`
-turns it off) and narrows here: a
-tile stays while some open tile on the loaded board shares its project, so a
-project with open work keeps its merged tiles, and tiles with no project count
-as one project. Under a card filter only that card's tiles are loaded, so
-"finished" is judged within the card.
+The project and the card filter both live in the address bar (`?project=`,
+`&card=`), the card through the `pushQuery` port, so a refresh or a copied link
+reopens the same board.
 
 -}
 
 import Api
 import Browser
 import Catalog
-import Html exposing (Html, a, button, div, h2, li, ol, p, section, span, text)
-import Html.Attributes exposing (attribute, checked, class, classList, disabled, href, title, type_)
-import Html.Events exposing (onCheck, onClick)
+import Html exposing (Html, a, button, div, h1, h2, li, ol, p, section, span, text, ul)
+import Html.Attributes exposing (attribute, class, classList, disabled, href, title, type_)
+import Html.Events exposing (onClick)
 import Http
 import Json.Decode as D
 import Json.Decode.Pipeline exposing (required)
 import Ui
+import Url
 
 
 
@@ -64,17 +60,23 @@ type alias Card =
     }
 
 
+type alias FlowProject =
+    { name : String
+    , count : Int
+    }
+
+
 type alias Payload =
     { flowStages : List String
+    , projects : List FlowProject
     , cards : List Card
     , columns : List Column
     }
 
 
-{-| What the address bar holds: the card filter and the finished-projects toggle. -}
 type alias Query =
-    { card : Maybe String
-    , hideFinished : Bool
+    { project : Maybe String
+    , card : Maybe String
     }
 
 
@@ -102,12 +104,9 @@ init flags =
         query =
             queryFrom flags.search
     in
-    ( Loading query, fetch query.card )
+    ( Loading query, fetch query )
 
 
-{-| Parse `?card=<uuid>&finished=show` out of the raw querystring flag; an empty
-card means no filter, as it does on the server. Finished projects are hidden
-unless the flag asks to show them. -}
 queryFrom : String -> Query
 queryFrom search =
     let
@@ -119,7 +118,7 @@ queryFrom search =
                     (\pair ->
                         case String.split "=" pair of
                             [ key, value ] ->
-                                Just ( key, value )
+                                Just ( key, Maybe.withDefault value (Url.percentDecode value) )
 
                             _ ->
                                 Nothing
@@ -128,8 +127,8 @@ queryFrom search =
         param key =
             params |> List.filter (\( k, _ ) -> k == key) |> List.head |> Maybe.map Tuple.second
     in
-    { card = param "card" |> Maybe.andThen nonEmpty
-    , hideFinished = param "finished" /= Just "show"
+    { project = param "project" |> Maybe.andThen nonEmpty
+    , card = param "card" |> Maybe.andThen nonEmpty
     }
 
 
@@ -156,7 +155,6 @@ port pushQuery : String -> Cmd msg
 type Msg
     = GotBoard (Result Http.Error Payload)
     | SetCard String
-    | SetHideFinished Bool
     | Advance String String
     | Advanced (Result Http.Error ())
 
@@ -185,18 +183,8 @@ update msg model =
                     { query | card = nonEmpty raw }
             in
             ( Loaded { state | query = next, banner = Nothing }
-            , Cmd.batch [ pushQuery (queryFor next), fetch next.card ]
+            , Cmd.batch [ pushQuery (queryFor next), fetch next ]
             )
-
-        ( SetHideFinished hide, Loaded state ) ->
-            let
-                query =
-                    state.query
-
-                next =
-                    { query | hideFinished = hide }
-            in
-            ( Loaded { state | query = next }, pushQuery (queryFor next) )
 
         ( Advance uuid stage, Loaded state ) ->
             ( Loaded { state | busyId = Just uuid, banner = Nothing }
@@ -204,7 +192,7 @@ update msg model =
             )
 
         ( Advanced (Ok ()), Loaded state ) ->
-            ( model, fetch state.query.card )
+            ( model, fetch state.query )
 
         ( Advanced (Err err), Loaded state ) ->
             ( withBanner state (Api.httpErrorLabel err), Cmd.none )
@@ -220,26 +208,12 @@ withBanner state message =
 
 queryFor : Query -> String
 queryFor query =
-    encodeQuery (cardParam query.card ++ finishedParam query.hideFinished)
-
-
-cardParam : Maybe String -> List String
-cardParam card =
-    case card of
-        Just uuid ->
-            [ "card=" ++ uuid ]
-
-        Nothing ->
-            []
-
-
-finishedParam : Bool -> List String
-finishedParam hide =
-    if hide then
-        []
-
-    else
-        [ "finished=show" ]
+    encodeQuery
+        (List.filterMap identity
+            [ query.project |> Maybe.map (\name -> "project=" ++ Url.percentEncode name)
+            , query.card |> Maybe.map (\uuid -> "card=" ++ Url.percentEncode uuid)
+            ]
+        )
 
 
 encodeQuery : List String -> String
@@ -255,17 +229,25 @@ encodeQuery params =
 -- HTTP
 
 
-fetch : Maybe String -> Cmd Msg
-fetch card =
-    Api.getTasks GotBoard payloadDecoder ("/api/v1/flow" ++ encodeQuery (cardParam card))
+fetch : Query -> Cmd Msg
+fetch query =
+    Api.getTasks GotBoard payloadDecoder ("/api/v1/flow" ++ queryFor query)
 
 
 payloadDecoder : D.Decoder Payload
 payloadDecoder =
     D.succeed Payload
         |> required "flowStages" (D.list D.string)
+        |> required "projects" (D.list flowProjectDecoder)
         |> required "cards" (D.list cardDecoder)
         |> required "columns" (D.list columnDecoder)
+
+
+flowProjectDecoder : D.Decoder FlowProject
+flowProjectDecoder =
+    D.map2 FlowProject
+        (D.field "name" D.string)
+        (D.field "count" D.int)
 
 
 cardDecoder : D.Decoder Card
@@ -306,41 +288,53 @@ view model =
             Ui.bannerView (Ui.warn message)
 
         Loaded state ->
-            let
-                columns =
-                    shownColumns state
-            in
-            div [ class "stack" ]
-                [ toolbarView state columns
-                , case state.banner of
-                    Just b ->
-                        Ui.bannerView b
+            case state.query.project of
+                Just project ->
+                    boardView state project
 
-                    Nothing ->
-                        Ui.hiddenBannerView
-                , div [ class "flow-board js-flow-board" ]
-                    (List.map (columnView state) columns)
-                ]
+                Nothing ->
+                    pickerView state.payload.projects
 
 
-{-| The columns as the toggle leaves them. `Nothing` matches `Nothing`, so the
-project-less tiles stand or fall together. -}
-shownColumns : State -> List Column
-shownColumns state =
-    if state.query.hideFinished then
-        let
-            liveProjects =
-                state.payload.columns
-                    |> List.concatMap .tickets
-                    |> List.filter (not << isClosed)
-                    |> List.map (.task >> .project)
-        in
-        List.map
-            (\column -> { column | tickets = List.filter (\t -> List.member t.task.project liveProjects) column.tickets })
-            state.payload.columns
+pickerView : List FlowProject -> Html Msg
+pickerView projects =
+    div [ class "stack" ]
+        [ h1 [] [ text "Flow" ]
+        , if List.isEmpty projects then
+            p [ class "flow-empty js-flow-no-projects" ] [ text "No project has open flow work." ]
 
-    else
-        state.payload.columns
+          else
+            ul [ class "stack js-flow-projects" ] (List.map projectEntry projects)
+        ]
+
+
+projectEntry : FlowProject -> Html Msg
+projectEntry project =
+    li []
+        [ a [ class "js-flow-project", href (boardHref project.name) ] [ text project.name ]
+        , span [ class "text-caption text-fg-2" ] [ text (" " ++ ticketCountLabel project.count) ]
+        ]
+
+
+boardHref : String -> String
+boardHref project =
+    "/flow.html?project=" ++ Url.percentEncode project
+
+
+boardView : State -> String -> Html Msg
+boardView state project =
+    div [ class "stack" ]
+        [ h1 [ class "js-flow-title" ] [ text project ]
+        , toolbarView state
+        , case state.banner of
+            Just b ->
+                Ui.bannerView b
+
+            Nothing ->
+                Ui.hiddenBannerView
+        , div [ class "flow-board js-flow-board" ]
+            (List.map (columnView state) state.payload.columns)
+        ]
 
 
 isClosed : Ticket -> Bool
@@ -348,30 +342,16 @@ isClosed ticket =
     ticket.task.doneISO /= Nothing
 
 
-toolbarView : State -> List Column -> Html Msg
-toolbarView state columns =
+toolbarView : State -> Html Msg
+toolbarView state =
     div [ class "toolbar" ]
-        [ Catalog.selectControl "card"
+        [ a [ class "btn ghost js-flow-all-projects", href "/flow.html" ] [ Ui.icon "arrow-left", text "All projects" ]
+        , Catalog.selectControl "card"
             SetCard
             (( "", "All cards" ) :: List.map cardOption state.payload.cards)
             (selectedCard state)
-        , hideFinishedToggle state.query.hideFinished
         , span [ class "text-caption text-fg-2 js-flow-total" ]
-            [ text (ticketCountLabel (List.sum (List.map (List.length << .tickets) columns))) ]
-        ]
-
-
-hideFinishedToggle : Bool -> Html Msg
-hideFinishedToggle hide =
-    Html.label [ class "inline-flex items-center gap-2 text-caption text-em cursor-pointer" ]
-        [ Html.input
-            [ type_ "checkbox"
-            , class "accent-accent js-flow-hide-finished"
-            , checked hide
-            , onCheck SetHideFinished
-            ]
-            []
-        , text "Hide finished projects"
+            [ text (ticketCountLabel (List.sum (List.map (List.length << .tickets) state.payload.columns))) ]
         ]
 
 

@@ -29,8 +29,8 @@ import Api
 import Browser
 import Catalog
 import CatalogTable
-import Html exposing (Html, button, div, form, h1, header, input, label, option, section, select, span, text, textarea)
-import Html.Attributes as A exposing (class, for, hidden, id, selected, type_, value)
+import Html exposing (Html, a, button, div, form, h1, header, input, label, option, section, select, span, text, textarea)
+import Html.Attributes as A exposing (class, for, hidden, href, id, selected, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
 import Http
 import Json.Decode as D
@@ -38,6 +38,7 @@ import Json.Decode.Pipeline exposing (required)
 import Json.Encode as E
 import Task
 import Ui
+import Url
 
 
 
@@ -642,7 +643,10 @@ view model =
 
         Loaded state ->
             div [ class "stack" ]
-                [ h1 [ class "js-project-name" ] [ text state.projectName ]
+                [ div [ class "toolbar" ]
+                    [ h1 [ class "js-project-name" ] [ text state.projectName ]
+                    , a [ class "btn ghost js-project-flow", href ("/flow.html?project=" ++ Url.percentEncode state.projectId) ] [ text "Flow board" ]
+                    ]
                 , viewSettingsPanel state
                 , case orElse state.banner state.table.banner of
                     Just b ->

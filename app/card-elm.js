@@ -7498,6 +7498,8 @@ var $author$project$Ui$iconBody = function (name) {
 			return '<path d=\u0022M6 9l6 6 6-6\u0022/>';
 		case 'arrow-right':
 			return '<path d=\u0022M5 12h14\u0022/><path d=\u0022M13 6l6 6-6 6\u0022/>';
+		case 'arrow-left':
+			return '<path d=\u0022M19 12H5\u0022/><path d=\u0022M11 6l-6 6 6 6\u0022/>';
 		case 'user':
 			return '<path d=\u0022M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2\u0022/><circle cx=\u002212\u0022 cy=\u00227\u0022 r=\u00224\u0022/>';
 		case 'trash':

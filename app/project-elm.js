@@ -4545,6 +4545,23 @@ function _Http_track(router, xhr, tracker)
 			M: event.lengthComputable ? $elm$core$Maybe$Just(event.total) : $elm$core$Maybe$Nothing
 		}))));
 	});
+}
+
+function _Url_percentEncode(string)
+{
+	return encodeURIComponent(string);
+}
+
+function _Url_percentDecode(string)
+{
+	try
+	{
+		return $elm$core$Maybe$Just(decodeURIComponent(string));
+	}
+	catch (e)
+	{
+		return $elm$core$Maybe$Nothing;
+	}
 }var $author$project$ProjectDetail$TableMsg = function (a) {
 	return {$: 7, a: a};
 };
@@ -7778,6 +7795,7 @@ var $author$project$ProjectDetail$update = F2(
 		}
 		return _Utils_Tuple2(model, $elm$core$Platform$Cmd$none);
 	});
+var $elm$html$Html$a = _VirtualDom_node('a');
 var $elm$html$Html$Attributes$stringProperty = F2(
 	function (key, string) {
 		return A2(
@@ -7819,6 +7837,12 @@ var $author$project$Ui$hiddenBannerView = A2(
 			$elm$html$Html$Attributes$hidden(true)
 		]),
 	_List_Nil);
+var $elm$html$Html$Attributes$href = function (url) {
+	return A2(
+		$elm$html$Html$Attributes$stringProperty,
+		'href',
+		_VirtualDom_noJavaScriptUri(url));
+};
 var $author$project$ProjectDetail$orElse = F2(
 	function (first, second) {
 		if (!first.$) {
@@ -7827,6 +7851,7 @@ var $author$project$ProjectDetail$orElse = F2(
 			return second;
 		}
 	});
+var $elm$url$Url$percentEncode = _Url_percentEncode;
 var $elm$html$Html$strong = _VirtualDom_node('strong');
 var $author$project$ProjectDetail$CloseModal = {$: 14};
 var $author$project$ProjectDetail$NoOp = {$: 30};
@@ -9356,6 +9381,8 @@ var $author$project$Ui$iconBody = function (name) {
 			return '<path d=\u0022M6 9l6 6 6-6\u0022/>';
 		case 'arrow-right':
 			return '<path d=\u0022M5 12h14\u0022/><path d=\u0022M13 6l6 6-6 6\u0022/>';
+		case 'arrow-left':
+			return '<path d=\u0022M19 12H5\u0022/><path d=\u0022M11 6l-6 6 6 6\u0022/>';
 		case 'user':
 			return '<path d=\u0022M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2\u0022/><circle cx=\u002212\u0022 cy=\u00227\u0022 r=\u00224\u0022/>';
 		case 'trash':
@@ -10009,15 +10036,8 @@ var $author$project$Catalog$pillsRow = function (pills) {
 				A2($elm$core$List$map, $author$project$Catalog$pillView, pills))
 			]));
 };
-var $elm$html$Html$a = _VirtualDom_node('a');
 var $author$project$CatalogTable$cardHref = function (uuid) {
 	return '/card.html?id=' + uuid;
-};
-var $elm$html$Html$Attributes$href = function (url) {
-	return A2(
-		$elm$html$Html$Attributes$stringProperty,
-		'href',
-		_VirtualDom_noJavaScriptUri(url));
 };
 var $author$project$CatalogTable$isReference = function (t) {
 	return A2($elm$core$List$member, 'reference', t.ci);
@@ -10289,14 +10309,35 @@ var $author$project$ProjectDetail$view = function (model) {
 				_List_fromArray(
 					[
 						A2(
-						$elm$html$Html$h1,
+						$elm$html$Html$div,
 						_List_fromArray(
 							[
-								$elm$html$Html$Attributes$class('js-project-name')
+								$elm$html$Html$Attributes$class('toolbar')
 							]),
 						_List_fromArray(
 							[
-								$elm$html$Html$text(state.ai)
+								A2(
+								$elm$html$Html$h1,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('js-project-name')
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text(state.ai)
+									])),
+								A2(
+								$elm$html$Html$a,
+								_List_fromArray(
+									[
+										$elm$html$Html$Attributes$class('btn ghost js-project-flow'),
+										$elm$html$Html$Attributes$href(
+										'/flow.html?project=' + $elm$url$Url$percentEncode(state.b9))
+									]),
+								_List_fromArray(
+									[
+										$elm$html$Html$text('Flow board')
+									]))
 							])),
 						$author$project$ProjectDetail$viewSettingsPanel(state),
 						function () {
