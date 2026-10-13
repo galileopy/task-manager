@@ -276,7 +276,7 @@
 /* ---- Unit 1: shell + base.js-driven component classes ---- */
 @layer components {
   .shell {
-    @apply grid grid-cols-[360px_minmax(0,1fr)] gap-7 min-h-screen max-[1120px]:grid-cols-[1fr];
+    @apply grid grid-cols-[360px_minmax(0,1fr)] gap-7 min-h-screen max-[1120px]:grid-cols-[minmax(0,1fr)];
     /* Animate the rail width so collapse/expand glides instead of snapping —
        the grid track carries the whole reflow, so the main column eases along
        with it. */
@@ -450,8 +450,10 @@
     font-size: 0.9em;
   }
 
+  /* Without the minmax(0,1fr) track a wide child (a select sized to its
+     longest option) widens the page. */
   .stack {
-    @apply grid gap-6;
+    @apply grid grid-cols-[minmax(0,1fr)] gap-6;
   }
 
   .stack-tight {
@@ -781,17 +783,15 @@
     @apply text-accent font-semibold;
   }
 
-  /* The Flow board (Flow.elm): one column per stage, side by side and
-     scrolling sideways once they no longer fit — every stage is always shown,
-     so squeezing them to fit would make a busy board unreadable. Below phone
-     width the columns stack instead, since a sideways scroll there hides all
-     but one. */
   .flow-board {
-    @apply grid grid-flow-col auto-cols-[minmax(200px,1fr)] gap-4 items-start overflow-x-auto pb-2 max-[720px]:grid-flow-row max-[720px]:auto-cols-auto max-[720px]:overflow-x-visible;
+    @apply m-0 border border-solid border-rule rounded-2 bg-bg-soft;
+    border-collapse: separate;
+    border-spacing: 0;
+    overflow: hidden;
   }
 
-  /* Flow.progressView. Unstaged tasks take warn, the same edge a blocked
-     tile carries, since both need someone to act. */
+  /* Unstaged tasks take warn, the same edge a blocked row carries, since both
+     need someone to act. */
   .flow-progress {
     @apply grid gap-3 p-4 border border-solid border-rule rounded-2 bg-bg-soft;
   }
@@ -862,18 +862,16 @@
     @apply text-warn;
   }
 
-  /* A column reads as a .panel: lifted header, rule border, soft body. */
-  .flow-column {
-    @apply flex flex-col border border-solid border-rule rounded-2 bg-bg-soft overflow-hidden;
+  .flow-group-head th {
+    @apply py-2 px-4 bg-bg-2;
   }
 
-  .flow-column-head {
-    @apply flex justify-between items-center gap-3 py-3 px-4 bg-bg-2;
-    border-bottom: 1px solid var(--color-rule);
+  .flow-group:not(:first-child) .flow-group-head th {
+    border-top: 1px solid var(--color-rule);
   }
 
-  .flow-column-title {
-    @apply text-label font-semibold tracking-label leading-label uppercase text-strong;
+  .flow-group-title {
+    @apply inline m-0 mr-2 text-label font-semibold tracking-label leading-label uppercase text-strong;
   }
 
   /* Same capsule as the dashboard's tab counts. */
@@ -882,53 +880,65 @@
   }
 
   .flow-empty {
-    @apply m-3 py-4 px-3 text-center text-caption text-muted border border-dashed border-rule rounded-2;
+    @apply py-3 px-4 text-caption text-muted;
   }
 
-  /* An <ol> for order, not for list styling. */
-  .flow-tiles {
-    @apply grid grid-cols-[minmax(0,1fr)] gap-3 m-0 p-3 list-none;
+  .flow-row td {
+    @apply py-2 px-4 align-middle bg-bg [overflow-wrap:anywhere];
   }
 
-  .flow-tile {
-    @apply grid grid-cols-[minmax(0,1fr)] gap-2 m-0 p-3 bg-bg border border-solid border-rule rounded-2 [overflow-wrap:anywhere];
-    box-shadow: var(--shadow-md);
-  }
-
-  /* A blocked ticket carries a warn edge so it stands out in a long column
+  /* A blocked ticket carries a warn edge so it stands out in a long group
      before its badge is read. */
-  .flow-tile.is-blocked {
-    @apply [border-left:3px_solid_var(--color-warn)];
+  .flow-row.is-blocked td:first-child {
+    @apply [box-shadow:inset_3px_0_0_var(--color-warn)];
   }
 
-  /* Merged tickets stay on the board as its history: quieter, struck through,
-     no shadow lifting them above the open ones. */
-  .flow-tile.is-done {
-    @apply bg-transparent shadow-none;
+  /* Merged tickets stay on the board as its history: quieter, struck through. */
+  .flow-row.is-done td {
+    @apply bg-transparent;
   }
 
-  .flow-tile.is-done .flow-tile-title {
+  .flow-row.is-done .flow-row-title {
     @apply line-through text-fg-2;
   }
 
-  .flow-tile-title {
-    @apply text-note font-semibold text-strong leading-[1.35];
+  .flow-row-ticket {
+    @apply w-full;
   }
 
-  .flow-tile-meta {
-    @apply flex flex-wrap items-center gap-2 text-caption text-fg-2;
+  .flow-row-title {
+    @apply block text-note font-semibold text-strong leading-[1.35];
   }
 
-  .flow-tile-id {
+  .flow-row-meta {
+    @apply flex flex-wrap items-center gap-2 mt-1 text-caption text-fg-2;
+  }
+
+  .flow-ticket-id {
     @apply font-mono text-muted;
   }
 
-  .flow-tile-card {
+  .flow-row-card {
     @apply no-underline hover:underline truncate max-w-full;
   }
 
+  .flow-row-status,
+  .flow-row-action {
+    @apply whitespace-nowrap max-[720px]:pt-0;
+  }
+
+  /* A table cell grows to its content, so below phone width the truncated
+     card name and the Advance button would push the page sideways. */
+  .flow-board,
+  .flow-group,
+  .flow-group tr,
+  .flow-group th,
+  .flow-group td {
+    @apply max-[720px]:block;
+  }
+
   .flow-advance {
-    @apply inline-flex items-center justify-center gap-1.5 py-1 px-3 text-caption justify-self-start;
+    @apply inline-flex items-center justify-center gap-1.5 py-1 px-3 text-caption;
   }
 
   .flow-advance .icon {

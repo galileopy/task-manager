@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Copyright (c) 2026 Galileo Sanchez
 // Flow board (Elm.Flow), read from GET /api/v1/flow: one project's board per
-// `?project=`, one column per flow stage, every stage shown even when empty.
+// `?project=`, one group of rows per flow stage in a single column, every stage
+// shown even when empty.
 //
-// Dual assertion: UI (which column a tile sits in, its badge) AND store (the
+// Dual assertion: UI (which stage group a row sits in, its badge) AND store (the
 // ticket's flowStage via GET /api/v1/tasks/:id).
 
 import { test, expect } from '@playwright/test';
@@ -13,10 +14,11 @@ test.beforeEach(async ({ request }) => {
   await resetStore(request);
 });
 
-const column = (page, stage) => page.locator(`.js-flow-column[data-stage="${stage}"]`);
-const tile = (page, title) => page.locator('.js-flow-tile', { hasText: title });
-const titles = (page) => page.locator('.js-flow-tile .desc');
+const group = (page, stage) => page.locator(`.js-flow-group[data-stage="${stage}"]`);
+const row = (page, title) => page.locator('.js-flow-row', { hasText: title });
+const titles = (page) => page.locator('.js-flow-row .desc');
 const boardOf = (project) => `/flow.html?project=${project}`;
+const listAdjacentPairs = (items) => items.slice(0, -1).map((item, i) => [item, items[i + 1]]);
 
 async function flowStages(request) {
   const res = await request.get('/api/v1/flow/stages');
@@ -33,7 +35,7 @@ async function stagedChild(request, title, cardId, project, stage) {
   return t;
 }
 
-test('every stage gets a column, and a staged ticket sits in its own', async ({ page, request }) => {
+test('every stage gets a group, and a staged ticket is a row in its own', async ({ page, request }) => {
   const stamp = Date.now();
   const project = `flow${stamp}`;
   const card = await seed.projectReference(request, `card ${stamp}`, project);
@@ -44,11 +46,59 @@ test('every stage gets a column, and a staged ticket sits in its own', async ({ 
 
   await expect(page.locator('.js-flow-title')).toHaveText(project);
   await expect(page.locator('.js-flow-stage')).toHaveText(stages);
-  await expect(column(page, 'refined').locator('.js-flow-tile .desc')).toHaveText([ticket.title]);
-  await expect(column(page, 'refined').locator('.js-flow-count')).toHaveText('1');
-  await expect(column(page, 'queued').locator('.js-flow-tile')).toHaveCount(0);
-  // The tile links back to the card it belongs to.
-  await expect(tile(page, ticket.title).locator('.js-flow-card')).toHaveAttribute('href', `/card.html?id=${card.id}`);
+  await expect(group(page, 'refined').locator('.js-flow-row .desc')).toHaveText([ticket.title]);
+  await expect(group(page, 'refined').locator('.js-flow-count')).toHaveText('1');
+  await expect(group(page, 'queued').locator('.js-flow-row')).toHaveCount(0);
+  // The row links back to the card it belongs to.
+  await expect(row(page, ticket.title).locator('.js-flow-card')).toHaveAttribute('href', `/card.html?id=${card.id}`);
+});
+
+test('at phone width a long card name fits the screen and the page does not scroll sideways', async ({ page, request }) => {
+  // Arrange
+  const stamp = Date.now();
+  const project = `flow${stamp}`;
+  const card = await seed.projectReference(request, `a card whose name runs far longer than a phone screen is wide ${stamp}`, project);
+  const ticket = await stagedChild(request, `a ticket whose title also runs longer than a phone screen ${stamp}`, card.id, project, 'queued');
+  await page.setViewportSize({ width: 390, height: 900 });
+
+  // Act
+  await page.goto(boardOf(project));
+  await row(page, ticket.title).waitFor();
+  const viewport = page.viewportSize().width;
+  const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+  const picker = await page.locator('.toolbar select').boundingBox();
+
+  // Assert
+  expect(scrollWidth).toBeLessThanOrEqual(viewport);
+  expect(picker.x + picker.width).toBeLessThanOrEqual(viewport);
+});
+
+test('the board is one column: stage groups stack in flow order, their tickets rows beneath', async ({ page, request }) => {
+  // Arrange
+  const stamp = Date.now();
+  const project = `flow${stamp}`;
+  const card = await seed.projectReference(request, `card ${stamp}`, project);
+  const first = await stagedChild(request, `first ${stamp}`, card.id, project, 'queued');
+  const second = await stagedChild(request, `second ${stamp}`, card.id, project, 'queued');
+  const later = await stagedChild(request, `later ${stamp}`, card.id, project, 'dispatched');
+
+  // Act
+  await page.goto(boardOf(project));
+  await row(page, later.title).waitFor();
+  const groupBoxes = await page.locator('.js-flow-group').evaluateAll((groups) =>
+    groups.map((g) => g.getBoundingClientRect()).map(({ left, top, bottom, width }) => ({ left, top, bottom, width })));
+  const [upper, lower] = [await row(page, first.title).boundingBox(), await row(page, second.title).boundingBox()]
+    .sort((a, b) => a.y - b.y);
+
+  // Assert
+  for (const [above, below] of listAdjacentPairs(groupBoxes)) {
+    expect(below.left).toBe(above.left);
+    expect(below.width).toBe(above.width);
+    expect(below.top).toBeGreaterThanOrEqual(above.bottom - 1);
+  }
+  // Rows of one stage share its left edge and never sit side by side.
+  expect(lower.x).toBe(upper.x);
+  expect(lower.y).toBeGreaterThanOrEqual(upper.y + upper.height - 1);
 });
 
 test('without a project the page lists the projects with open flow work and their ticket counts', async ({ page, request }) => {
@@ -119,23 +169,23 @@ test('a ticket waiting on someone other than its stage default shows as blocked'
 
   await page.goto(boardOf(project));
 
-  await expect(tile(page, blocked.title).locator('.js-flow-blocked')).toHaveText('Blocked on galileo');
+  await expect(row(page, blocked.title).locator('.js-flow-blocked')).toHaveText('Blocked on galileo');
   // Dispatched waits on the agent by default — that is not a block.
-  await expect(tile(page, onAgent.title).locator('.js-flow-blocked')).toHaveCount(0);
+  await expect(row(page, onAgent.title).locator('.js-flow-blocked')).toHaveCount(0);
 });
 
-test('Advance moves a ticket to the next column, and the store follows', async ({ page, request }) => {
+test('Advance moves a ticket to the next stage, and the store follows', async ({ page, request }) => {
   const stamp = Date.now();
   const project = `flow${stamp}`;
   const card = await seed.projectReference(request, `card ${stamp}`, project);
   const ticket = await stagedChild(request, `advance ${stamp}`, card.id, project, 'refined');
 
   await page.goto(boardOf(project));
-  await tile(page, ticket.title).getByRole('button', { name: 'Advance to dispatched' }).click();
+  await row(page, ticket.title).getByRole('button', { name: 'Advance to dispatched' }).click();
 
-  // UI: the tile left refined for dispatched.
-  await expect(column(page, 'dispatched').locator('.js-flow-tile .desc')).toHaveText([ticket.title]);
-  await expect(column(page, 'refined').locator('.js-flow-tile')).toHaveCount(0);
+  // UI: the row left refined for dispatched.
+  await expect(group(page, 'dispatched').locator('.js-flow-row .desc')).toHaveText([ticket.title]);
+  await expect(group(page, 'refined').locator('.js-flow-row')).toHaveCount(0);
   // Store: the new stage, filed in the bucket it implies.
   const stored = await getTask(request, ticket.id);
   expect(stored.flowStage).toBe('dispatched');
@@ -173,7 +223,7 @@ test('the card filter narrows the board and is kept in the querystring', async (
   await expect(page).toHaveURL(`${boardOf(project)}&card=${cardB.id}`);
 });
 
-test('a board opened with a card in the querystring is narrowed, every stage still having its column', async ({ page, request }) => {
+test('a board opened with a card in the querystring is narrowed, every stage still having its group', async ({ page, request }) => {
   const { project, cardB, onB } = await seedProjectWithTwoCards(request, Date.now());
 
   await page.goto(`${boardOf(project)}&card=${cardB.id}`);
@@ -192,8 +242,8 @@ test('a merged ticket stays on the board as done, with nothing left to advance',
   await page.goto(boardOf(project));
   const stored = await getTask(request, ticket.id);
 
-  await expect(column(page, 'merged').locator('.js-flow-tile.is-done', { hasText: ticket.title })).toBeVisible();
-  await expect(tile(page, ticket.title).locator('.js-flow-advance')).toHaveCount(0);
+  await expect(group(page, 'merged').locator('.js-flow-row.is-done', { hasText: ticket.title })).toBeVisible();
+  await expect(row(page, ticket.title).locator('.js-flow-advance')).toHaveCount(0);
   expect(stored.status).toBe('done');
 });
 

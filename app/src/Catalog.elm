@@ -468,7 +468,7 @@ compareMaybeLast a b =
 
 controlLabel : String -> List (Html msg) -> Html msg
 controlLabel name body =
-    label [ class "inline-flex items-center gap-2 text-caption text-em" ] (text name :: body)
+    label [ class "inline-flex items-center gap-2 min-w-0 max-w-full text-caption text-em" ] (text name :: body)
 
 
 searchControl : (String -> msg) -> String -> Html msg
@@ -557,7 +557,7 @@ selectControl name toMsg options current =
 
 selectInput : (String -> msg) -> List (Html msg) -> Html msg
 selectInput toMsg options =
-    select [ class "input w-auto text-ui py-2 pl-3 pr-10", onInput toMsg ] options
+    select [ class "input w-auto min-w-0 max-w-full truncate text-ui py-2 pl-3 pr-10", onInput toMsg ] options
 
 
 

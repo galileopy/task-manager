@@ -7482,7 +7482,7 @@ var $author$project$Catalog$controlLabel = F2(
 			$elm$html$Html$label,
 			_List_fromArray(
 				[
-					$elm$html$Html$Attributes$class('inline-flex items-center gap-2 text-caption text-em')
+					$elm$html$Html$Attributes$class('inline-flex items-center gap-2 min-w-0 max-w-full text-caption text-em')
 				]),
 			A2(
 				$elm$core$List$cons,
@@ -7528,7 +7528,7 @@ var $author$project$Catalog$selectInput = F2(
 			$elm$html$Html$select,
 			_List_fromArray(
 				[
-					$elm$html$Html$Attributes$class('input w-auto text-ui py-2 pl-3 pr-10'),
+					$elm$html$Html$Attributes$class('input w-auto min-w-0 max-w-full truncate text-ui py-2 pl-3 pr-10'),
 					$elm$html$Html$Events$onInput(toMsg)
 				]),
 			options);

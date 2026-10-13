@@ -3,22 +3,17 @@
 
 port module Flow exposing (main)
 
-{-| The Flow board: one project's staged tickets, one column per flow stage.
+{-| The Flow board: one project's staged tickets, grouped by flow stage.
 
 The bucket pages answer "what do I do today"; this one answers "where is each
 ticket of this project". Rows come from `GET /api/v1/flow?project=`, which sends
 one column per stage — empty ones too, so the board's shape never depends on
-what happens to be in flight. The page keeps no copy of the stage list: columns
-render in the order they arrive, and the stage after a column is read from the
-payload's `flowStages`.
+what happens to be in flight. The page keeps no copy of the stage list: groups
+render in the order the columns arrive, and the stage after one is read from
+the payload's `flowStages`.
 
-Each ticket is a compact tile rather than a catalog-table row: a column is too
-narrow for the table's cells, and a tile only needs to say what the ticket is,
-which card it belongs to, whether someone other than the stage's own default
-is holding it up, and how to move it on.
-
-The header above the columns is the whole project's progress, whatever card
-narrows them, and counts the open tasks with no stage as not started.
+The header above the board is the whole project's progress, whatever card
+narrows it, and counts the open tasks with no stage as not started.
 
 The project and the card filter both live in the address bar (`?project=`,
 `&card=`), the card through the `pushQuery` port, so a refresh or a copied link
@@ -29,8 +24,8 @@ reopens the same board.
 import Api
 import Browser
 import Catalog
-import Html exposing (Html, a, button, div, h1, h2, li, ol, p, section, span, text, ul)
-import Html.Attributes exposing (attribute, class, classList, disabled, href, style, title, type_)
+import Html exposing (Html, a, button, div, h1, h2, li, ol, p, section, span, table, tbody, td, text, th, tr, ul)
+import Html.Attributes exposing (attribute, class, classList, colspan, disabled, href, style, title, type_)
 import Html.Events exposing (onClick)
 import Http
 import Json.Decode as D
@@ -422,8 +417,8 @@ boardView state project =
 
             Nothing ->
                 Ui.hiddenBannerView
-        , div [ class "flow-board js-flow-board" ]
-            (List.map (columnView state) state.payload.columns)
+        , table [ class "flow-board js-flow-board" ]
+            (List.map (stageGroupView state) state.payload.columns)
         ]
 
 
@@ -629,7 +624,7 @@ progressEntries entries =
         (List.map
             (\entry ->
                 li []
-                    ([ span [ class "flow-tile-id" ] [ text (String.left 8 entry.uuid) ], text (" " ++ entry.description) ]
+                    ([ span [ class "flow-ticket-id" ] [ text (String.left 8 entry.uuid) ], text (" " ++ entry.description) ]
                         ++ (entry.mr |> Maybe.map mergeRequestView |> Maybe.withDefault [])
                     )
             )
@@ -655,23 +650,31 @@ approvalsBadge approvals =
             [ text (String.fromInt approvals.left ++ " of " ++ String.fromInt approvals.required ++ " approvals left") ]
 
 
-columnView : State -> Column -> Html Msg
-columnView state column =
+stageGroupView : State -> Column -> Html Msg
+stageGroupView state column =
     let
         next =
             stageAfter column.stage state.payload.flowStages
     in
-    section [ class "flow-column js-flow-column", attribute "data-stage" column.stage ]
-        [ Html.header [ class "flow-column-head" ]
-            [ h2 [ class "flow-column-title js-flow-stage" ] [ text column.stage ]
-            , span [ class "flow-count js-flow-count" ] [ text (String.fromInt (List.length column.tickets)) ]
+    tbody [ class "flow-group js-flow-group", attribute "data-stage" column.stage ]
+        (tr [ class "flow-group-head" ]
+            [ th [ colspan rowCellCount ]
+                [ h2 [ class "flow-group-title js-flow-stage" ] [ text column.stage ]
+                , span [ class "flow-count js-flow-count" ] [ text (String.fromInt (List.length column.tickets)) ]
+                ]
             ]
-        , if List.isEmpty column.tickets then
-            p [ class "flow-empty" ] [ text "Nothing here." ]
+            :: (if List.isEmpty column.tickets then
+                    [ tr [] [ td [ class "flow-empty", colspan rowCellCount ] [ text "Nothing here." ] ] ]
 
-          else
-            ol [ class "flow-tiles" ] (List.map (tileView state next) column.tickets)
-        ]
+                else
+                    List.map (ticketRow state next) column.tickets
+               )
+        )
+
+
+rowCellCount : Int
+rowCellCount =
+    3
 
 
 {-| The stage an Advance moves a ticket to; the last stage has nowhere to go. -}
@@ -689,8 +692,8 @@ stageAfter stage stages =
                 stageAfter stage rest
 
 
-tileView : State -> Maybe String -> Ticket -> Html Msg
-tileView state next ticket =
+ticketRow : State -> Maybe String -> Ticket -> Html Msg
+ticketRow state next ticket =
     let
         t =
             ticket.task
@@ -698,23 +701,27 @@ tileView state next ticket =
         closed =
             isClosed ticket
     in
-    li
-        [ class "flow-tile js-flow-tile"
+    tr
+        [ class "flow-row js-flow-row"
         , classList [ ( "is-done", closed ), ( "is-blocked", ticket.blocked ) ]
         , attribute "data-uuid" t.uuid
         ]
-        [ span [ class "flow-tile-title desc" ] [ text t.desc ]
-        , div [ class "flow-tile-meta" ]
-            [ span [ class "flow-tile-id" ] [ text t.shortUuid ]
-            , projectChip t.project
-            , cardLink state.payload.cards ticket.cardUuid
+        [ td [ class "flow-row-ticket" ]
+            [ span [ class "flow-row-title desc" ] [ text t.desc ]
+            , div [ class "flow-row-meta" ]
+                [ span [ class "flow-ticket-id" ] [ text t.shortUuid ]
+                , projectChip t.project
+                , cardLink state.payload.cards ticket.cardUuid
+                ]
             ]
-        , blockedBadge ticket
-        , if closed then
-            text ""
+        , td [ class "flow-row-status" ] [ blockedBadge ticket ]
+        , td [ class "flow-row-action" ]
+            [ if closed then
+                text ""
 
-          else
-            advanceButton state.busyId next t.uuid
+              else
+                advanceButton state.busyId next t.uuid
+            ]
         ]
 
 
@@ -734,8 +741,8 @@ cardLink : List Card -> Maybe String -> Html msg
 cardLink cards cardUuid =
     case cardUuid |> Maybe.andThen (\uuid -> List.head (List.filter (\c -> c.uuid == uuid) cards)) of
         Just card ->
-            -- The name truncates in a narrow column; the title keeps it readable.
-            a [ class "flow-tile-card js-flow-card", href ("/card.html?id=" ++ card.uuid), title card.desc ] [ text card.desc ]
+            -- The name truncates in a narrow row; the title keeps it readable.
+            a [ class "flow-row-card js-flow-card", href ("/card.html?id=" ++ card.uuid), title card.desc ] [ text card.desc ]
 
         Nothing ->
             text ""
@@ -744,7 +751,7 @@ cardLink cards cardUuid =
 blockedBadge : Ticket -> Html msg
 blockedBadge ticket =
     if ticket.blocked then
-        span [ class "pill warn justify-self-start js-flow-blocked" ]
+        span [ class "pill warn js-flow-blocked" ]
             [ text ("Blocked on " ++ Maybe.withDefault "someone" ticket.task.waitingOn) ]
 
     else
