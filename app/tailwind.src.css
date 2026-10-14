@@ -628,6 +628,43 @@
     @apply opacity-30 cursor-default;
   }
 
+  /* Below phone width a row's five cells cannot share 360px, and a table
+     grows to fit them, so the page scrolls sideways. Each row becomes a
+     wrapping line instead: the text cells take a full line each, title first,
+     and the buttons share the line below. */
+  .task-table,
+  .task-table tbody {
+    @apply max-[720px]:block;
+  }
+
+  .task-table tr {
+    @apply max-[720px]:flex max-[720px]:flex-wrap max-[720px]:items-center max-[720px]:gap-2 max-[720px]:py-3 max-[720px]:[border-bottom:1px_solid_var(--color-rule)];
+  }
+
+  .task-table td {
+    @apply max-[720px]:block max-[720px]:p-0 max-[720px]:border-0 max-[720px]:min-w-0 max-[720px]:max-w-full;
+  }
+
+  /* .c-move's 1% width only means "shrink to content" inside a table. */
+  .task-table .c-move {
+    @apply max-[720px]:w-auto;
+  }
+
+  .task-table .c-desc {
+    @apply max-[720px]:order-[-2] max-[720px]:basis-full max-[720px]:[overflow-wrap:anywhere];
+  }
+
+  .task-table .c-meta,
+  .task-table .c-outcome,
+  .task-table .c-next {
+    @apply max-[720px]:order-[-1] max-[720px]:basis-full max-[720px]:[overflow-wrap:anywhere];
+  }
+
+  .task-table .c-meta:empty,
+  .task-table .c-outcome:empty {
+    @apply max-[720px]:hidden;
+  }
+
   /* Success feedback: the button turns green and reads "copied" only after the
      real clipboard write resolves (gated via the copyDone port). */
   .copy-id.is-copied {
