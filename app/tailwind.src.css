@@ -898,7 +898,7 @@
     @apply bg-transparent;
   }
 
-  .flow-row.is-done .flow-row-title {
+  .flow-row.is-done .flow-ticket-title {
     @apply line-through text-fg-2;
   }
 
@@ -906,11 +906,11 @@
     @apply w-full;
   }
 
-  .flow-row-title {
+  .flow-ticket-title {
     @apply block text-note font-semibold text-strong leading-[1.35];
   }
 
-  .flow-row-meta {
+  .flow-ticket-meta {
     @apply flex flex-wrap items-center gap-2 mt-1 text-caption text-fg-2;
   }
 
@@ -918,7 +918,7 @@
     @apply font-mono text-muted;
   }
 
-  .flow-row-card {
+  .flow-ticket-card {
     @apply no-underline hover:underline truncate max-w-full;
   }
 
@@ -935,6 +935,77 @@
   .flow-group th,
   .flow-group td {
     @apply max-[720px]:block;
+  }
+
+  /* Lanes scroll sideways rather than squeeze: every stage is always shown,
+     and squeezed lanes make a busy board unreadable. Below phone width they
+     stack, since a sideways scroll there hides all but one. */
+  .flow-lanes {
+    @apply grid grid-flow-col auto-cols-[minmax(200px,1fr)] gap-4 items-start overflow-x-auto pb-2 max-[720px]:grid-flow-row max-[720px]:auto-cols-auto max-[720px]:overflow-x-visible;
+  }
+
+  .flow-lane {
+    @apply flex flex-col border border-solid border-rule rounded-2 bg-bg-soft overflow-hidden;
+  }
+
+  .flow-lane-head {
+    @apply flex justify-between items-center gap-3 py-3 px-4 bg-bg-2;
+    border-bottom: 1px solid var(--color-rule);
+  }
+
+  .flow-lane-title {
+    @apply m-0 text-label font-semibold tracking-label leading-label uppercase text-strong;
+  }
+
+  .flow-lane .flow-empty {
+    @apply m-3 py-4 px-3 text-center border border-dashed border-rule rounded-2;
+  }
+
+  /* An <ol> for order, not for list styling. */
+  .flow-tiles {
+    @apply grid grid-cols-[minmax(0,1fr)] gap-3 m-0 p-3 list-none;
+  }
+
+  .flow-tile {
+    @apply grid grid-cols-[minmax(0,1fr)] gap-2 m-0 p-3 bg-bg border border-solid border-rule rounded-2 [overflow-wrap:anywhere];
+    box-shadow: var(--shadow-md);
+  }
+
+  .flow-tile.is-blocked {
+    @apply [border-left:3px_solid_var(--color-warn)];
+  }
+
+  .flow-tile.is-done {
+    @apply bg-transparent shadow-none;
+  }
+
+  .flow-tile.is-done .flow-ticket-title {
+    @apply line-through text-fg-2;
+  }
+
+  .flow-tile .pill.warn,
+  .flow-tile .flow-advance {
+    @apply justify-self-start;
+  }
+
+  .flow-view-toggle {
+    @apply inline-flex;
+  }
+
+  .flow-view-toggle .btn {
+    @apply py-1 px-3 text-caption rounded-none;
+  }
+
+  .flow-view-toggle .btn:first-child {
+    @apply rounded-l-1;
+  }
+
+  .flow-view-toggle .btn:last-child {
+    @apply rounded-r-1 [border-left:0];
+  }
+
+  .flow-view-toggle .btn.is-active {
+    @apply bg-accent text-on-accent border-accent;
   }
 
   .flow-advance {

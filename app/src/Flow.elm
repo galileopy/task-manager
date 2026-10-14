@@ -15,9 +15,11 @@ the payload's `flowStages`.
 The header above the board is the whole project's progress, whatever card
 narrows it, and counts the open tasks with no stage as not started.
 
-The project and the card filter both live in the address bar (`?project=`,
-`&card=`), the card through the `pushQuery` port, so a refresh or a copied link
-reopens the same board.
+The board has two layouts: a list (one table, a row group per stage) and
+swimlanes (one lane per stage). The project, the card filter and the layout
+all live in the address bar (`?project=`, `&card=`, `&view=lanes`), the last
+two through the `pushQuery` port, so a refresh or a copied link reopens the
+same board.
 
 -}
 
@@ -110,7 +112,13 @@ type alias Payload =
 type alias Query =
     { project : Maybe String
     , card : Maybe String
+    , view : View
     }
+
+
+type View
+    = ListView
+    | LanesView
 
 
 type alias State =
@@ -163,7 +171,22 @@ queryFrom search =
     in
     { project = param "project" |> Maybe.andThen nonEmpty
     , card = param "card" |> Maybe.andThen nonEmpty
+    , view = viewFrom (param "view")
     }
+
+
+viewFrom : Maybe String -> View
+viewFrom raw =
+    if raw == Just lanesParam then
+        LanesView
+
+    else
+        ListView
+
+
+lanesParam : String
+lanesParam =
+    "lanes"
 
 
 nonEmpty : String -> Maybe String
@@ -192,6 +215,7 @@ type Msg
     | Advance String String
     | Advanced (Result Http.Error ())
     | ToggleStage String
+    | SetView View
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
@@ -234,6 +258,16 @@ update msg model =
             , Cmd.batch [ pushQuery (queryFor next), fetch next ]
             )
 
+        ( SetView layout, Loaded state ) ->
+            let
+                query =
+                    state.query
+
+                next =
+                    { query | view = layout }
+            in
+            ( Loaded { state | query = next }, pushQuery (queryFor next) )
+
         ( Advance uuid stage, Loaded state ) ->
             ( Loaded { state | busyId = Just uuid, banner = Nothing }
             , Api.setFlowStage Advanced uuid stage
@@ -254,14 +288,28 @@ withBanner state message =
     Loaded { state | busyId = Nothing, banner = Just (Ui.warn message) }
 
 
+{-| Only the page reads the view, so `fetch` sends `boardParams` alone. -}
 queryFor : Query -> String
 queryFor query =
-    encodeQuery
-        (List.filterMap identity
-            [ query.project |> Maybe.map (\name -> "project=" ++ Url.percentEncode name)
-            , query.card |> Maybe.map (\uuid -> "card=" ++ Url.percentEncode uuid)
-            ]
-        )
+    encodeQuery (boardParams query ++ viewParams query.view)
+
+
+boardParams : Query -> List String
+boardParams query =
+    List.filterMap identity
+        [ query.project |> Maybe.map (\name -> "project=" ++ Url.percentEncode name)
+        , query.card |> Maybe.map (\uuid -> "card=" ++ Url.percentEncode uuid)
+        ]
+
+
+viewParams : View -> List String
+viewParams layout =
+    case layout of
+        ListView ->
+            []
+
+        LanesView ->
+            [ "view=" ++ lanesParam ]
 
 
 encodeQuery : List String -> String
@@ -279,7 +327,7 @@ encodeQuery params =
 
 fetch : Query -> Cmd Msg
 fetch query =
-    Api.getTasks GotBoard payloadDecoder ("/api/v1/flow" ++ queryFor query)
+    Api.getTasks GotBoard payloadDecoder ("/api/v1/flow" ++ encodeQuery (boardParams query))
 
 
 payloadDecoder : D.Decoder Payload
@@ -417,8 +465,14 @@ boardView state project =
 
             Nothing ->
                 Ui.hiddenBannerView
-        , table [ class "flow-board js-flow-board" ]
-            (List.map (stageGroupView state) state.payload.columns)
+        , case state.query.view of
+            ListView ->
+                table [ class "flow-board js-flow-board" ]
+                    (List.map (stageGroupView state) state.payload.columns)
+
+            LanesView ->
+                div [ class "flow-lanes js-flow-board" ]
+                    (List.map (stageLaneView state) state.payload.columns)
         ]
 
 
@@ -431,6 +485,7 @@ toolbarView : State -> Html Msg
 toolbarView state =
     div [ class "toolbar" ]
         [ a [ class "btn ghost js-flow-all-projects", href "/flow.html" ] [ Ui.icon "arrow-left", text "All projects" ]
+        , viewToggle state.query.view
         , Catalog.selectControl "card"
             SetCard
             (( "", "All cards" ) :: List.map cardOption state.payload.cards)
@@ -438,6 +493,33 @@ toolbarView state =
         , span [ class "text-caption text-fg-2 js-flow-total" ]
             [ text (ticketCountLabel (List.sum (List.map (List.length << .tickets) state.payload.columns))) ]
         ]
+
+
+viewToggle : View -> Html Msg
+viewToggle current =
+    div [ class "flow-view-toggle js-flow-view", attribute "role" "group", attribute "aria-label" "view" ]
+        (List.map
+            (\( layout, label ) ->
+                button
+                    [ class "btn ghost"
+                    , classList [ ( "is-active", layout == current ) ]
+                    , type_ "button"
+                    , attribute "aria-pressed" (boolAttribute (layout == current))
+                    , onClick (SetView layout)
+                    ]
+                    [ text label ]
+            )
+            [ ( ListView, "List" ), ( LanesView, "Swimlanes" ) ]
+        )
+
+
+boolAttribute : Bool -> String
+boolAttribute flag =
+    if flag then
+        "true"
+
+    else
+        "false"
 
 
 {-| The option to show as chosen. `?card=` may hold a uuid prefix (the server
@@ -677,6 +759,25 @@ rowCellCount =
     3
 
 
+stageLaneView : State -> Column -> Html Msg
+stageLaneView state column =
+    let
+        next =
+            stageAfter column.stage state.payload.flowStages
+    in
+    section [ class "flow-lane js-flow-group", attribute "data-stage" column.stage ]
+        [ Html.header [ class "flow-lane-head" ]
+            [ h2 [ class "flow-lane-title js-flow-stage" ] [ text column.stage ]
+            , span [ class "flow-count js-flow-count" ] [ text (String.fromInt (List.length column.tickets)) ]
+            ]
+        , if List.isEmpty column.tickets then
+            p [ class "flow-empty" ] [ text "Nothing here." ]
+
+          else
+            ol [ class "flow-tiles" ] (List.map (ticketTile state next) column.tickets)
+        ]
+
+
 {-| The stage an Advance moves a ticket to; the last stage has nowhere to go. -}
 stageAfter : String -> List String -> Maybe String
 stageAfter stage stages =
@@ -694,35 +795,52 @@ stageAfter stage stages =
 
 ticketRow : State -> Maybe String -> Ticket -> Html Msg
 ticketRow state next ticket =
-    let
-        t =
-            ticket.task
-
-        closed =
-            isClosed ticket
-    in
     tr
         [ class "flow-row js-flow-row"
-        , classList [ ( "is-done", closed ), ( "is-blocked", ticket.blocked ) ]
-        , attribute "data-uuid" t.uuid
+        , classList [ ( "is-done", isClosed ticket ), ( "is-blocked", ticket.blocked ) ]
+        , attribute "data-uuid" ticket.task.uuid
         ]
-        [ td [ class "flow-row-ticket" ]
-            [ span [ class "flow-row-title desc" ] [ text t.desc ]
-            , div [ class "flow-row-meta" ]
-                [ span [ class "flow-ticket-id" ] [ text t.shortUuid ]
-                , projectChip t.project
-                , cardLink state.payload.cards ticket.cardUuid
-                ]
-            ]
+        [ td [ class "flow-row-ticket" ] [ ticketTitle ticket, ticketMeta state ticket ]
         , td [ class "flow-row-status" ] [ blockedBadge ticket ]
-        , td [ class "flow-row-action" ]
-            [ if closed then
-                text ""
-
-              else
-                advanceButton state.busyId next t.uuid
-            ]
+        , td [ class "flow-row-action" ] [ ticketAction state next ticket ]
         ]
+
+
+ticketTile : State -> Maybe String -> Ticket -> Html Msg
+ticketTile state next ticket =
+    li
+        [ class "flow-tile js-flow-row"
+        , classList [ ( "is-done", isClosed ticket ), ( "is-blocked", ticket.blocked ) ]
+        , attribute "data-uuid" ticket.task.uuid
+        ]
+        [ ticketTitle ticket
+        , ticketMeta state ticket
+        , blockedBadge ticket
+        , ticketAction state next ticket
+        ]
+
+
+ticketTitle : Ticket -> Html msg
+ticketTitle ticket =
+    span [ class "flow-ticket-title desc" ] [ text ticket.task.desc ]
+
+
+ticketMeta : State -> Ticket -> Html msg
+ticketMeta state ticket =
+    div [ class "flow-ticket-meta" ]
+        [ span [ class "flow-ticket-id" ] [ text ticket.task.shortUuid ]
+        , projectChip ticket.task.project
+        , cardLink state.payload.cards ticket.cardUuid
+        ]
+
+
+ticketAction : State -> Maybe String -> Ticket -> Html Msg
+ticketAction state next ticket =
+    if isClosed ticket then
+        text ""
+
+    else
+        advanceButton state.busyId next ticket.task.uuid
 
 
 projectChip : Maybe String -> Html msg
@@ -742,7 +860,7 @@ cardLink cards cardUuid =
     case cardUuid |> Maybe.andThen (\uuid -> List.head (List.filter (\c -> c.uuid == uuid) cards)) of
         Just card ->
             -- The name truncates in a narrow row; the title keeps it readable.
-            a [ class "flow-row-card js-flow-card", href ("/card.html?id=" ++ card.uuid), title card.desc ] [ text card.desc ]
+            a [ class "flow-ticket-card js-flow-card", href ("/card.html?id=" ++ card.uuid), title card.desc ] [ text card.desc ]
 
         Nothing ->
             text ""

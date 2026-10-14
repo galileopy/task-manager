@@ -19,6 +19,13 @@ const row = (page, title) => page.locator('.js-flow-row', { hasText: title });
 const titles = (page) => page.locator('.js-flow-row .desc');
 const boardOf = (project) => `/flow.html?project=${project}`;
 const listAdjacentPairs = (items) => items.slice(0, -1).map((item, i) => [item, items[i + 1]]);
+const viewButton = (page, name) => page.locator('.js-flow-view').getByRole('button', { name });
+const views = [{ name: 'List', query: '' }, { name: 'Swimlanes', query: '&view=lanes' }];
+
+function readGroupBoxes(page) {
+  return page.locator('.js-flow-group').evaluateAll((groups) =>
+    groups.map((g) => g.getBoundingClientRect()).map(({ left, top, bottom, width }) => ({ left, top, bottom, width })));
+}
 
 async function flowStages(request) {
   const res = await request.get('/api/v1/flow/stages');
@@ -85,8 +92,7 @@ test('the board is one column: stage groups stack in flow order, their tickets r
   // Act
   await page.goto(boardOf(project));
   await row(page, later.title).waitFor();
-  const groupBoxes = await page.locator('.js-flow-group').evaluateAll((groups) =>
-    groups.map((g) => g.getBoundingClientRect()).map(({ left, top, bottom, width }) => ({ left, top, bottom, width })));
+  const groupBoxes = await readGroupBoxes(page);
   const [upper, lower] = [await row(page, first.title).boundingBox(), await row(page, second.title).boundingBox()]
     .sort((a, b) => a.y - b.y);
 
@@ -174,22 +180,71 @@ test('a ticket waiting on someone other than its stage default shows as blocked'
   await expect(row(page, onAgent.title).locator('.js-flow-blocked')).toHaveCount(0);
 });
 
-test('Advance moves a ticket to the next stage, and the store follows', async ({ page, request }) => {
+for (const { name, query } of views) {
+  test(`Advance in ${name} moves a ticket to the next stage, and the store follows`, async ({ page, request }) => {
+    const stamp = Date.now();
+    const project = `flow${stamp}`;
+    const card = await seed.projectReference(request, `card ${stamp}`, project);
+    const ticket = await stagedChild(request, `advance ${stamp}`, card.id, project, 'refined');
+
+    await page.goto(`${boardOf(project)}${query}`);
+    await row(page, ticket.title).getByRole('button', { name: 'Advance to dispatched' }).click();
+
+    // UI: the row left refined for dispatched, and the view stayed.
+    await expect(group(page, 'dispatched').locator('.js-flow-row .desc')).toHaveText([ticket.title]);
+    await expect(group(page, 'refined').locator('.js-flow-row')).toHaveCount(0);
+    await expect(page).toHaveURL(`${boardOf(project)}${query}`);
+    // Store: the new stage, filed in the bucket it implies.
+    const stored = await getTask(request, ticket.id);
+    expect(stored.flowStage).toBe('dispatched');
+    expect(stored.status).toBe('waiting');
+  });
+}
+
+test('Swimlanes lays the stages side by side, and the choice is kept in the querystring', async ({ page, request }) => {
+  // Arrange
   const stamp = Date.now();
   const project = `flow${stamp}`;
   const card = await seed.projectReference(request, `card ${stamp}`, project);
-  const ticket = await stagedChild(request, `advance ${stamp}`, card.id, project, 'refined');
-
+  const ticket = await stagedChild(request, `lane ${stamp}`, card.id, project, 'refined');
   await page.goto(boardOf(project));
-  await row(page, ticket.title).getByRole('button', { name: 'Advance to dispatched' }).click();
 
-  // UI: the row left refined for dispatched.
-  await expect(group(page, 'dispatched').locator('.js-flow-row .desc')).toHaveText([ticket.title]);
-  await expect(group(page, 'refined').locator('.js-flow-row')).toHaveCount(0);
-  // Store: the new stage, filed in the bucket it implies.
-  const stored = await getTask(request, ticket.id);
-  expect(stored.flowStage).toBe('dispatched');
-  expect(stored.status).toBe('waiting');
+  // Act
+  await viewButton(page, 'Swimlanes').click();
+  await row(page, ticket.title).waitFor();
+  const groupBoxes = await readGroupBoxes(page);
+
+  // Assert
+  await expect(page).toHaveURL(`${boardOf(project)}&view=lanes`);
+  await expect(viewButton(page, 'Swimlanes')).toHaveAttribute('aria-pressed', 'true');
+  await expect(viewButton(page, 'List')).toHaveAttribute('aria-pressed', 'false');
+  for (const [left, right] of listAdjacentPairs(groupBoxes)) {
+    expect(right.top).toBe(left.top);
+    expect(right.left).toBeGreaterThanOrEqual(left.left + left.width - 1);
+  }
+  await expect(group(page, 'refined').locator('.js-flow-row .desc')).toHaveText([ticket.title]);
+  await expect(group(page, 'refined').locator('.js-flow-count')).toHaveText('1');
+});
+
+test('List on a swimlanes board goes back to one column and drops the view from the querystring', async ({ page, request }) => {
+  // Arrange
+  const stamp = Date.now();
+  const project = `flow${stamp}`;
+  const card = await seed.projectReference(request, `card ${stamp}`, project);
+  await stagedChild(request, `lane ${stamp}`, card.id, project, 'refined');
+  await page.goto(`${boardOf(project)}&view=lanes`);
+
+  // Act
+  await viewButton(page, 'List').click();
+  const groupBoxes = await readGroupBoxes(page);
+
+  // Assert
+  await expect(page).toHaveURL(boardOf(project));
+  await expect(viewButton(page, 'List')).toHaveAttribute('aria-pressed', 'true');
+  for (const [above, below] of listAdjacentPairs(groupBoxes)) {
+    expect(below.left).toBe(above.left);
+    expect(below.top).toBeGreaterThanOrEqual(above.bottom - 1);
+  }
 });
 
 async function seedProjectWithTwoCards(request, stamp) {
@@ -213,15 +268,18 @@ test('a project\'s board holds only its own tickets, and its card picker only it
   await expect(page.getByLabel('card').locator('option')).toHaveText(['All cards', `card A ${stamp} (1)`, `card B ${stamp} (1)`]);
 });
 
-test('the card filter narrows the board and is kept in the querystring', async ({ page, request }) => {
-  const { project, cardB, onB } = await seedProjectWithTwoCards(request, Date.now());
+for (const { name, query } of views) {
+  test(`the card filter narrows the board in ${name} and is kept in the querystring with the view`, async ({ page, request }) => {
+    const { project, cardB, onB } = await seedProjectWithTwoCards(request, Date.now());
 
-  await page.goto(boardOf(project));
-  await page.getByLabel('card').selectOption(cardB.id);
+    await page.goto(`${boardOf(project)}${query}`);
+    await page.getByLabel('card').selectOption(cardB.id);
 
-  await expect(titles(page)).toHaveText([onB.title]);
-  await expect(page).toHaveURL(`${boardOf(project)}&card=${cardB.id}`);
-});
+    await expect(titles(page)).toHaveText([onB.title]);
+    await expect(page).toHaveURL(`${boardOf(project)}&card=${cardB.id}${query}`);
+    await expect(viewButton(page, name)).toHaveAttribute('aria-pressed', 'true');
+  });
+}
 
 test('a board opened with a card in the querystring is narrowed, every stage still having its group', async ({ page, request }) => {
   const { project, cardB, onB } = await seedProjectWithTwoCards(request, Date.now());
