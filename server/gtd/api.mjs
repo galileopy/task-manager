@@ -14,6 +14,7 @@ import {
   ERR_INVALID_BUCKET,
   ERR_INVALID_STAGE,
   ERR_INVALID_MOVE,
+  ERR_INVALID_WINDOW,
   ERR_EMPTY_SPEC,
   ERR_BULK_TOO_LARGE,
   ERR_NOT_FLOW_TASK,
@@ -91,6 +92,8 @@ const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 const HTTP_SERVER_ERROR = 500;
 
+const QUERY_TRUE = 'true';
+
 // Service-level rejections that describe a caller mistake, not a fault here.
 const SERVICE_ERROR_STATUS = {
   [ERR_TASK_NOT_FOUND]: HTTP_NOT_FOUND,
@@ -103,6 +106,7 @@ const SERVICE_ERROR_STATUS = {
   [ERR_INVALID_BUCKET]: HTTP_BAD_REQUEST,
   [ERR_INVALID_STAGE]: HTTP_BAD_REQUEST,
   [ERR_INVALID_MOVE]: HTTP_BAD_REQUEST,
+  [ERR_INVALID_WINDOW]: HTTP_BAD_REQUEST,
   [ERR_EMPTY_SPEC]: HTTP_BAD_REQUEST,
   [ERR_BULK_TOO_LARGE]: HTTP_BAD_REQUEST,
   [ERR_NOT_FLOW_TASK]: HTTP_BAD_REQUEST,
@@ -239,6 +243,44 @@ function movePlacement({ before, after }) {
   return before != null ? { before } : { after };
 }
 
+function isReadThroughList(q) {
+  return q.status === STATUS.DONE || q.active === QUERY_TRUE
+    || q.completed_after !== undefined || q.completed_before !== undefined;
+}
+
+function toListQuery(q) {
+  return {
+    status: q.status === STATUS.DONE ? TW_STATUS.COMPLETED : TW_STATUS.PENDING,
+    active: q.active === QUERY_TRUE,
+    completedAfter: q.completed_after,
+    completedBefore: q.completed_before,
+  };
+}
+
+function filterTaskRecords(records, q) {
+  let items = records;
+  if (q.status) items = items.filter((t) => t.status === q.status);
+  if (q.context) items = items.filter((t) => t.context === q.context);
+  if (q.project_id) items = items.filter((t) => t.projectId === q.project_id);
+  else if (q.include_unscoped === QUERY_TRUE) items = items.filter((t) => !t.projectId);
+  // A leading prefix, like list_tasks — Taskwarrior left-matches `gtdparent:`.
+  if (q.gtdparent) items = items.filter((t) => (t.parentTaskId || '').startsWith(q.gtdparent));
+  if (q.due_before) items = items.filter((t) => t.dueAt && t.dueAt < q.due_before);
+  items = applyCapacityFilters(items, q);
+  const tagFilter = [].concat(q.tag || []);
+  if (tagFilter.length) items = items.filter((t) => tagFilter.every((tag) => t.tags.includes(tag)));
+  return filterBySearchTerms(items, q.search);
+}
+
+// A repeated `search` keeps a record matching any of its terms.
+function filterBySearchTerms(items, search) {
+  const needles = [].concat(search || []).map((term) => String(term).toLowerCase());
+  if (!needles.length) return items;
+  return items.filter((t) => needles.some((needle) =>
+    t.title.toLowerCase().includes(needle) ||
+    (t.notes || '').toLowerCase().includes(needle)));
+}
+
 export function registerGtdApi(app, { tasks, sidecar }) {
   const json = express.json();
   const r = express.Router();
@@ -250,6 +292,18 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     (await tasks.export([TW_CONTEXT_NONE, ...filter])).map(toTaskRecord);
 
   const pendingRecords = async () => exportRecords([TW_PENDING]);
+
+  // Done, started and windowed reads go through TaskService.list, the read behind
+  // list_tasks, so both transports agree on what "started" and "completed in a window" mean.
+  const loadTaskRecords = async (q) =>
+    (isReadThroughList(q) ? loadListedRecords(q) : loadAwakePendingRecords());
+
+  const loadListedRecords = async (q) => {
+    const records = (await tasks.list(toListQuery(q))).map(toTaskRecord);
+    return q.status === STATUS.DONE ? records : awakeRecords(records, Date.now());
+  };
+
+  const loadAwakePendingRecords = async () => awakeRecords(await pendingRecords(), Date.now());
 
   const getOne = async (id) => {
     const [tw] = await tasks.export([TW_CONTEXT_NONE, id]);
@@ -442,26 +496,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   }));
 
   r.get('/tasks', asyncRoute(async (req, res) => {
-    const now = Date.now();
-    const q = req.query;
-    let items = (await pendingRecords()).filter((t) => !isDeferredFuture(t, now));
-    if (q.status) items = items.filter((t) => t.status === q.status);
-    if (q.context) items = items.filter((t) => t.context === q.context);
-    if (q.project_id) items = items.filter((t) => t.projectId === q.project_id);
-    else if (q.include_unscoped === 'true') items = items.filter((t) => !t.projectId);
-    // A leading prefix, like list_tasks — Taskwarrior left-matches `gtdparent:`.
-    if (q.gtdparent) items = items.filter((t) => (t.parentTaskId || '').startsWith(q.gtdparent));
-    if (q.due_before) items = items.filter((t) => t.dueAt && t.dueAt < q.due_before);
-    items = applyCapacityFilters(items, q);
-    const tagFilter = [].concat(q.tag || []);
-    if (tagFilter.length) items = items.filter((t) => tagFilter.every((tag) => t.tags.includes(tag)));
-    if (q.search) {
-      const needle = String(q.search).toLowerCase();
-      items = items.filter((t) =>
-        (t.title || '').toLowerCase().includes(needle) ||
-        (t.notes || '').toLowerCase().includes(needle));
-    }
-    res.json(items);
+    res.json(filterTaskRecords(await loadTaskRecords(req.query), req.query));
   }));
 
   // GET one task by uuid (full or leading prefix). Registered after the literal
@@ -724,7 +759,7 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   const contextView = (c) => ({ id: c.id, label: c.label, sortOrder: c.sortOrder, archivedAt: c.archivedAt ?? null });
 
   r.get('/contexts', asyncRoute(async (req, res) => {
-    const includeArchived = req.query.include_archived === 'true';
+    const includeArchived = req.query.include_archived === QUERY_TRUE;
     const list = (await sidecar.getContexts())
       .filter((c) => includeArchived || !c.archivedAt)
       .sort((a, b) => a.sortOrder - b.sortOrder)

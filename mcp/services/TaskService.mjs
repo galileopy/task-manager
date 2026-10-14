@@ -387,6 +387,44 @@ function invalidMove(reason) {
   return err;
 }
 
+// Marks a rejected completion window — a bad request, so a transport answers 400.
+export const ERR_INVALID_WINDOW = 'INVALID_WINDOW';
+
+function invalidWindow(reason) {
+  const err = new Error(`completion window: ${reason}`);
+  err.code = ERR_INVALID_WINDOW;
+  return err;
+}
+
+// Anything else is refused rather than handed to Taskwarrior, which would lex
+// `project:x` as a filter.
+const WINDOW_BOUND = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/;
+
+function buildCompletionWindowFilter({ status, completedAfter, completedBefore }) {
+  const bounds = [['end.after', completedAfter], ['end.before', completedBefore]]
+    .filter(([, value]) => value !== undefined);
+  if (!bounds.length) return [];
+  if (status !== STATUS.COMPLETED) {
+    throw invalidWindow(`it reads completed tasks only (a deleted task carries an end date too), so the status must be ${STATUS.COMPLETED}`);
+  }
+  for (const [, value] of bounds) assertWindowBound(value);
+  return bounds.map(([attr, value]) => `${attr}:${value}`);
+}
+
+function assertWindowBound(value) {
+  if (!WINDOW_BOUND.test(String(value))) throw invalidWindow(`${value} is not an ISO date (YYYY-MM-DD) or date-time (YYYY-MM-DDTHH:MM[:SS])`);
+}
+
+function toNeedles(search) {
+  return [].concat(search).map((term) => String(term).toLowerCase());
+}
+
+function matchesAnyTerm(task, needles) {
+  const texts = [task.description || '', ...(task.annotations || []).map((a) => a.description || '')]
+    .map((text) => text.toLowerCase());
+  return needles.some((needle) => texts.some((text) => text.includes(needle)));
+}
+
 function invalidBucket(verb, buckets) {
   const err = new Error(`${verb}: bucket must be one of ${[...buckets].join(', ')}`);
   err.code = ERR_INVALID_BUCKET;
@@ -719,10 +757,14 @@ export class TaskService {
   /**
    * List tasks, filtered and shaped for a caller that must not dump the whole
    * store. On top of the Taskwarrior-side filters (`status`/`project`/`tag`):
-   *   - `search`  — case-insensitive substring; keeps a task whose description
-   *                 OR any annotation matches. Applied in-process (TW's own
-   *                 `/regex/` search is column-config-dependent and not what we
-   *                 want here).
+   *   - `search`  — case-insensitive substring, or an array of them; keeps a
+   *                 task whose description OR any annotation matches any term.
+   *                 Applied in-process (TW's own `/regex/` search is
+   *                 column-config-dependent and not what we want here).
+   *   - `active`  — only started tasks, whatever bucket they sit in.
+   *   - `completedAfter` / `completedBefore` — a completion window, each bound
+   *                 exclusive (Taskwarrior's `end.after` / `end.before`). Needs
+   *                 `status: completed`.
    *   - `offset`  — skip this many after sorting, so a capped list can page
    *                 instead of silently dropping everything past `limit`.
    *   - `limit`   — max returned. Ranking is a STABLE urgency-desc sort with a
@@ -735,8 +777,11 @@ export class TaskService {
    *                 that is not uuid-shaped matches nothing, as in get(), so it
    *                 can't be lexed as an arbitrary filter.
    */
-  async list({ status = STATUS.PENDING, project, tag, search, gtdparent, offset = 0, limit, fields } = {}) {
-    const filter = [];
+  async list({
+    status = STATUS.PENDING, project, tag, search, gtdparent, active, completedAfter, completedBefore,
+    offset = 0, limit, fields,
+  } = {}) {
+    const filter = [RC_CONTEXT_NONE, ...buildCompletionWindowFilter({ status, completedAfter, completedBefore })];
     if (status && status !== STATUS.ALL) filter.push(`status:${status}`);
     if (project) filter.push(`project:${project}`);
     if (gtdparent !== undefined) {
@@ -751,13 +796,11 @@ export class TaskService {
     // a Boolean value", and `tags.word:` splits on hyphens so it is not exact.
     if (tag) tasks = tasks.filter((t) => (t.tags || []).includes(tag));
 
+    if (active) tasks = tasks.filter((t) => t.start);
+
     if (search) {
-      const needle = String(search).toLowerCase();
-      tasks = tasks.filter((t) => {
-        if ((t.description || '').toLowerCase().includes(needle)) return true;
-        return (t.annotations || []).some((a) =>
-          (a.description || '').toLowerCase().includes(needle));
-      });
+      const needles = toNeedles(search);
+      tasks = tasks.filter((t) => matchesAnyTerm(t, needles));
     }
 
     // Stable rank: urgency desc, uuid asc as the tiebreak. Without this the
