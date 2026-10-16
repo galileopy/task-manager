@@ -336,6 +336,47 @@ test('the row menu opens the project page', async ({ page, request }) => {
   );
 });
 
+test('the archive icon archives a project that has no tasks', async ({ page, request }) => {
+  // Arrange
+  const name = `proj-empty-${Date.now()}`;
+  await createProject(request, name, 'nothing filed yet');
+  await page.goto('/projects.html');
+
+  // Act
+  await page.getByRole('button', { name: `Archive ${name}` }).click();
+  await page.getByRole('status').waitFor();
+  const archived = await listArchived(request);
+
+  // Assert
+  await expect(page.getByRole('status')).toContainText(`Archived ${name}.`);
+  await expect(gridRow(page, name)).toHaveCount(0);
+  expect(archived).toEqual([{ project: name, count: 0 }]);
+});
+
+test('?status=archived opens on the Archived filter', async ({ page, request }) => {
+  const name = `proj-shelved-${Date.now()}`;
+  await createProject(request, name, 'shelved');
+  await archiveProject(request, name);
+
+  await page.goto('/projects.html?status=archived');
+
+  await expect(segment(page, 'Archived')).toHaveAttribute('aria-pressed', 'true');
+  await expect(archivedRow(page, name)).toBeVisible();
+});
+
+test('the row menu links to the project\'s edit page', async ({ page, request }) => {
+  const name = `proj-menu.sub-${Date.now()}`;
+  await createProject(request, name, 'an outcome');
+  await page.goto('/projects.html');
+
+  await page.getByRole('button', { name: `Actions for ${name}` }).click();
+
+  await expect(gridRow(page, name).getByRole('link', { name: 'Edit project' })).toHaveAttribute(
+    'href',
+    `/new-project.html?project=${encodeURIComponent(name)}`,
+  );
+});
+
 test('New project opens its own page', async ({ page }) => {
   await page.goto('/projects.html');
 

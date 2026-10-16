@@ -51,6 +51,7 @@ export const SERVER_INSTRUCTIONS = [
   '   off every list, its recurring series stopped); restore_project brings it back.',
   '   list_projects { archived: true } lists the archived ones.',
   '   create_project starts one, filing its first next action so it is not stuck.',
+  '   rename_project renames one with its subprojects.',
   'modify_task is the general edit (title, project, tags, dates, UDAs — not flowstage).',
   '',
   '# Reference cards and chains',

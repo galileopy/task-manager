@@ -1497,4 +1497,9 @@
   .created-card {
     @apply max-w-xl;
   }
+
+  /* Edit mode's archive step two: its own line under the form's actions. */
+  .archive-confirm {
+    @apply flex flex-wrap items-center gap-3 basis-full min-w-0;
+  }
 }

@@ -125,7 +125,7 @@ export function buildProject(slug, projects, records, nowMs) {
  */
 export function allProjectSlugs(projects, records, archived = []) {
   const hidden = new Set(archived);
-  const slugs = new Set(Object.keys(projects).filter((slug) => !hidden.has(slug)));
+  const slugs = new Set(Object.keys(projects).filter((slug) => !hidden.has(slug) && !projects[slug].archivedAt));
   for (const t of records) if (t.projectId) slugs.add(t.projectId);
   return [...slugs].sort((a, b) => a.localeCompare(b));
 }

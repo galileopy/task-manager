@@ -50,7 +50,7 @@ const SCHEMA = `
   );
   CREATE TABLE IF NOT EXISTS projects (
     slug TEXT PRIMARY KEY, name TEXT, outcome TEXT, status TEXT,
-    review_cadence_days INTEGER, last_reviewed_at TEXT
+    review_cadence_days INTEGER, last_reviewed_at TEXT, archived_at TEXT
   );
   CREATE TABLE IF NOT EXISTS events (
     id TEXT PRIMARY KEY, task_id TEXT, project_id TEXT, type TEXT NOT NULL,
@@ -85,7 +85,25 @@ const rowToProject = (r) => ({
   status: r.status,
   reviewCadenceDays: r.review_cadence_days,
   lastReviewedAt: r.last_reviewed_at,
+  archivedAt: r.archived_at,
 });
+
+// `CREATE TABLE IF NOT EXISTS` leaves a table from an older build as it was, so
+// a column added since is added here.
+const ADDED_COLUMNS = [['projects', 'archived_at', 'TEXT']];
+
+function addMissingColumns(db) {
+  for (const [table, column, type] of ADDED_COLUMNS) {
+    const present = db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === column);
+    if (!present) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+  }
+}
+
+// Compared by prefix rather than LIKE, since a slug may hold the LIKE wildcard `_`.
+const SUBPROJECT_WHERE = 'substr(slug, 1, ?) = ?';
+const buildSubprojectArgs = (slug) => [slug.length + 1, `${slug}.`];
+const PROJECT_TREE_WHERE = `slug = ? OR ${SUBPROJECT_WHERE}`;
+const buildProjectTreeArgs = (slug) => [slug, ...buildSubprojectArgs(slug)];
 
 export class Sidecar {
   #dbPath;
@@ -114,6 +132,7 @@ export class Sidecar {
     await mkdir(dirname(this.#dbPath), { recursive: true });
     const db = new DatabaseSync(this.#dbPath);
     db.exec(SCHEMA);
+    addMissingColumns(db);
     this.#db = db;
     await this.#importOnce();
     return db;
@@ -307,23 +326,49 @@ export class Sidecar {
       const existing = this.#db.prepare('SELECT * FROM projects WHERE slug = ?').get(slug);
       const meta = existing
         ? rowToProject(existing)
-        : { name: slug, outcome: null, status: PROJECT_STATUS_ACTIVE, reviewCadenceDays: DEFAULT_REVIEW_CADENCE_DAYS, lastReviewedAt: null };
+        : { name: slug, outcome: null, status: PROJECT_STATUS_ACTIVE, reviewCadenceDays: DEFAULT_REVIEW_CADENCE_DAYS, lastReviewedAt: null, archivedAt: null };
       if (outcome !== undefined) meta.outcome = outcome;
       if (status !== undefined) meta.status = status;
       if (reviewCadenceDays !== undefined) meta.reviewCadenceDays = reviewCadenceDays;
       if (markReviewedNow) meta.lastReviewedAt = new Date().toISOString();
       const finalSlug = renamedTo || slug;
       if (renamedTo) meta.name = renamedTo;
-      if (renamedTo && renamedTo !== slug) this.#db.prepare('DELETE FROM projects WHERE slug = ?').run(slug);
+      if (renamedTo && renamedTo !== slug) {
+        this.#db.prepare('DELETE FROM projects WHERE slug = ?').run(slug);
+        this.#renameSubprojects(slug, renamedTo);
+      }
       this.#db
         .prepare(
-          'INSERT INTO projects(slug, name, outcome, status, review_cadence_days, last_reviewed_at) VALUES (?, ?, ?, ?, ?, ?) ' +
+          'INSERT INTO projects(slug, name, outcome, status, review_cadence_days, last_reviewed_at, archived_at) VALUES (?, ?, ?, ?, ?, ?, ?) ' +
             'ON CONFLICT(slug) DO UPDATE SET name = excluded.name, outcome = excluded.outcome, status = excluded.status, ' +
-            'review_cadence_days = excluded.review_cadence_days, last_reviewed_at = excluded.last_reviewed_at',
+            'review_cadence_days = excluded.review_cadence_days, last_reviewed_at = excluded.last_reviewed_at, archived_at = excluded.archived_at',
         )
-        .run(finalSlug, meta.name, meta.outcome, meta.status, meta.reviewCadenceDays, meta.lastReviewedAt);
+        .run(finalSlug, meta.name, meta.outcome, meta.status, meta.reviewCadenceDays, meta.lastReviewedAt, meta.archivedAt);
       this.#insertEvent({ projectId: finalSlug, type: markReviewedNow ? 'project_reviewed' : 'project_edited', payload: {} });
       return { id: finalSlug, ...meta };
+    });
+  }
+
+  #renameSubprojects(from, to) {
+    const subprojects = this.#db.prepare(`SELECT slug FROM projects WHERE ${SUBPROJECT_WHERE}`).all(...buildSubprojectArgs(from));
+    for (const { slug } of subprojects) {
+      const renamed = to + slug.slice(from.length);
+      this.#db.prepare('UPDATE projects SET slug = ?, name = ? WHERE slug = ?').run(renamed, renamed, slug);
+    }
+  }
+
+  /**
+   * A project with no task exists only here, so this is what archives it.
+   * Answers how many rows it marked.
+   */
+  async setProjectArchived(slug, archived) {
+    await this.#open();
+    return this.#tx(() => {
+      const archivedAt = archived ? new Date().toISOString() : null;
+      const { changes } = this.#db
+        .prepare(`UPDATE projects SET archived_at = ? WHERE ${PROJECT_TREE_WHERE}`)
+        .run(archivedAt, ...buildProjectTreeArgs(slug));
+      return Number(changes);
     });
   }
 

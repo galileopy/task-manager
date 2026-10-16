@@ -47,7 +47,10 @@
         });
       }
 
-      Elm.Projects.init({ node: document.getElementById('elm-projects') });
+      Elm.Projects.init({
+        node: document.getElementById('elm-projects'),
+        flags: { search: window.location.search },
+      });
     </script>
   </body>
 </html>

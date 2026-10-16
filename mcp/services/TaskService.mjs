@@ -129,6 +129,7 @@ const FILTER_OPEN = ['(', `status:${STATUS.PENDING}`, 'or', `status:${STATUS.WAI
 // `until` passed — an archived series is resumed from either.
 const FILTER_SERIES = ['(', `status:${STATUS.RECURRING}`, 'or', `status:${STATUS.DELETED}`, ')'];
 const isSeriesTemplate = (task) => Boolean(task.recur) && !task.parent;
+const FILTER_OPEN_OR_SERIES = ['(', ...FILTER_OPEN, 'or', `status:${STATUS.RECURRING}`, ')'];
 // The annotation that keeps a series' own end date while archiving overwrites it.
 const SERIES_UNTIL_NOTE = 'archived-until:';
 
@@ -1909,7 +1910,7 @@ export class TaskService {
   }
 
   async #listArchivedProjects() {
-    const tasks = await this.export([RC_GC_OFF, PLUS_ARCHIVED, '(', ...FILTER_OPEN, 'or', `status:${STATUS.RECURRING}`, ')']);
+    const tasks = await this.export([RC_GC_OFF, PLUS_ARCHIVED, ...FILTER_OPEN_OR_SERIES]);
     const counts = {};
     for (const t of tasks) {
       const p = t.project || NO_PROJECT;
@@ -1939,6 +1940,36 @@ export class TaskService {
   }
 
   /**
+   * Subprojects move with it (`api.sub` → `gateway.sub`); completed work keeps
+   * the name it was done under. Matched in-process, as archiving is, since
+   * `project:api` would also take `api-utilities`.
+   */
+  async renameProject(project, to) {
+    const from = parseProjectName(project);
+    const name = parseNewProjectName(to);
+    if (await this.#isProjectInUse(name)) throw projectExists(name);
+    const rows = await this.#loadRenamableRows(from);
+    await this.#moveToProject(rows, from, name);
+    return { project: from, to: name, tasks: rows.length };
+  }
+
+  async #loadRenamableRows(project) {
+    return [
+      ...await this.#loadProjectRows(project, [RC_GC_OFF, ...FILTER_OPEN_OR_SERIES]),
+      ...await this.#loadProjectRows(project, [RC_GC_OFF, PLUS_ARCHIVED, ...FILTER_OPEN_OR_SERIES]),
+    ];
+  }
+
+  async #loadProjectRows(project, filter) {
+    const rows = await this.export([RC_CONTEXT_NONE, ...filter]);
+    return rows.filter((t) => isInProject(t, project));
+  }
+
+  async #moveToProject(rows, from, to) {
+    for (const t of rows) await this.modify(t.uuid, { project: to + t.project.slice(from.length) });
+  }
+
+  /**
    * Archive a project: every open task of it and its subprojects is tagged
    * `archived` — out of every list, keeping its bucket so a restore returns it
    * there — and every recurring series in it is stopped. Taskwarrior cannot
@@ -1964,11 +1995,6 @@ export class TaskService {
 
   async #loadProjectSeries(project, filter) {
     return (await this.#loadProjectRows(project, filter)).filter(isSeriesTemplate);
-  }
-
-  async #loadProjectRows(project, filter) {
-    const rows = await this.export([RC_CONTEXT_NONE, ...filter]);
-    return rows.filter((t) => isInProject(t, project));
   }
 
   async #stopSeries(template) {

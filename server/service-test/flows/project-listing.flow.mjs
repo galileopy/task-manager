@@ -17,6 +17,18 @@ export async function seedProject({ api }, fields) {
   return created.body;
 }
 
+export async function seedArchivedMetaProject(ctx, fields) {
+  await seedProject(ctx, fields);
+  const archived = await ctx.api.archiveProject(fields.name);
+  if (archived.status !== 200) throw new Error(`POST /api/v1/projects/${fields.name}/archive did not archive it`);
+}
+
+export async function seedPrefixedProjects({ mcp }) {
+  await addTask(mcp, { description: 'own work', project: 'api', tags: ['next'] });
+  await addTask(mcp, { description: 'sub work', project: 'api.sub', tags: ['someday'] });
+  await addTask(mcp, { description: 'neighbour work', project: 'api-utilities', tags: ['next'] });
+}
+
 export async function seedReviewedProject(ctx, name) {
   await seedProject(ctx, { name });
   const reviewed = await ctx.api.patchProject(name, { markReviewedNow: true });

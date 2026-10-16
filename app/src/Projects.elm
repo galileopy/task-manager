@@ -15,7 +15,12 @@ with no outcome.
 
 A row's box icon archives the project in one click, and the banner that reports
 it offers Undo, which restores it. The row's ⋯ menu holds the rest ("Open
-project"). New projects are made on their own page, `/new-project.html`.
+project", "Edit project"). New projects are made, and existing ones edited, on
+their own page, `/new-project.html` (`?project=<id>` to edit).
+
+`?status=<segment>` opens the page on a status filter (`active`, `on_hold`,
+`dropped`, `completed`, `all` or `archived`), which is how the edit page lands
+the user on Archived after archiving.
 -}
 
 import Api
@@ -86,21 +91,67 @@ type alias State =
 
 
 type Model
-    = Loading
+    = Loading Segment
     | Failed String
     | Loaded State
 
 
-init : () -> ( Model, Cmd Msg )
-init _ =
-    ( Loading, fetchProjects GotProjects )
+type alias Flags =
+    { search : String }
 
 
-initialState : List Project -> State
-initialState projects =
+init : Flags -> ( Model, Cmd Msg )
+init flags =
+    ( Loading (segmentFrom flags.search), fetchProjects GotProjects )
+
+
+{-| Parse `?status=<segment>` out of the raw querystring flag; anything else
+opens on Active. -}
+segmentFrom : String -> Segment
+segmentFrom search =
+    search
+        |> String.dropLeft 1
+        |> String.split "&"
+        |> List.filterMap
+            (\pair ->
+                case String.split "=" pair of
+                    [ "status", raw ] ->
+                        segmentNamed raw
+
+                    _ ->
+                        Nothing
+            )
+        |> List.head
+        |> Maybe.withDefault (WithStatus "active")
+
+
+segmentNamed : String -> Maybe Segment
+segmentNamed name =
+    case name of
+        "all" ->
+            Just AllProjects
+
+        "archived" ->
+            Just ArchivedProjects
+
+        _ ->
+            List.filterMap
+                (\( segment, _ ) ->
+                    if segment == WithStatus name then
+                        Just segment
+
+                    else
+                        Nothing
+                )
+                segments
+                |> List.head
+
+
+initialState : Segment -> List Project -> State
+initialState segment projects =
     { projects = projects
     , archived = []
-    , segment = WithStatus "active"
+    , segment = segment
     , stat = Nothing
     , query = ""
     , columns = ProjectTable.defaultColumns
@@ -145,8 +196,8 @@ type Msg
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case ( msg, model ) of
-        ( GotProjects (Ok projects), Loading ) ->
-            ( Loaded (initialState projects), Cmd.batch [ fetchArchived, Task.perform GotNow Time.now ] )
+        ( GotProjects (Ok projects), Loading segment ) ->
+            ( Loaded (initialState segment projects), Cmd.batch [ fetchArchived, Task.perform GotNow Time.now ] )
 
         ( GotProjects (Err err), _ ) ->
             ( Failed (Api.httpErrorLabel err), Cmd.none )
@@ -271,40 +322,50 @@ toggleMember x set =
         Set.insert x set
 
 
-{-| A project with no open task and no series has nothing to move, so its row
-stays where it was; the banner says so rather than reporting a success. -}
+{-| Any 200 archived the project: one with no open task and no series is
+archived by its metadata alone, so the banner then names no counts. -}
 archivedNotice : Result Http.Error ArchiveResult -> Notice
 archivedNotice result =
     case result of
         Ok moved ->
-            if moved.tasks == 0 && moved.series == 0 then
-                Note (Ui.warn ("Nothing to archive: " ++ moved.project ++ " has no open tasks."))
+            ArchivedNote moved.project
+                (if moved.tasks == 0 && moved.series == 0 then
+                    "Archived " ++ moved.project ++ "."
 
-            else
-                ArchivedNote moved.project
-                    ("Archived "
-                        ++ moved.project
-                        ++ ": "
-                        ++ movedLabel moved
-                        ++ " left every list."
-                    )
+                 else
+                    "Archived " ++ moved.project ++ ": " ++ movedLabel moved ++ " left every list."
+                )
 
         Err err ->
-            Note (Ui.warn (Api.httpErrorLabel err))
+            Note (Ui.warn (archiveErrorLabel "archive" err))
 
 
 restoredNotice : Result Http.Error ArchiveResult -> Notice
 restoredNotice result =
     case result of
         Ok moved ->
-            if moved.tasks == 0 && moved.series == 0 then
-                Note (Ui.warn ("Nothing to restore: " ++ moved.project ++ " has no archived tasks."))
+            Note
+                (Ui.success
+                    (if moved.tasks == 0 && moved.series == 0 then
+                        "Restored " ++ moved.project ++ "."
 
-            else
-                Note (Ui.success ("Restored " ++ moved.project ++ " (" ++ movedLabel moved ++ ")."))
+                     else
+                        "Restored " ++ moved.project ++ " (" ++ movedLabel moved ++ ")."
+                    )
+                )
 
         Err err ->
-            Note (Ui.warn (Api.httpErrorLabel err))
+            Note (Ui.warn (archiveErrorLabel "restore" err))
+
+
+archiveErrorLabel : String -> Http.Error -> String
+archiveErrorLabel verb err =
+    case err of
+        Http.BadStatus 404 ->
+            "There is no such project to " ++ verb ++ "."
+
+        _ ->
+            Api.httpErrorLabel err
 
 
 movedLabel : ArchiveResult -> String
@@ -482,7 +543,7 @@ archiveResultDecoder =
 view : Model -> Html Msg
 view model =
     case model of
-        Loading ->
+        Loading _ ->
             div [ class "toolbar" ] [ Html.strong [] [ text "Loading…" ] ]
 
         Failed message ->
@@ -694,12 +755,19 @@ rowActions state p =
             [ Ui.icon "dots" ]
         , if state.menuOpen == Just p.id then
             div [ class "menu-pop" ]
-                [ Html.a [ class "menu-item", href (ProjectTable.projectHref p.id) ] [ text "Open project" ] ]
+                [ Html.a [ class "menu-item", href (ProjectTable.projectHref p.id) ] [ text "Open project" ]
+                , Html.a [ class "menu-item", href (editHref p.id) ] [ text "Edit project" ]
+                ]
 
           else
             text ""
         ]
     ]
+
+
+editHref : String -> String
+editHref projectId =
+    "/new-project.html?project=" ++ Url.percentEncode projectId
 
 
 gridFooter : State -> List Project -> Html Msg
@@ -791,7 +859,7 @@ subscriptions model =
             Sub.none
 
 
-main : Program () Model Msg
+main : Program Flags Model Msg
 main =
     Browser.element
         { init = init

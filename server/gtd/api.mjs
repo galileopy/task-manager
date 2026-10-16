@@ -142,6 +142,15 @@ function parseNewProjectMeta(body) {
   return meta;
 }
 
+function parseProjectEdit(body) {
+  return {
+    outcome: body.outcome,
+    status: body.status === undefined ? undefined : parseProjectStatus(body.status),
+    reviewCadenceDays: body.reviewCadenceDays === undefined ? undefined : parseReviewCadenceDays(body.reviewCadenceDays),
+    markReviewedNow: body.markReviewedNow,
+  };
+}
+
 function parseProjectStatus(status) {
   if (!PROJECT_STATUSES.includes(status)) {
     throw httpError(HTTP_BAD_REQUEST, `status must be one of ${PROJECT_STATUSES.join(', ')}`);
@@ -160,6 +169,14 @@ function parseReviewCadenceDays(days) {
 function toProjectListRow(project, work) {
   const { tasks: _omit, ...rest } = project;
   return { ...rest, openTasks: work?.count ?? 0, buckets: work?.buckets ?? emptyBuckets() };
+}
+
+function mergeArchivedMetaOnly(withTasks, projectMeta) {
+  const listed = new Set(withTasks.map((p) => p.project));
+  const metaOnly = Object.entries(projectMeta)
+    .filter(([slug, meta]) => meta.archivedAt && !listed.has(slug))
+    .map(([slug]) => ({ project: slug, count: 0 }));
+  return [...withTasks, ...metaOnly].sort((a, b) => a.project.localeCompare(b.project));
 }
 
 function toCreatedProjectView(project, created, nextAction) {
@@ -775,20 +792,25 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   // Parity for list_projects { archived: true }. Registered ahead of
   // /projects/:id, which would otherwise take "archived" as a slug.
   r.get('/projects/archived', asyncRoute(async (_req, res) => {
-    res.json(await tasks.projects({ archived: true }));
+    const [withTasks, projectMeta] = await Promise.all([tasks.projects({ archived: true }), sidecar.getProjects()]);
+    res.json(mergeArchivedMetaOnly(withTasks, projectMeta));
   }));
 
   // Parity for archive_project / restore_project.
+  const setProjectArchived = async (slug, archived) => {
+    const result = archived ? await tasks.archiveProject(slug) : await tasks.restoreProject(slug);
+    const rows = await sidecar.setProjectArchived(result.project, archived);
+    if (!result.tasks && !result.series && !rows) throw httpError(HTTP_NOT_FOUND, `no project ${result.project}`);
+    await recordProjectEvent(archived ? EVENT_PROJECT_ARCHIVED : EVENT_PROJECT_RESTORED, result);
+    return result;
+  };
+
   r.post('/projects/:id/archive', asyncRoute(async (req, res) => {
-    const result = await tasks.archiveProject(req.params.id);
-    await recordProjectEvent(EVENT_PROJECT_ARCHIVED, result);
-    res.json(result);
+    res.json(await setProjectArchived(req.params.id, true));
   }));
 
   r.post('/projects/:id/restore', asyncRoute(async (req, res) => {
-    const result = await tasks.restoreProject(req.params.id);
-    await recordProjectEvent(EVENT_PROJECT_RESTORED, result);
-    res.json(result);
+    res.json(await setProjectArchived(req.params.id, false));
   }));
 
   r.get('/projects/:id', asyncRoute(async (req, res) => {
@@ -810,24 +832,20 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.status(HTTP_CREATED).json(toCreatedProjectView(project, created, nextAction));
   }));
 
+  // Tasks move before the metadata, so a name TaskService refuses leaves both
+  // halves as they were.
+  const renameProjectTasks = async (slug, name) => {
+    if (!name || name === slug) return null;
+    await assertNoProjectMeta(name);
+    return (await tasks.renameProject(slug, name)).to;
+  };
+
   r.patch('/projects/:id', json, asyncRoute(async (req, res) => {
     const slug = req.params.id;
     const body = req.body || {};
-    // A rename cascades onto every task carrying the old project name (the
-    // task-side change); the sidecar op then moves the metadata + logs the event.
-    let renamedTo = null;
-    if (body.name && body.name !== slug) {
-      const affected = await tasks.export([TW_CONTEXT_NONE, TW_PENDING, `project:${slug}`]);
-      for (const tw of affected) await tasks.modify(tw.uuid, { project: body.name });
-      renamedTo = body.name;
-    }
-    res.json(await sidecar.updateProject(slug, {
-      outcome: body.outcome,
-      status: body.status,
-      reviewCadenceDays: body.reviewCadenceDays,
-      markReviewedNow: body.markReviewedNow,
-      renamedTo,
-    }));
+    const edit = parseProjectEdit(body);
+    const renamedTo = await renameProjectTasks(slug, body.name);
+    res.json(await sidecar.updateProject(slug, { ...edit, renamedTo }));
   }));
 
   // =========================================================================

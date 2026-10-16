@@ -15,10 +15,20 @@ action is filed as a `+next` task in the project, so it does not start stuck.
 
 Once created, the form gives way to a confirmation with the ways on: open the
 project, create another, or go back to the list.
+
+Opened as `?project=<id>`, the same form edits that project instead
+(`GET /api/v1/projects/:id`): its name splits back into parent and leaf, every
+status is on offer, and "Save changes" sends `PATCH /api/v1/projects/:id` with
+only the fields that changed — a changed name renames the project, its tasks and
+subprojects with it. The first-next-action field is gone, since a project's
+actions are managed on its own page. Edit mode also archives the project (two
+steps, then off to the Projects page's Archived filter) or, when it is already
+archived, restores it.
 -}
 
 import Api
 import Browser
+import Browser.Navigation as Nav
 import Html exposing (Html, a, aside, button, div, form, h2, input, label, nav, option, p, section, select, span, text, textarea)
 import Html.Attributes exposing (attribute, class, classList, disabled, for, href, id, placeholder, selected, type_, value)
 import Html.Events exposing (onClick, onInput, onSubmit)
@@ -26,10 +36,16 @@ import Http
 import Json.Decode as D
 import Json.Encode as E
 import ProjectTable
+import Ui
+import Url
 
 
 
 -- MODEL
+
+
+type alias Flags =
+    { search : String }
 
 
 type alias Draft =
@@ -46,18 +62,38 @@ type alias Created =
     { id : String, hasNext : Bool }
 
 
+{-| The project being edited, as the server holds it: the draft the form
+started from (to tell what changed) and its current next action, for the
+preview. -}
+type alias Original =
+    { id : String, draft : Draft, nextAction : Maybe String }
+
+
+type Mode
+    = Create
+    | Edit Original
+
+
+type Finished
+    = WasCreated Created
+    | WasSaved String
+
+
 type alias State =
     { live : List String
     , archived : List String
+    , mode : Mode
     , draft : Draft
-    , created : Maybe Created
-    , error : Maybe String
+    , finished : Maybe Finished
+    , notice : Maybe Ui.Banner
     , busy : Bool
+    , confirmArchive : Bool
     }
 
 
 type Model
-    = Loading
+    = Loading (Maybe String)
+    | LoadingProject String (List String)
     | Failed String
     | Loaded State
 
@@ -67,9 +103,47 @@ emptyDraft =
     { name = "", parent = "", outcome = "", next = "", status = "active", cadence = 7 }
 
 
-init : () -> ( Model, Cmd Msg )
-init _ =
-    ( Loading, Api.getTasks GotLive (D.list (D.field "id" D.string)) "/api/v1/projects" )
+init : Flags -> ( Model, Cmd Msg )
+init flags =
+    ( Loading (projectFrom flags.search), Api.getTasks GotLive (D.list (D.field "id" D.string)) projectsUrl )
+
+
+{-| Parse `?project=<id>` out of the raw querystring flag. -}
+projectFrom : String -> Maybe String
+projectFrom search =
+    search
+        |> String.dropLeft 1
+        |> String.split "&"
+        |> List.filterMap
+            (\pair ->
+                case String.split "=" pair of
+                    [ "project", raw ] ->
+                        Url.percentDecode raw
+
+                    _ ->
+                        Nothing
+            )
+        |> List.filter ((/=) "")
+        |> List.head
+
+
+initialState : List String -> Mode -> State
+initialState live mode =
+    { live = live
+    , archived = []
+    , mode = mode
+    , draft =
+        case mode of
+            Create ->
+                emptyDraft
+
+            Edit original ->
+                original.draft
+    , finished = Nothing
+    , notice = Nothing
+    , busy = False
+    , confirmArchive = False
+    }
 
 
 
@@ -78,6 +152,7 @@ init _ =
 
 type Msg
     = GotLive (Result Http.Error (List String))
+    | GotProject (Result Http.Error Original)
     | GotArchived (Result Http.Error (List String))
     | SetName String
     | SetParent String
@@ -88,18 +163,32 @@ type Msg
     | SetCadenceText String
     | Submit
     | GotCreated (Result Http.Error Created)
+    | GotSaved (Result Http.Error String)
     | CreateAnother
+    | AskArchive
+    | CancelArchive
+    | ConfirmArchive
+    | GotArchiveWrite (Result Http.Error ())
+    | Restore
+    | GotRestored (Result Http.Error ())
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case ( msg, model ) of
-        ( GotLive (Ok live), Loading ) ->
-            ( Loaded { live = live, archived = [], draft = emptyDraft, created = Nothing, error = Nothing, busy = False }
-            , Api.getTasks GotArchived (D.list (D.field "project" D.string)) "/api/v1/projects/archived"
-            )
+        ( GotLive (Ok live), Loading Nothing ) ->
+            ( Loaded (initialState live Create), fetchArchived )
+
+        ( GotLive (Ok live), Loading (Just projectId) ) ->
+            ( LoadingProject projectId live, fetchProject projectId )
 
         ( GotLive (Err err), _ ) ->
+            ( Failed (Api.httpErrorLabel err), Cmd.none )
+
+        ( GotProject (Ok original), LoadingProject _ live ) ->
+            ( Loaded (initialState live (Edit original)), fetchArchived )
+
+        ( GotProject (Err err), _ ) ->
             ( Failed (Api.httpErrorLabel err), Cmd.none )
 
         ( _, Loaded state ) ->
@@ -113,14 +202,14 @@ updateLoaded : Msg -> State -> ( State, Cmd Msg )
 updateLoaded msg state =
     let
         edit f =
-            ( { state | draft = f state.draft, error = Nothing }, Cmd.none )
+            ( { state | draft = f state.draft, notice = Nothing }, Cmd.none )
     in
     case msg of
         GotArchived (Ok archived) ->
             ( { state | archived = archived }, Cmd.none )
 
         GotArchived (Err err) ->
-            ( { state | error = Just (Api.httpErrorLabel err) }, Cmd.none )
+            ( { state | notice = Just (Ui.warn (Api.httpErrorLabel err)) }, Cmd.none )
 
         SetName v ->
             edit (\d -> { d | name = v })
@@ -153,34 +242,113 @@ updateLoaded msg state =
                     ( state, Cmd.none )
 
         Submit ->
-            case nameCheck state of
-                Filed full ->
-                    ( { state | busy = True, error = Nothing }, createProject full state.draft )
+            case submitCmd state of
+                Just cmd ->
+                    ( { state | busy = True, notice = Nothing }, cmd )
 
-                _ ->
+                Nothing ->
                     ( state, Cmd.none )
 
         GotCreated (Ok created) ->
-            ( { state | busy = False, created = Just created, live = created.id :: state.live }, Cmd.none )
+            ( { state | busy = False, finished = Just (WasCreated created), live = created.id :: state.live }, Cmd.none )
 
         GotCreated (Err err) ->
-            ( { state | busy = False, error = Just (createErrorLabel (fullName state.draft) err) }, Cmd.none )
+            ( { state | busy = False, notice = Just (Ui.warn (writeErrorLabel (fullName state.draft) err)) }, Cmd.none )
+
+        GotSaved (Ok savedId) ->
+            ( { state | busy = False, finished = Just (WasSaved savedId) }, Cmd.none )
+
+        GotSaved (Err err) ->
+            ( { state | busy = False, notice = Just (Ui.warn (writeErrorLabel (fullName state.draft) err)) }, Cmd.none )
 
         CreateAnother ->
-            ( { state | created = Nothing, draft = emptyDraft }, Cmd.none )
+            ( { state | finished = Nothing, draft = emptyDraft }, Cmd.none )
+
+        AskArchive ->
+            ( { state | confirmArchive = True, notice = Nothing }, Cmd.none )
+
+        CancelArchive ->
+            ( { state | confirmArchive = False }, Cmd.none )
+
+        ConfirmArchive ->
+            withOriginal state (\o -> ( { state | busy = True, confirmArchive = False }, archiveWrite GotArchiveWrite o.id "archive" ))
+
+        GotArchiveWrite (Ok ()) ->
+            ( state, Nav.load "/projects.html?status=archived" )
+
+        GotArchiveWrite (Err err) ->
+            withOriginal state (\o -> ( { state | busy = False, notice = Just (Ui.warn (archiveErrorLabel "archive" o.id err)) }, Cmd.none ))
+
+        Restore ->
+            withOriginal state (\o -> ( { state | busy = True, notice = Nothing }, archiveWrite GotRestored o.id "restore" ))
+
+        GotRestored (Ok ()) ->
+            withOriginal state
+                (\o ->
+                    ( { state
+                        | busy = False
+                        , archived = List.filter ((/=) o.id) state.archived
+                        , notice = Just (Ui.success ("Restored " ++ o.id ++ ". It is back on the Projects page."))
+                      }
+                    , Cmd.none
+                    )
+                )
+
+        GotRestored (Err err) ->
+            withOriginal state (\o -> ( { state | busy = False, notice = Just (Ui.warn (archiveErrorLabel "restore" o.id err)) }, Cmd.none ))
 
         _ ->
             ( state, Cmd.none )
 
 
-createErrorLabel : String -> Http.Error -> String
-createErrorLabel name err =
+withOriginal : State -> (Original -> ( State, Cmd Msg )) -> ( State, Cmd Msg )
+withOriginal state f =
+    case state.mode of
+        Edit original ->
+            f original
+
+        Create ->
+            ( state, Cmd.none )
+
+
+{-| The write the primary button sends, if the form is in a state to send one:
+a create, or an edit that changes something. -}
+submitCmd : State -> Maybe (Cmd Msg)
+submitCmd state =
+    case ( nameCheck state, state.mode ) of
+        ( Filed full, Create ) ->
+            Just (createProject full state.draft)
+
+        ( Filed full, Edit original ) ->
+            case changes original full state.draft of
+                [] ->
+                    Nothing
+
+                fields ->
+                    Just (saveProject original.id fields)
+
+        _ ->
+            Nothing
+
+
+writeErrorLabel : String -> Http.Error -> String
+writeErrorLabel name err =
     case err of
         Http.BadStatus 409 ->
             name ++ " already exists."
 
         Http.BadStatus 400 ->
             "The server refused this project. Check its name."
+
+        _ ->
+            Api.httpErrorLabel err
+
+
+archiveErrorLabel : String -> String -> Http.Error -> String
+archiveErrorLabel verb projectId err =
+    case err of
+        Http.BadStatus 404 ->
+            "There is no project " ++ projectId ++ " to " ++ verb ++ "."
 
         _ ->
             Api.httpErrorLabel err
@@ -204,6 +372,18 @@ fullName draft =
                 draft.parent ++ "." ++ slug
 
 
+{-| The inverse of `fullName`: a stored name split at its last dot into the
+parent it is filed inside and its own leaf name. -}
+splitName : String -> ( String, String )
+splitName full =
+    case List.reverse (String.split "." full) of
+        leaf :: ((_ :: _) as parentSegments) ->
+            ( String.join "." (List.reverse parentSegments), leaf )
+
+        _ ->
+            ( "", full )
+
+
 type NameCheck
     = Unnamed
     | Taken String
@@ -219,11 +399,14 @@ nameCheck state =
 
         lower =
             String.toLower full
+
+        others =
+            List.filter (not << isSelf state.mode) (state.live ++ state.archived)
     in
     if full == "" then
         Unnamed
 
-    else if List.any (\n -> String.toLower n == lower) (state.live ++ state.archived) then
+    else if List.any (\n -> String.toLower n == lower) others then
         Taken full
 
     else if not (validName full) then
@@ -233,6 +416,17 @@ nameCheck state =
         Filed full
 
 
+{-| The edited project's own name is not a clash with itself. -}
+isSelf : Mode -> String -> Bool
+isSelf mode name =
+    case mode of
+        Edit original ->
+            String.toLower name == String.toLower original.id
+
+        Create ->
+            False
+
+
 {-| Mirrors the server's name rule, which checks it again. -}
 validName : String -> Bool
 validName name =
@@ -240,14 +434,97 @@ validName name =
         |> List.all (\segment -> segment /= "" && String.all (\c -> Char.isAlphaNum c || c == '_' || c == '-') segment)
 
 
+{-| The projects the name can be filed inside. An edited project cannot move
+inside itself or one of its own subprojects, and the parent it already has is
+on offer even when that parent has no row of its own. -}
+parentOptions : State -> List String
+parentOptions state =
+    let
+        withinSelf name =
+            case state.mode of
+                Edit original ->
+                    name == original.id || String.startsWith (original.id ++ ".") name
+
+                Create ->
+                    False
+
+        offered =
+            List.filter (not << withinSelf) state.live
+    in
+    List.sort
+        (if state.draft.parent == "" || List.member state.draft.parent offered then
+            offered
+
+         else
+            state.draft.parent :: offered
+        )
+
+
+{-| The PATCH body an edit sends: only the fields that differ from what the
+server holds. A cleared outcome is sent as null. -}
+changes : Original -> String -> Draft -> List ( String, E.Value )
+changes original full draft =
+    let
+        was =
+            original.draft
+
+        outcome =
+            String.trim draft.outcome
+    in
+    List.concat
+        [ when (full /= original.id) ( "name", E.string full )
+        , when (outcome /= String.trim was.outcome)
+            ( "outcome"
+            , if outcome == "" then
+                E.null
+
+              else
+                E.string outcome
+            )
+        , when (draft.status /= was.status) ( "status", E.string draft.status )
+        , when (draft.cadence /= was.cadence) ( "reviewCadenceDays", E.int draft.cadence )
+        ]
+
+
+when : Bool -> a -> List a
+when keep x =
+    if keep then
+        [ x ]
+
+    else
+        []
+
+
 
 -- HTTP
+
+
+projectsUrl : String
+projectsUrl =
+    "/api/v1/projects"
+
+
+{-| A project id may carry dots and anything else a name can, so it is encoded
+as one path segment. -}
+projectUrl : String -> String
+projectUrl projectId =
+    projectsUrl ++ "/" ++ Url.percentEncode projectId
+
+
+fetchArchived : Cmd Msg
+fetchArchived =
+    Api.getTasks GotArchived (D.list (D.field "project" D.string)) (projectsUrl ++ "/archived")
+
+
+fetchProject : String -> Cmd Msg
+fetchProject projectId =
+    Api.getTasks GotProject originalDecoder (projectUrl projectId)
 
 
 createProject : String -> Draft -> Cmd Msg
 createProject full draft =
     Http.post
-        { url = "/api/v1/projects"
+        { url = projectsUrl
         , body =
             Http.jsonBody
                 (E.object
@@ -260,6 +537,28 @@ createProject full draft =
                     )
                 )
         , expect = Http.expectJson GotCreated createdDecoder
+        }
+
+
+saveProject : String -> List ( String, E.Value ) -> Cmd Msg
+saveProject projectId fields =
+    Http.request
+        { method = "PATCH"
+        , headers = []
+        , url = projectUrl projectId
+        , body = Http.jsonBody (E.object fields)
+        , expect = Http.expectJson GotSaved (D.field "id" D.string)
+        , timeout = Nothing
+        , tracker = Nothing
+        }
+
+
+archiveWrite : (Result Http.Error () -> Msg) -> String -> String -> Cmd Msg
+archiveWrite toMsg projectId action =
+    Http.post
+        { url = projectUrl projectId ++ "/" ++ action
+        , body = Http.emptyBody
+        , expect = Http.expectWhatever toMsg
         }
 
 
@@ -280,6 +579,26 @@ createdDecoder =
         (D.field "nextAction" (D.nullable D.value) |> D.map ((/=) Nothing))
 
 
+originalDecoder : D.Decoder Original
+originalDecoder =
+    D.map5
+        (\projectId outcome status cadence nextAction ->
+            let
+                ( parent, leaf ) =
+                    splitName projectId
+            in
+            { id = projectId
+            , draft = { name = leaf, parent = parent, outcome = Maybe.withDefault "" outcome, next = "", status = status, cadence = cadence }
+            , nextAction = nextAction
+            }
+        )
+        (D.field "id" D.string)
+        (D.field "outcome" (D.nullable D.string))
+        (D.field "status" D.string)
+        (D.field "reviewCadenceDays" D.int)
+        (D.field "nextAction" (D.nullable (D.field "title" D.string)))
+
+
 
 -- VIEW
 
@@ -287,26 +606,39 @@ createdDecoder =
 view : Model -> Html Msg
 view model =
     case model of
-        Loading ->
-            div [ class "toolbar" ] [ Html.strong [] [ text "Loading…" ] ]
-
-        Failed message ->
-            div [ class "banner warn" ] [ text message ]
-
         Loaded state ->
             div [ class "stack" ]
                 [ nav [ class "breadcrumb", attribute "aria-label" "Breadcrumb" ]
                     [ a [ href "/projects.html" ] [ text "Projects" ]
                     , span [ attribute "aria-hidden" "true" ] [ text "/" ]
-                    , span [ attribute "aria-current" "page" ] [ text "New project" ]
+                    , span [ attribute "aria-current" "page" ] [ text (pageTitle state.mode) ]
                     ]
-                , case state.created of
-                    Just created ->
+                , case state.finished of
+                    Just (WasCreated created) ->
                         createdView created
+
+                    Just (WasSaved savedId) ->
+                        savedView savedId
 
                     Nothing ->
                         formView state
                 ]
+
+        Failed message ->
+            div [ class "banner warn" ] [ text message ]
+
+        _ ->
+            div [ class "toolbar" ] [ Html.strong [] [ text "Loading…" ] ]
+
+
+pageTitle : Mode -> String
+pageTitle mode =
+    case mode of
+        Create ->
+            "New project"
+
+        Edit _ ->
+            "Edit project"
 
 
 formView : State -> Html Msg
@@ -318,15 +650,10 @@ formView state =
         check =
             nameCheck state
 
-        canCreate =
-            case check of
-                Filed _ ->
-                    not state.busy
-
-                _ ->
-                    False
+        canSubmit =
+            not state.busy && submitCmd state /= Nothing
     in
-    form [ class "new-project", onSubmit Submit, attribute "aria-label" "New project" ]
+    form [ class "new-project", onSubmit Submit, attribute "aria-label" (pageTitle state.mode) ]
         [ div [ class "new-project-fields" ]
             [ div [ class "field" ]
                 [ label [ for "np-name", class "eyebrow" ] [ text "Project name" ]
@@ -340,12 +667,12 @@ formView state =
                     , attribute "autocomplete" "off"
                     ]
                     []
-                , div [ class "flex flex-wrap items-center gap-3" ]
-                    [ label [ class "inline-flex items-center gap-2 text-caption text-fg-2" ]
+                , div [ class "flex flex-wrap items-center gap-3 min-w-0" ]
+                    [ label [ class "inline-flex items-center gap-2 text-caption text-fg-2 min-w-0" ]
                         [ text "Inside"
-                        , select [ class "input pill-select", onInput SetParent, attribute "aria-label" "Parent project" ]
+                        , select [ class "input pill-select min-w-0", onInput SetParent, attribute "aria-label" "Parent project" ]
                             (option [ value "", selected (draft.parent == "") ] [ text "nothing (top level)" ]
-                                :: List.map (\p -> option [ value p, selected (draft.parent == p) ] [ text p ]) (List.sort state.live)
+                                :: List.map (\p -> option [ value p, selected (draft.parent == p) ] [ text p ]) (parentOptions state)
                             )
                         ]
                     , nameHint check
@@ -363,31 +690,17 @@ formView state =
                     []
                 , span [ class "text-caption text-fg-2" ] [ text "The outcome. Optional, but a project without one is hard to review." ]
                 ]
-            , div [ class "field" ]
-                [ label [ for "np-next", class "field-title" ] [ text "First next action" ]
-                , div [ class "next-input" ]
-                    [ span [ class "next-box", attribute "aria-hidden" "true" ] []
-                    , input [ id "np-next", value draft.next, onInput SetNext, placeholder "The very next physical step" ] []
-                    , span [ class "pill next-pill" ] [ text "+next" ]
-                    ]
-                , span
-                    [ class "text-caption"
-                    , classList [ ( "text-success", hasText draft.next ), ( "text-fg-2", not (hasText draft.next) ) ]
-                    ]
-                    [ text
-                        (if hasText draft.next then
-                            "Created as a +next task in the project."
+            , case state.mode of
+                Create ->
+                    nextActionField draft
 
-                         else
-                            "Optional. Without one, the project starts out stuck."
-                        )
-                    ]
-                ]
+                Edit _ ->
+                    text ""
             , div [ class "flex flex-wrap gap-7" ]
                 [ div [ class "field" ]
                     [ span [ id "np-status", class "field-title" ] [ text "Status" ]
                     , div [ class "segmented", attribute "role" "group", attribute "aria-labelledby" "np-status" ]
-                        (List.map (statusSegment draft.status) [ ( "active", "Active" ), ( "on_hold", "On hold" ) ])
+                        (List.map (statusSegment draft.status) (statusChoices state.mode))
                     ]
                 , div [ class "field" ]
                     [ span [ id "np-cadence", class "field-title" ] [ text "Review every" ]
@@ -410,19 +723,93 @@ formView state =
                         ]
                     ]
                 ]
-            , case state.error of
-                Just message ->
-                    div [ class "banner warn" ] [ text message ]
+            , case state.notice of
+                Just banner ->
+                    Ui.bannerView banner
 
                 Nothing ->
                     text ""
             , div [ class "new-project-actions" ]
-                [ button [ class "btn", type_ "submit", disabled (not canCreate) ] [ text "Create project" ]
-                , a [ class "btn ghost", href "/projects.html" ] [ text "Cancel" ]
-                ]
+                ([ button [ class "btn", type_ "submit", disabled (not canSubmit) ] [ text (submitLabel state.mode) ]
+                 , a [ class "btn ghost", href "/projects.html" ] [ text "Cancel" ]
+                 ]
+                    ++ (case state.mode of
+                            Edit original ->
+                                [ archiveControl state original ]
+
+                            Create ->
+                                []
+                       )
+                )
             ]
         , preview state
         ]
+
+
+submitLabel : Mode -> String
+submitLabel mode =
+    case mode of
+        Create ->
+            "Create project"
+
+        Edit _ ->
+            "Save changes"
+
+
+statusChoices : Mode -> List ( String, String )
+statusChoices mode =
+    case mode of
+        Create ->
+            [ ( "active", "Active" ), ( "on_hold", "On hold" ) ]
+
+        Edit _ ->
+            [ ( "active", "Active" ), ( "on_hold", "On hold" ), ( "completed", "Completed" ), ( "dropped", "Dropped" ) ]
+
+
+nextActionField : Draft -> Html Msg
+nextActionField draft =
+    div [ class "field" ]
+        [ label [ for "np-next", class "field-title" ] [ text "First next action" ]
+        , div [ class "next-input" ]
+            [ span [ class "next-box", attribute "aria-hidden" "true" ] []
+            , input [ id "np-next", value draft.next, onInput SetNext, placeholder "The very next physical step" ] []
+            , span [ class "pill next-pill" ] [ text "+next" ]
+            ]
+        , span
+            [ class "text-caption"
+            , classList [ ( "text-success", hasText draft.next ), ( "text-fg-2", not (hasText draft.next) ) ]
+            ]
+            [ text
+                (if hasText draft.next then
+                    "Created as a +next task in the project."
+
+                 else
+                    "Optional. Without one, the project starts out stuck."
+                )
+            ]
+        ]
+
+
+{-| Archive asks once more before it writes, since this page navigates away
+and has no Undo banner; an archived project offers Restore instead. Both act on
+the project as the server holds it, not on unsaved edits. -}
+archiveControl : State -> Original -> Html Msg
+archiveControl state original =
+    if List.member original.id state.archived then
+        button [ class "btn ghost ml-auto", type_ "button", disabled state.busy, onClick Restore ] [ text "Restore project" ]
+
+    else if state.confirmArchive then
+        div [ class "archive-confirm", attribute "role" "group", attribute "aria-label" "Confirm archive" ]
+            [ span [ class "text-caption text-fg-2" ]
+                [ text ("Archive " ++ original.id ++ "? Its open tasks leave every list and its recurring series stop.") ]
+            , div [ class "flex flex-wrap gap-3" ]
+                [ button [ class "btn danger", type_ "button", disabled state.busy, onClick ConfirmArchive ] [ text "Yes, archive" ]
+                , button [ class "btn ghost", type_ "button", onClick CancelArchive ] [ text "Keep it" ]
+                ]
+            ]
+
+    else
+        button [ class "btn ghost text-warn ml-auto", type_ "button", disabled state.busy, onClick AskArchive ] [ text "Archive project" ]
 
 
 statusSegment : String -> ( String, String ) -> Html Msg
@@ -534,16 +921,42 @@ preview state =
                 ]
             , div [ class "preview-facts" ]
                 [ span [ class "text-fg-2" ] [ text "Next action" ]
-                , if hasText draft.next then
-                    span [] [ text (String.trim draft.next) ]
-
-                  else
-                    span [ class "text-warn font-semibold" ] [ text "Stuck — no next action" ]
+                , previewNext state
                 , span [ class "text-fg-2" ] [ text "Review" ]
                 , span [] [ text ("every " ++ String.fromInt draft.cadence ++ " days") ]
                 ]
             ]
         ]
+
+
+{-| A new project's next action is the one typed into the form; an edited one's
+is the next action it already has. Only an active project is stuck without one,
+as the server counts it. -}
+previewNext : State -> Html Msg
+previewNext state =
+    let
+        nextAction =
+            case state.mode of
+                Create ->
+                    if hasText state.draft.next then
+                        Just (String.trim state.draft.next)
+
+                    else
+                        Nothing
+
+                Edit original ->
+                    original.nextAction
+    in
+    case nextAction of
+        Just title ->
+            span [] [ text title ]
+
+        Nothing ->
+            if state.draft.status == "active" then
+                span [ class "text-warn font-semibold" ] [ text "Stuck — no next action" ]
+
+            else
+                span [ class "text-fg-2" ] [ text "None" ]
 
 
 createdView : Created -> Html Msg
@@ -569,7 +982,21 @@ createdView created =
         ]
 
 
-main : Program () Model Msg
+savedView : String -> Html Msg
+savedView savedId =
+    section [ class "panel created-card", attribute "aria-label" "Project saved" ]
+        [ div [ class "body stack-tight" ]
+            [ h2 [ class "m-0 break-words" ] [ text ("Saved " ++ savedId) ]
+            , p [ class "m-0 text-fg-2" ] [ text "The Projects page shows it as it is now." ]
+            , div [ class "actions" ]
+                [ a [ class "btn", href (ProjectTable.projectHref savedId) ] [ text "Open project" ]
+                , a [ class "btn ghost", href "/projects.html" ] [ text "Back to projects" ]
+                ]
+            ]
+        ]
+
+
+main : Program Flags Model Msg
 main =
     Browser.element
         { init = init

@@ -152,6 +152,12 @@ export class TestMcpClient {
   createProjectExpectingError(args) {
     return this.#callExpectingError('create_project', args);
   }
+  renameProject(args) {
+    return this.#call('rename_project', args);
+  }
+  renameProjectExpectingError(args) {
+    return this.#callExpectingError('rename_project', args);
+  }
   // The ordered flow stages — MCP twin of GET /api/v1/flow/stages.
   listFlowStages() {
     return this.#call('list_flow_stages', {});

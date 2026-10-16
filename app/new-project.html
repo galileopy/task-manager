@@ -13,8 +13,8 @@
         <header class="page-header">
           <div class="stack-tight">
             <p class="text-muted text-label font-semibold tracking-label leading-label mb-2 uppercase">Task manager</p>
-            <h1>New project</h1>
-            <p class="text-fg-2">Name it, say what done looks like, and give it a first step.</p>
+            <h1 class="js-page-title">New project</h1>
+            <p class="text-fg-2 js-page-lede">Name it, say what done looks like, and give it a first step.</p>
           </div>
           <div class="page-header-actions">
             <button class="btn ghost js-open-palette" type="button">Open palette <span data-hotkey></span></button>
@@ -35,7 +35,17 @@
     <script type="module">
       import { initPage } from '/base.js';
       initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the form
-      Elm.NewProject.init({ node: document.getElementById('elm-new-project') });
+      // ?project=<id> opens the same form on an existing project; the static
+      // header is the shell's, so it is retitled here rather than in Elm.
+      if (new URLSearchParams(window.location.search).get('project')) {
+        document.title = 'Edit project';
+        document.querySelector('.js-page-title').textContent = 'Edit project';
+        document.querySelector('.js-page-lede').textContent = 'Rename it, restate what done looks like, or change its status and cadence.';
+      }
+      Elm.NewProject.init({
+        node: document.getElementById('elm-new-project'),
+        flags: { search: window.location.search },
+      });
     </script>
   </body>
 </html>
