@@ -45,7 +45,7 @@ process-inbox
 ## Step 1: read the inbox
 
 ```bash
-task +in count
+task +in -archived count
 task +in export
 ```
 

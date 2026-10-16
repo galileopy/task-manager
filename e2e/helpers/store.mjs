@@ -193,6 +193,9 @@ export async function getTask(request, id) {
 // Done page, a card's chain and the flow board's merged column, so they are
 // dropped as well. Uses the existing drop route.
 export async function resetStore(request) {
+  // Archived tasks are out of every list the drop loop reads, so a test that
+  // stopped with a project archived would leak it. Restore them into sight first.
+  await restoreArchivedProjects(request);
   const seen = new Set();
   for (const list of ['all', 'tickler']) {
     for (const t of await listTasks(request, list)) {
@@ -215,6 +218,15 @@ export async function resetStore(request) {
     waitingAgeThresholdDays: 14,
     somedayAgeThresholdDays: 30,
   });
+}
+
+async function restoreArchivedProjects(request) {
+  const res = await request.get('/api/v1/projects/archived');
+  expect(res.ok(), `archived projects -> ${res.status()}`).toBeTruthy();
+  for (const { project } of await res.json()) {
+    const restored = await request.post(`/api/v1/projects/${encodeURIComponent(project)}/restore`);
+    expect(restored.ok(), `restore ${project} -> ${restored.status()}`).toBeTruthy();
+  }
 }
 
 async function dropTask(request, id) {

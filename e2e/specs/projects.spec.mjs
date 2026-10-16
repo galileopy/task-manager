@@ -12,7 +12,7 @@
 
 import { test, expect } from '@playwright/test';
 import { seed, resetStore, createProject } from '../helpers/store.mjs';
-import { projectRow } from '../helpers/table.mjs';
+import { projectRow, projectAction } from '../helpers/table.mjs';
 
 test.beforeEach(async ({ request }) => {
   await resetStore(request);
@@ -117,4 +117,61 @@ test('the status filter keeps only projects in the selected status', async ({ pa
     .selectOption('someday');
   await expect(projectRow(page, parked)).toBeVisible();
   await expect(projectRow(page, active)).toHaveCount(0);
+});
+
+// Archive is two clicks (Archive project → Confirm archive), then the project
+// leaves the live table for the collapsed Archived section; Restore brings it
+// back. A dotted name pins the URL-encoded `:id`. The test ends restored, which
+// matters: resetStore enumerates tasks through the read API, and an archived
+// task is hidden from it, so one left archived would outlive the reset.
+test('archiving a project moves it under Archived, and Restore brings it back', async ({
+  page,
+  request,
+}) => {
+  // Arrange
+  const stamp = Date.now();
+  const name = `proj-archive.share-${stamp}`;
+  const kept = `proj-kept-${stamp}`;
+  await createProject(request, name, 'to be archived');
+  await createProject(request, kept, 'stays live');
+  await seed.projectTask(request, `work in ${name}`, name);
+  await seed.projectTask(request, `work in ${kept}`, kept);
+  const archived = page.locator('details.archived-projects');
+  await page.goto('/projects.html');
+  await expect(projectRow(page, name)).toBeVisible();
+  await expect(archived).toHaveCount(0);
+
+  // Act: the first click only asks; Cancel backs out.
+  await projectAction(page, name, 'Archive project');
+  await projectAction(page, name, 'Cancel');
+  await expect(projectRow(page, name).getByRole('button', { name: 'Confirm archive' })).toHaveCount(0);
+  await projectAction(page, name, 'Archive project');
+  await projectAction(page, name, 'Confirm archive');
+
+  // Assert (UI): the row left the live table, the sibling stayed, and the
+  // project sits in the Archived section once it is opened.
+  await expect(projectRow(page, name)).toHaveCount(0);
+  await expect(projectRow(page, kept)).toBeVisible();
+  await archived.locator('summary').click();
+  const archivedRow = archived.locator('tr', { hasText: name });
+  await expect(archivedRow).toBeVisible();
+  await expect(archivedRow).toContainText('1 archived item');
+
+  // Assert (store): live list leaves it out, archived list holds it.
+  let live = await (await request.get('/api/v1/projects')).json();
+  expect(live.some((p) => p.id === name)).toBeFalsy();
+  const held = await (await request.get('/api/v1/projects/archived')).json();
+  expect(held).toEqual([{ project: name, count: 1 }]);
+
+  // Act: restore.
+  await archivedRow.getByRole('button', { name: 'Restore' }).click();
+
+  // Assert (UI): back in the live table; the empty Archived section is gone.
+  await expect(projectRow(page, name)).toBeVisible();
+  await expect(archived).toHaveCount(0);
+
+  // Assert (store): live again, nothing archived.
+  live = await (await request.get('/api/v1/projects')).json();
+  expect(live.some((p) => p.id === name)).toBeTruthy();
+  expect(await (await request.get('/api/v1/projects/archived')).json()).toEqual([]);
 });

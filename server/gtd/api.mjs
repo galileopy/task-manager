@@ -20,6 +20,7 @@ import {
   ERR_NOT_FLOW_TASK,
   ERR_INVALID_BLOCKER,
   ERR_STAGE_NOT_EDITABLE,
+  ERR_INVALID_PROJECT,
 } from '../../mcp/services/TaskService.mjs';
 import {
   ERR_CONTEXT_EXISTS,
@@ -84,6 +85,8 @@ const EVENT_FLOWSTAGE_SET = 'flowstage_set';
 const EVENT_FLOW_BLOCKED = 'flow_blocked';
 const EVENT_FLOW_UNBLOCKED = 'flow_unblocked';
 const EVENT_MOVED = 'moved';
+const EVENT_PROJECT_ARCHIVED = 'project_archived';
+const EVENT_PROJECT_RESTORED = 'project_restored';
 
 // HTTP status codes.
 const HTTP_CREATED = 201;
@@ -112,6 +115,7 @@ const SERVICE_ERROR_STATUS = {
   [ERR_NOT_FLOW_TASK]: HTTP_BAD_REQUEST,
   [ERR_INVALID_BLOCKER]: HTTP_BAD_REQUEST,
   [ERR_STAGE_NOT_EDITABLE]: HTTP_BAD_REQUEST,
+  [ERR_INVALID_PROJECT]: HTTP_BAD_REQUEST,
   [ERR_CONTEXT_EXISTS]: HTTP_CONFLICT,
   [ERR_CONTEXT_NOT_FOUND]: HTTP_NOT_FOUND,
 };
@@ -708,15 +712,38 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   // =========================================================================
   // PROJECTS — id == slug == the TW `project:` string
   // =========================================================================
+  const loadArchivedSlugs = async () => (await tasks.projects({ archived: true })).map((p) => p.project);
+  const recordProjectEvent = (type, result) =>
+    appendEvent(null, result.project, type, { tasks: result.tasks, series: result.series });
+
   r.get('/projects', asyncRoute(async (_req, res) => {
     const now = Date.now();
     const projectMeta = await sidecar.getProjects();
     const records = await pendingRecords();
-    const projects = allProjectSlugs(projectMeta, records).map((slug) => {
+    const projects = allProjectSlugs(projectMeta, records, await loadArchivedSlugs()).map((slug) => {
       const { tasks: _omit, ...rest } = buildProject(slug, projectMeta, records, now);
       return rest;
     });
     res.json(projects);
+  }));
+
+  // Parity for list_projects { archived: true }. Registered ahead of
+  // /projects/:id, which would otherwise take "archived" as a slug.
+  r.get('/projects/archived', asyncRoute(async (_req, res) => {
+    res.json(await tasks.projects({ archived: true }));
+  }));
+
+  // Parity for archive_project / restore_project.
+  r.post('/projects/:id/archive', asyncRoute(async (req, res) => {
+    const result = await tasks.archiveProject(req.params.id);
+    await recordProjectEvent(EVENT_PROJECT_ARCHIVED, result);
+    res.json(result);
+  }));
+
+  r.post('/projects/:id/restore', asyncRoute(async (req, res) => {
+    const result = await tasks.restoreProject(req.params.id);
+    await recordProjectEvent(EVENT_PROJECT_RESTORED, result);
+    res.json(result);
   }));
 
   r.get('/projects/:id', asyncRoute(async (req, res) => {
@@ -810,7 +837,8 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     const agingWaiting = agingOf(visible, STATUS.WAITING, s.waitingAgeThresholdDays, now);
     const agingSomeday = agingOf(visible, STATUS.SOMEDAY, s.somedayAgeThresholdDays, now);
 
-    const projects = allProjectSlugs(projectMeta, records).map((slug) => buildProject(slug, projectMeta, records, now));
+    const projects = allProjectSlugs(projectMeta, records, await loadArchivedSlugs())
+      .map((slug) => buildProject(slug, projectMeta, records, now));
     const projectView = (p) => ({ id: p.id, name: p.name, status: p.status, outcome: p.outcome });
     const stuckProjects = projects.filter((p) => p.stuck).map(projectView);
     const overdueProjects = projects.filter((p) => isOverdueForReview(p, now)).map(projectView);

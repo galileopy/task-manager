@@ -27,7 +27,7 @@ Always mutate by **full UUID** — never by integer id. UUID matching is prefix-
 ## Step 1: inbox to zero
 
 ```bash
-task +in count
+task +in -archived count
 ```
 
 If non-zero, hand off to `/task:clarify` (or the bundled `process-inbox` script). Do not continue with items still tagged `+in` — everything downstream reads a store whose inbox is empty.
@@ -71,7 +71,7 @@ task projects
 Then, per project:
 
 ```bash
-task "pro:<name>" +next count
+task "pro:<name>" +next -archived count
 ```
 
 Report every project whose count is 0 while it still has pending tasks. For each: add a next action, mark the project complete, or move its tasks to `+someday`.

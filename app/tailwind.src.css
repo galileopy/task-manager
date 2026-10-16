@@ -1099,6 +1099,26 @@
     @apply p-5;
   }
 
+  /* A collapsible panel (the Projects page's Archived section): its summary is
+     the panel header, ruled off from the body only while open. */
+  .panel > summary {
+    @apply flex justify-between items-center gap-3 py-3 px-5 bg-bg-2 text-muted text-ui cursor-pointer select-none;
+  }
+
+  .panel > summary .who {
+    @apply text-strong font-semibold;
+  }
+
+  .panel[open] > summary {
+    border-bottom: 1px solid var(--color-rule);
+  }
+
+  /* Below phone width a task-table row drops its cell padding; inside the Archived panel
+     that would put the text against the border, so the row keeps the gutter. */
+  .archived-projects .task-table tr {
+    @apply max-[720px]:px-5;
+  }
+
   /* comment body typography (ported) — sits after the shared .body padding so
      the sp-5 padding still wins, matching the original app.css cascade. */
   .comment .body {

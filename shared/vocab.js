@@ -28,6 +28,9 @@ export const TAG = Object.freeze({
   REFERENCE: 'reference',
   TICK: 'tick',
   LEGACY: 'legacy',
+  // A task in an archived project: out of every list, layered over the state
+  // tag it keeps so a restore returns it there.
+  ARCHIVED: 'archived',
 });
 
 // Taskwarrior native `status:` values.
@@ -42,4 +45,6 @@ export const TW_STATUS = Object.freeze({
   // tickler as this status is what once hid such a task from every view; ask
   // TaskService.tickler() for the set instead of filtering on this.
   WAITING: 'waiting',
+  // A recurring series' template — the task Taskwarrior generates instances from.
+  RECURRING: 'recurring',
 });

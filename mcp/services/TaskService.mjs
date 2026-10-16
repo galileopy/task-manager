@@ -7,7 +7,7 @@ import { resolveStore } from '../config.mjs';
 import { contractStatus, VALUE_RENAMES } from '../contract.mjs';
 import { byChainOrder } from './chain.mjs';
 import { findLatestMrUrl, MrApprovals } from './MrApprovals.mjs';
-import { classifyState, isDeferredFutureTw, STATE } from './gtd-state.mjs';
+import { classifyState, isDeferredFutureTw, parseTwDate, STATE } from './gtd-state.mjs';
 import { withTitleWarnings } from './title.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -48,6 +48,7 @@ const STATUS = {
   WAITING: 'waiting',
   COMPLETED: 'completed',
   DELETED: 'deleted',
+  RECURRING: 'recurring',
 };
 
 // GTD vocabulary the workflow verbs (capture/clarify/tickle) operate on. Kept
@@ -61,6 +62,7 @@ const GTD_TAG = {
   SOMEDAY: 'someday',
   REFERENCE: 'reference',
   TICK: 'tick',
+  ARCHIVED: 'archived',
 };
 // The coding-work flow is the user's: the app only tracks a task through it.
 // The ordered stages are the store's own `uda.flowstage.values` — the list
@@ -100,6 +102,36 @@ function gtdparentFilter(gtdparent) {
   const parent = String(gtdparent).trim();
   return UUID_PREFIX.test(parent) ? `gtdparent:${parent}` : null;
 }
+const PLUS_ARCHIVED = `+${GTD_TAG.ARCHIVED}`;
+const MINUS_ARCHIVED = `-${GTD_TAG.ARCHIVED}`;
+const TASK_ID = /^\d+$/;
+const isRcOverride = (arg) => arg.startsWith('rc.') || arg.startsWith('rc:');
+// Living in export(), so every list — the service's and the server's own —
+// inherits it; a read addressing one task or asking for +archived still sees one.
+// The caller's terms are parenthesized, so an `or` in them cannot capture the
+// exclusion.
+function hideArchived(filter) {
+  const seesArchived = filter.some((arg) => arg === PLUS_ARCHIVED || UUID_PREFIX.test(arg) || TASK_ID.test(arg));
+  if (seesArchived) return filter;
+  const terms = filter.filter((arg) => !isRcOverride(arg));
+  const scoped = terms.length ? ['(', ...terms, ')'] : [];
+  return [...filter.filter(isRcOverride), ...scoped, MINUS_ARCHIVED];
+}
+// A project and its subprojects — matched in-process, because Taskwarrior's
+// `project:` filter is a prefix match (`project:api` also takes `api-utilities`).
+function isInProject(task, project) {
+  const p = task.project || '';
+  return p === project || p.startsWith(`${project}.`);
+}
+// What an archive touches: open work, asleep in the tickler included.
+const FILTER_OPEN = ['(', `status:${STATUS.PENDING}`, 'or', `status:${STATUS.WAITING}`, ')'];
+// A recurring template still running, or one Taskwarrior deleted once its
+// `until` passed — an archived series is resumed from either.
+const FILTER_SERIES = ['(', `status:${STATUS.RECURRING}`, 'or', `status:${STATUS.DELETED}`, ')'];
+const isSeriesTemplate = (task) => Boolean(task.recur) && !task.parent;
+// The annotation that keeps a series' own end date while archiving overwrites it.
+const SERIES_UNTIL_NOTE = 'archived-until:';
+
 // A complete uuid. A bulk apply addresses exactly the rows a preview returned,
 // so a prefix — which can widen to tasks nobody previewed — is not accepted.
 const FULL_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -396,6 +428,22 @@ function invalidWindow(reason) {
   return err;
 }
 
+// Marks an archive or restore that names no project — a bad request, so a
+// transport answers 400.
+export const ERR_INVALID_PROJECT = 'INVALID_PROJECT';
+
+function parseProjectName(project) {
+  const name = String(project ?? '').trim();
+  if (!name) throw invalidProject();
+  return name;
+}
+
+function invalidProject() {
+  const err = new Error('archive: a project name is required');
+  err.code = ERR_INVALID_PROJECT;
+  return err;
+}
+
 // Anything else is refused rather than handed to Taskwarrior, which would lex
 // `project:x` as a filter.
 const WINDOW_BOUND = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/;
@@ -653,7 +701,7 @@ export class TaskService {
   }
 
   async export(filter = []) {
-    const out = await this.#run([RC_JSON_ARRAY_ON, ...filter, 'export']);
+    const out = await this.#run([RC_JSON_ARRAY_ON, ...hideArchived(filter), 'export']);
     return JSON.parse(out || '[]');
   }
 
@@ -792,6 +840,7 @@ export class TaskService {
     const filter = [RC_CONTEXT_NONE, ...buildCompletionWindowFilter({ status, completedAfter, completedBefore })];
     if (status && status !== STATUS.ALL) filter.push(`status:${status}`);
     if (project) filter.push(`project:${project}`);
+    if (tag === GTD_TAG.ARCHIVED) filter.push(PLUS_ARCHIVED);
     if (gtdparent !== undefined) {
       const parent = gtdparentFilter(gtdparent);
       if (!parent) return [];
@@ -1058,6 +1107,25 @@ export class TaskService {
     return { message: out.trim() };
   }
 
+  async #findProjectToImport(project) {
+    return project && (await this.#isColumnLed(project)) ? project : undefined;
+  }
+
+  // Whether Taskwarrior would evaluate `value` as an expression rather than
+  // store it: its leading identifier is a column name.
+  async #isColumnLed(value) {
+    const columns = await this.#columns();
+    return columns.has(LEADING_IDENTIFIER.exec(value.trim())?.[0]);
+  }
+
+  // The store's column names — built-ins and UDAs — read once per instance.
+  #columns() {
+    this.#columnsPromise ??= this.#run(['_columns']).then(
+      (out) => new Set(out.split('\n').map((s) => s.trim()).filter(Boolean)),
+    );
+    return this.#columnsPromise;
+  }
+
   /**
    * The `tags:` argument for a desired set, led by a tag the lexer stores
    * literally (see TAGS_LEAD_SENTINEL). `sentinel` says the value had to be led
@@ -1107,25 +1175,6 @@ export class TaskService {
       await this.#assertCommandLanded(uuid, command, err);
     }
     return this.#readTask(uuid);
-  }
-
-  async #findProjectToImport(project) {
-    return project && (await this.#isColumnLed(project)) ? project : undefined;
-  }
-
-  // Whether Taskwarrior would evaluate `value` as an expression rather than
-  // store it: its leading identifier is a column name.
-  async #isColumnLed(value) {
-    const columns = await this.#columns();
-    return columns.has(LEADING_IDENTIFIER.exec(value.trim())?.[0]);
-  }
-
-  // The store's column names — built-ins and UDAs — read once per instance.
-  #columns() {
-    this.#columnsPromise ??= this.#run(['_columns']).then(
-      (out) => new Set(out.split('\n').map((s) => s.trim()).filter(Boolean)),
-    );
-    return this.#columnsPromise;
   }
 
   /**
@@ -1801,8 +1850,16 @@ export class TaskService {
     return this.#command(uuid, 'modify', [`rank:${rank}`]);
   }
 
-  async projects() {
-    const tasks = await this.export([`status:${STATUS.PENDING}`]);
+  /**
+   * Every project with open tasks, with a count each. `archived` answers the
+   * archived projects instead, counting their open tasks and stopped series —
+   * a project archived with nothing but a series in it is still restorable.
+   */
+  async projects({ archived = false } = {}) {
+    const filter = archived
+      ? [RC_GC_OFF, PLUS_ARCHIVED, '(', ...FILTER_OPEN, 'or', `status:${STATUS.RECURRING}`, ')']
+      : [`status:${STATUS.PENDING}`];
+    const tasks = await this.export(filter);
     const counts = {};
     for (const t of tasks) {
       const p = t.project || '(none)';
@@ -1811,6 +1868,99 @@ export class TaskService {
     return Object.entries(counts)
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([project, count]) => ({ project, count }));
+  }
+
+  /**
+   * Archive a project: every open task of it and its subprojects is tagged
+   * `archived` — out of every list, keeping its bucket so a restore returns it
+   * there — and every recurring series in it is stopped. Taskwarrior cannot
+   * pause a series (a `wait` on the template is inherited by each instance,
+   * which then reads as a tickler), so a past `until` stops it; the series'
+   * own end date is kept in an annotation for the restore.
+   *
+   * Series first. The read that finds them is gc-on, so Taskwarrior generates
+   * every occurrence due by now before the stop; everything after it is gc-off,
+   * so nothing is generated between the stop and the tagging — an instance
+   * made then would inherit the tag uncounted.
+   * A started task is stopped, since nothing in progress can be out of sight.
+   */
+  async archiveProject(project) {
+    const name = parseProjectName(project);
+    const series = await this.#loadProjectSeries(name, [`status:${STATUS.RECURRING}`]);
+    for (const template of series) await this.#stopSeries(template);
+    const open = await this.#loadProjectRows(name, [RC_GC_OFF, ...FILTER_OPEN]);
+    await this.#stopStarted(open);
+    await this.#tagArchived(open);
+    return { project: name, tasks: open.length, series: series.length };
+  }
+
+  async #loadProjectSeries(project, filter) {
+    return (await this.#loadProjectRows(project, filter)).filter(isSeriesTemplate);
+  }
+
+  async #loadProjectRows(project, filter) {
+    const rows = await this.export([RC_CONTEXT_NONE, ...filter]);
+    return rows.filter((t) => isInProject(t, project));
+  }
+
+  async #stopSeries(template) {
+    const keepUntil = template.until ? [END_OF_OPTIONS, `${SERIES_UNTIL_NOTE}${template.until}`] : null;
+    if (keepUntil) await this.#run([RC_GC_OFF, template.uuid, 'annotate', ...keepUntil]);
+    await this.#run([RC_GC_OFF, template.uuid, 'modify', PLUS_ARCHIVED, 'until:now']);
+  }
+
+  async #stopStarted(tasks) {
+    const started = tasks.filter((t) => t.start).map((t) => t.uuid);
+    if (started.length) await this.#run([RC_GC_OFF, RC_BULK_OFF, ...started, 'stop']);
+  }
+
+  async #tagArchived(tasks) {
+    if (tasks.length) await this.#run([RC_GC_OFF, RC_BULK_OFF, ...tasks.map((t) => t.uuid), 'modify', PLUS_ARCHIVED]);
+  }
+
+  /**
+   * Undo archiveProject: the tag comes off every archived task, and every
+   * stopped series runs again with its own end date. Taskwarrior then catches
+   * the series up, generating one instance per period it was stopped for;
+   * those are dropped work, not a backlog, so each missed one (due before
+   * today) is deleted and only the current occurrence is left.
+   */
+  async restoreProject(project) {
+    const name = parseProjectName(project);
+    const restoredAt = Date.now();
+    const open = await this.#loadProjectRows(name, [PLUS_ARCHIVED, ...FILTER_OPEN]);
+    await this.#untagArchived(open);
+    const series = await this.#loadProjectSeries(name, [RC_GC_OFF, PLUS_ARCHIVED, ...FILTER_SERIES]);
+    for (const template of series) await this.#resumeSeries(template);
+    if (series.length) await this.#dropMissedOccurrences(name, series, restoredAt);
+    return { project: name, tasks: open.length, series: series.length };
+  }
+
+  async #untagArchived(tasks) {
+    if (tasks.length) await this.#run([RC_BULK_OFF, ...tasks.map((t) => t.uuid), 'modify', MINUS_ARCHIVED]);
+  }
+
+  async #resumeSeries(template) {
+    const note = (template.annotations || []).find((a) => a.description.startsWith(SERIES_UNTIL_NOTE));
+    const until = note ? note.description.slice(SERIES_UNTIL_NOTE.length) : '';
+    await this.#run([template.uuid, 'modify', `status:${STATUS.RECURRING}`, MINUS_ARCHIVED, `until:${until}`]);
+    if (note) await this.denotate(template.uuid, note.description);
+  }
+
+  async #dropMissedOccurrences(project, series, restoredAt) {
+    const missed = await this.#listMissedOccurrences(project, series, restoredAt);
+    if (missed.length) await this.#run([RC_BULK_OFF, ...missed.map((t) => t.uuid), 'delete']);
+  }
+
+  // The first gc-on read generates the catch-up; whatever it made for a day
+  // already past is missed. A stamp is whole seconds, hence the floor.
+  async #listMissedOccurrences(project, series, restoredAt) {
+    const parents = new Set(series.map((t) => t.uuid));
+    const since = Math.floor(restoredAt / 1000) * 1000;
+    const startOfToday = new Date(restoredAt).setHours(0, 0, 0, 0);
+    const generated = await this.#loadProjectRows(project, [`status:${STATUS.PENDING}`]);
+    return generated.filter((t) => parents.has(t.parent)
+      && parseTwDate(t.entry).getTime() >= since && parseTwDate(t.due).getTime() < startOfToday);
   }
 
   /**
@@ -1829,7 +1979,7 @@ export class TaskService {
       flowTasks: (opts) => this.flowTasks(opts),
       flowProgress: (opts) => this.flowProgress(opts),
       tickler: (opts) => this.tickler(opts),
-      projects: () => this.projects(),
+      projects: (opts) => this.projects(opts),
       contractStatus: () => this.contractStatus(),
       flowConfig: () => this.flowConfig(),
     });

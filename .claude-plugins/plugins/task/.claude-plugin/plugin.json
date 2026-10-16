@@ -1,6 +1,6 @@
 {
   "name": "task",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "description": "Task management on the plain Taskwarrior CLI — capture, look up, clarify, engage, keep the store honest, import an existing store, and install the config contract. capture: friction-free +in inbox dump, validated add, done. check: resolve an id/UUID-prefix/keywords to one task and print it in full (read-only). clarify: empty the inbox one item at a time into next/waiting/someday/done. engage: pick what to do now from context, time and energy. review: store-hygiene pass (inbox to zero, stale +next, waiting follow-ups, stuck projects, +legacy triage, someday sweep). import: per-project opt-in conversion of a pre-GTD store into the tag vocabulary. setup: install the .taskrc contract, stopping rather than guessing when an existing config would be overwritten or the store still holds un-clarified tasks. Calls `task` against Taskwarrior's own default store — no wrapper, no alias, no variables of its own; tasks are addressed by UUID throughout. Works with no MCP present; prefers the tasks MCP actions for writes where it is.",
   "skills": [
     "./skills/capture",

@@ -117,9 +117,15 @@ export function buildProject(slug, projects, records, nowMs) {
   };
 }
 
-/** Every project slug known to either the sidecar or the task store, sorted. */
-export function allProjectSlugs(projects, records) {
-  const slugs = new Set(Object.keys(projects));
+/**
+ * Every project slug known to either the sidecar or the task store, sorted. A
+ * project in `archived` (TaskService.projects({ archived })) is left out unless
+ * live work has come back into it: its sidecar row outlives the archive, and
+ * would otherwise list it as a stuck project with no tasks.
+ */
+export function allProjectSlugs(projects, records, archived = []) {
+  const hidden = new Set(archived);
+  const slugs = new Set(Object.keys(projects).filter((slug) => !hidden.has(slug)));
   for (const t of records) if (t.projectId) slugs.add(t.projectId);
   return [...slugs].sort((a, b) => a.localeCompare(b));
 }

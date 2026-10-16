@@ -137,8 +137,14 @@ export class TestMcpClient {
   listTickler(args = {}) {
     return this.#call('list_tickler', args);
   }
-  listProjects() {
-    return this.#call('list_projects', {});
+  listProjects(args = {}) {
+    return this.#call('list_projects', args);
+  }
+  archiveProject(args) {
+    return this.#call('archive_project', args);
+  }
+  restoreProject(args) {
+    return this.#call('restore_project', args);
   }
   // The ordered flow stages — MCP twin of GET /api/v1/flow/stages.
   listFlowStages() {

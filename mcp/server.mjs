@@ -22,6 +22,8 @@ import { PreviewBulkModifyTool } from './tools/PreviewBulkModifyTool.mjs';
 import { BulkModifyTasksTool } from './tools/BulkModifyTasksTool.mjs';
 import { DeleteTaskTool } from './tools/DeleteTaskTool.mjs';
 import { ListProjectsTool } from './tools/ListProjectsTool.mjs';
+import { ArchiveProjectTool } from './tools/ArchiveProjectTool.mjs';
+import { RestoreProjectTool } from './tools/RestoreProjectTool.mjs';
 import { CaptureTaskTool } from './tools/CaptureTaskTool.mjs';
 import { ClarifyTaskTool } from './tools/ClarifyTaskTool.mjs';
 import { TickleTaskTool } from './tools/TickleTaskTool.mjs';
@@ -59,6 +61,8 @@ function buildTools(tasks) {
     new BulkModifyTasksTool(tasks),
     new DeleteTaskTool(tasks),
     new ListProjectsTool(tasks),
+    new ArchiveProjectTool(tasks),
+    new RestoreProjectTool(tasks),
     new CaptureTaskTool(tasks),
     new ClarifyTaskTool(tasks),
     new TickleTaskTool(tasks),

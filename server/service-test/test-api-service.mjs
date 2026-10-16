@@ -265,6 +265,15 @@ export class TestApiService {
   getProjects() {
     return this.#json('GET', '/api/v1/projects');
   }
+  getArchivedProjects() {
+    return this.#json('GET', '/api/v1/projects/archived');
+  }
+  archiveProject(id) {
+    return this.#json('POST', `/api/v1/projects/${encodeURIComponent(id)}/archive`);
+  }
+  restoreProject(id) {
+    return this.#json('POST', `/api/v1/projects/${encodeURIComponent(id)}/restore`);
+  }
   createProject(body) {
     return this.#json('POST', '/api/v1/projects', body);
   }

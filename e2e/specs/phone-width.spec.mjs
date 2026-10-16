@@ -51,3 +51,32 @@ for (const path of [
     expect(scrollWidth).toBeLessThanOrEqual(390);
   });
 }
+
+// The Projects page's Archived section is a second table under the live one.
+// Restored at the end: an archived task is hidden from the read API resetStore
+// enumerates, so it would outlive the reset.
+test('/projects.html with the Archived section open does not scroll sideways at 390px', async ({
+  page,
+  request,
+}) => {
+  // Arrange
+  const project = `an-archived-project-name-that-runs-wider-than-a-phone-${Date.now()}`;
+  await createProject(request, project, 'archived');
+  await seed.projectTask(request, `work in ${project}`, project);
+  const encoded = encodeURIComponent(project);
+  expect((await request.post(`/api/v1/projects/${encoded}/archive`)).ok()).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 900 });
+
+  try {
+    // Act
+    await page.goto('/projects.html');
+    await page.locator('details.archived-projects summary').click();
+    await page.locator('details.archived-projects tr').first().waitFor();
+    const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+
+    // Assert
+    expect(scrollWidth).toBeLessThanOrEqual(390);
+  } finally {
+    await request.post(`/api/v1/projects/${encoded}/restore`);
+  }
+});

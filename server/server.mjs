@@ -605,13 +605,15 @@ function chainVariant(t) {
 async function buildWeeklyReviewModel(tasks, sidecar) {
   const now = Date.now();
   const scope = await loadRowScope(tasks, now);
-  const [settings, projectMeta] = await Promise.all([sidecar.getSettings(), sidecar.getProjects()]);
+  const [settings, projectMeta, archived] = await Promise.all([
+    sidecar.getSettings(), sidecar.getProjects(), tasks.projects({ archived: true }),
+  ]);
   const { records, byUuid } = await pendingSnapshot(tasks);
   const awake = awakeRecords(records, now);
   const aging = (status, thresholdDays) =>
     agingOf(awake, status, thresholdDays, now).map((t) => decorateTask(byUuid.get(t.id), scope));
 
-  const projects = allProjectSlugs(projectMeta, records).map((slug) =>
+  const projects = allProjectSlugs(projectMeta, records, archived.map((p) => p.project)).map((slug) =>
     projectRow(buildProject(slug, projectMeta, records, now)),
   );
 

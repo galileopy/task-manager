@@ -12,6 +12,8 @@
 #   +reference project reference card (links, paths, resume commands), not work
 #   +tick      tickler (re-surfaces on `wait` date)
 #   +legacy    pre-GTD task left untriaged (see /task:import / /task:review)
+#   +archived  in an archived project (the app's archive_project): every report
+#              here leaves it out; the task keeps its state tag for the restore
 #   +@<ctx>    context (computer, office, home, phone, online, errands, anywhere)
 
 # ============================================================================
@@ -20,7 +22,7 @@
 
 report.in.columns=id,description
 report.in.description=Inbox
-report.in.filter=status:pending limit:page (+in)
+report.in.filter=status:pending -archived limit:page (+in)
 report.in.labels=ID,Description
 
 # ============================================================================
@@ -29,7 +31,7 @@ report.in.labels=ID,Description
 
 report.next.columns=id,start.age,entry.age,depends,priority,project,tags,recur,scheduled.countdown,due.relative,until.remaining,description,urgency
 report.next.description=Most urgent tasks
-report.next.filter=status:pending limit:page (+next)
+report.next.filter=status:pending -archived limit:page (+next)
 report.next.labels=ID,Active,Age,Deps,P,Project,Tag,Recur,S,Due,Until,Description,Urg
 report.next.sort=urgency-
 
@@ -39,7 +41,7 @@ report.next.sort=urgency-
 
 report.waiting.columns=id,description,annotations
 report.waiting.description=Waiting items
-report.waiting.filter=status:pending limit:page (+waiting or +@waiting_for)
+report.waiting.filter=status:pending -archived limit:page (+waiting or +@waiting_for)
 report.waiting.labels=ID,Description,Waiting For
 
 # ============================================================================
@@ -48,7 +50,7 @@ report.waiting.labels=ID,Description,Waiting For
 
 report.someday.columns=id,description,tags
 report.someday.description=Someday/Maybe
-report.someday.filter=status:pending limit:page (+someday)
+report.someday.filter=status:pending -archived limit:page (+someday)
 report.someday.labels=ID,Description,Tags
 
 # ============================================================================
@@ -57,7 +59,7 @@ report.someday.labels=ID,Description,Tags
 
 report.ready.columns=id,start.age,priority,project,tags,recur.indicator,scheduled.countdown,due,until.remaining,description.count,urgency
 report.ready.description=Tasks that are ready to work on
-report.ready.filter=+READY -COMPLETED -DELETED limit:page
+report.ready.filter=+READY -COMPLETED -DELETED -archived limit:page
 report.ready.labels=ID,Active,P,Project,Tags,R,Sched,Due,Until,Description,Urg
 report.ready.sort=urgency-
 

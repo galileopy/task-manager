@@ -27,6 +27,8 @@
 #   +reference a project's reference card (links, paths, resume commands), not work
 #   +tick      tickler — a deferral marker on top of a state, paired with wait:
 #   +legacy    pre-GTD task not yet triaged
+#   +archived  in an archived project (TaskService.archiveProject): out of every
+#              list, layered over the state tag it keeps for the restore
 # These strings are shared by the app (`@task-manager/shared/vocab` TAG, and the
 # server's bucket partition) and by the plugin's report filters. Nothing checks
 # that the two agree: rename one and tasks silently land in the wrong bucket
