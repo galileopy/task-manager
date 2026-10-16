@@ -14,7 +14,7 @@ Parameters:
   - archived: true lists the archived projects, counting their archived open tasks and stopped recurring series. Defaults to false.
 
 Returns:
-  - JSON array of { project, count } objects, sorted by project name.
+  - JSON array sorted by project name. A live row is { project, count, buckets }: buckets splits the count into inbox, next, waiting, someday, reference and tickler (still asleep). An archived row is { project, count }.
   `.trim();
 
   inputSchema = z.object({

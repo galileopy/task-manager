@@ -47,3 +47,9 @@ async function requireTemplate(seed) {
   if (!template) throw new Error('the recurring series was not created');
   return template;
 }
+
+export async function seedArchivedProject({ mcp }, project) {
+  await addTask(mcp, { description: 'old work', project, tags: ['someday'] });
+  const archived = await mcp.archiveProject({ project });
+  if (archived?.tasks !== 1) throw new Error(`archive_project did not archive ${project}`);
+}

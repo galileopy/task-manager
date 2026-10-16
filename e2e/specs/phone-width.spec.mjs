@@ -52,10 +52,9 @@ for (const path of [
   });
 }
 
-// The Projects page's Archived section is a second table under the live one.
 // Restored at the end: an archived task is hidden from the read API resetStore
 // enumerates, so it would outlive the reset.
-test('/projects.html with the Archived section open does not scroll sideways at 390px', async ({
+test('/projects.html filtered to Archived does not scroll sideways at 390px', async ({
   page,
   request,
 }) => {
@@ -70,8 +69,8 @@ test('/projects.html with the Archived section open does not scroll sideways at 
   try {
     // Act
     await page.goto('/projects.html');
-    await page.locator('details.archived-projects summary').click();
-    await page.locator('details.archived-projects tr').first().waitFor();
+    await page.getByRole('button', { name: /^Archived/ }).click();
+    await page.locator('table.archived-table tr').first().waitFor();
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
 
     // Assert

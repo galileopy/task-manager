@@ -146,6 +146,12 @@ export class TestMcpClient {
   restoreProject(args) {
     return this.#call('restore_project', args);
   }
+  createProject(args) {
+    return this.#call('create_project', args);
+  }
+  createProjectExpectingError(args) {
+    return this.#callExpectingError('create_project', args);
+  }
   // The ordered flow stages — MCP twin of GET /api/v1/flow/stages.
   listFlowStages() {
     return this.#call('list_flow_stages', {});

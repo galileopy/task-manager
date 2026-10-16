@@ -17,6 +17,7 @@
             <p class="text-fg-2">Track outcomes, next actions, and stuck work.</p>
           </div>
           <div class="page-header-actions">
+            <a class="btn" href="/new-project.html">+ New project</a>
             <button class="btn ghost js-open-palette" type="button">Open palette <span data-hotkey></span></button>
           </div>
         </header>
@@ -35,6 +36,17 @@
     <script type="module">
       import { initPage } from '/base.js';
       initPage(); // shared nav/theme/palette stay JS-owned; Elm owns the list
+
+      // Ui.icon renders through <inner-html>; see its doc in Ui.elm for why.
+      if (!customElements.get('inner-html')) {
+        customElements.define('inner-html', class extends HTMLElement {
+          static get observedAttributes() { return ['content']; }
+          connectedCallback() { this._render(); }
+          attributeChangedCallback() { this._render(); }
+          _render() { this.innerHTML = this.getAttribute('content') || ''; }
+        });
+      }
+
       Elm.Projects.init({ node: document.getElementById('elm-projects') });
     </script>
   </body>

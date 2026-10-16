@@ -6434,7 +6434,7 @@ var $author$project$Dashboard$TableMsg = function (a) {
 var $elm$core$Platform$Sub$batch = _Platform_batch;
 var $elm$json$Json$Decode$andThen = _Json_andThen;
 var $elm$json$Json$Decode$fail = _Json_fail;
-var $author$project$ProjectScope$closeUnless = F2(
+var $author$project$Ui$closeUnless = F2(
 	function (close, keep) {
 		return keep ? $elm$json$Json$Decode$fail('keep the panel open') : $elm$json$Json$Decode$succeed(close);
 	});
@@ -6474,15 +6474,14 @@ var $elm$core$List$member = F2(
 			},
 			xs);
 	});
-var $author$project$ProjectScope$panelClass = 'project-scope';
 var $elm$core$String$words = _String_words;
-function $author$project$ProjectScope$cyclic$insidePanel() {
+var $author$project$Ui$insidePanel = function (panelClass) {
 	return A2(
 		$elm$json$Json$Decode$andThen,
 		function (classes) {
 			return A2(
 				$elm$core$List$member,
-				$author$project$ProjectScope$panelClass,
+				panelClass,
 				$elm$core$String$words(classes)) ? $elm$json$Json$Decode$succeed(true) : $elm$json$Json$Decode$oneOf(
 				_List_fromArray(
 					[
@@ -6491,7 +6490,7 @@ function $author$project$ProjectScope$cyclic$insidePanel() {
 						'parentNode',
 						$elm$json$Json$Decode$lazy(
 							function (_v0) {
-								return $author$project$ProjectScope$cyclic$insidePanel();
+								return $author$project$Ui$insidePanel(panelClass);
 							})),
 						$elm$json$Json$Decode$succeed(false)
 					]));
@@ -6505,10 +6504,6 @@ function $author$project$ProjectScope$cyclic$insidePanel() {
 						$elm$json$Json$Decode$string,
 						$elm$json$Json$Decode$succeed('')
 					]))));
-}
-var $author$project$ProjectScope$insidePanel = $author$project$ProjectScope$cyclic$insidePanel();
-$author$project$ProjectScope$cyclic$insidePanel = function () {
-	return $author$project$ProjectScope$insidePanel;
 };
 var $elm$core$Basics$neq = _Utils_notEqual;
 var $elm$browser$Browser$Events$Document = 0;
@@ -6770,24 +6765,30 @@ var $elm$browser$Browser$Events$on = F3(
 	});
 var $elm$browser$Browser$Events$onKeyDown = A2($elm$browser$Browser$Events$on, 0, 'keydown');
 var $elm$browser$Browser$Events$onMouseDown = A2($elm$browser$Browser$Events$on, 0, 'mousedown');
-var $author$project$ProjectScope$closeOn = function (close) {
-	return $elm$core$Platform$Sub$batch(
-		_List_fromArray(
-			[
-				$elm$browser$Browser$Events$onMouseDown(
-				A2(
-					$elm$json$Json$Decode$andThen,
-					$author$project$ProjectScope$closeUnless(close),
-					A2($elm$json$Json$Decode$field, 'target', $author$project$ProjectScope$insidePanel))),
-				$elm$browser$Browser$Events$onKeyDown(
-				A2(
-					$elm$json$Json$Decode$andThen,
-					function (key) {
-						return A2($author$project$ProjectScope$closeUnless, close, key !== 'Escape');
-					},
-					A2($elm$json$Json$Decode$field, 'key', $elm$json$Json$Decode$string)))
-			]));
-};
+var $author$project$Ui$closeOnOutside = F2(
+	function (panelClass, close) {
+		return $elm$core$Platform$Sub$batch(
+			_List_fromArray(
+				[
+					$elm$browser$Browser$Events$onMouseDown(
+					A2(
+						$elm$json$Json$Decode$andThen,
+						$author$project$Ui$closeUnless(close),
+						A2(
+							$elm$json$Json$Decode$field,
+							'target',
+							$author$project$Ui$insidePanel(panelClass)))),
+					$elm$browser$Browser$Events$onKeyDown(
+					A2(
+						$elm$json$Json$Decode$andThen,
+						function (key) {
+							return A2($author$project$Ui$closeUnless, close, key !== 'Escape');
+						},
+						A2($elm$json$Json$Decode$field, 'key', $elm$json$Json$Decode$string)))
+				]));
+	});
+var $author$project$ProjectScope$panelClass = 'project-scope';
+var $author$project$ProjectScope$closeOn = $author$project$Ui$closeOnOutside($author$project$ProjectScope$panelClass);
 var $elm$core$Platform$Sub$map = _Platform_map;
 var $elm$core$Platform$Sub$none = $elm$core$Platform$Sub$batch(_List_Nil);
 var $author$project$CatalogTable$CopyDone = function (a) {
@@ -8469,6 +8470,12 @@ var $author$project$Ui$iconBody = function (name) {
 			return '<path d=\u0022M6 15l6-6 6 6\u0022/>';
 		case 'chevron-down':
 			return '<path d=\u0022M6 9l6 6 6-6\u0022/>';
+		case 'chevron-right':
+			return '<path d=\u0022M9 6l6 6-6 6\u0022/>';
+		case 'archive':
+			return '<rect x=\u00223\u0022 y=\u00224\u0022 width=\u002218\u0022 height=\u00224\u0022 rx=\u00221\u0022/><path d=\u0022M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8\u0022/><path d=\u0022M10 12h4\u0022/>';
+		case 'columns':
+			return '<rect x=\u00223\u0022 y=\u00224\u0022 width=\u002218\u0022 height=\u002216\u0022 rx=\u00221.5\u0022/><path d=\u0022M9 4v16\u0022/><path d=\u0022M15 4v16\u0022/>';
 		case 'arrow-right':
 			return '<path d=\u0022M5 12h14\u0022/><path d=\u0022M13 6l6 6-6 6\u0022/>';
 		case 'arrow-left':

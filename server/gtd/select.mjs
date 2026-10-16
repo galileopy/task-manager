@@ -95,23 +95,23 @@ export function inboxCount(records, nowMs) {
   return records.filter((t) => t.status === STATUS.INBOX && !isDeferredFuture(t, nowMs)).length;
 }
 
-/**
- * One project's view: sidecar metadata merged with its awake tasks, plus the
- * derived `stuck` bit and `nextAction`.
- */
 export function buildProject(slug, projects, records, nowMs) {
   const meta = projects[slug] || {};
   const projectTasks = records.filter((t) => t.projectId === slug && !isDeferredFuture(t, nowMs));
   const next = projectTasks.find((t) => t.status === STATUS.NEXT) || null;
   const status = meta.status || PROJECT_STATUS_ACTIVE;
+  const review = {
+    status,
+    reviewCadenceDays: meta.reviewCadenceDays ?? DEFAULT_REVIEW_CADENCE_DAYS,
+    lastReviewedAt: meta.lastReviewedAt ?? null,
+  };
   return {
     id: slug,
     name: meta.name || slug,
     outcome: meta.outcome ?? null,
-    status,
-    reviewCadenceDays: meta.reviewCadenceDays ?? DEFAULT_REVIEW_CADENCE_DAYS,
-    lastReviewedAt: meta.lastReviewedAt ?? null,
+    ...review,
     stuck: status === PROJECT_STATUS_ACTIVE && !next,
+    reviewDue: isOverdueForReview(review, nowMs),
     nextAction: next ? { id: next.id, title: next.title } : null,
     tasks: projectTasks,
   };

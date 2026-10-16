@@ -438,10 +438,45 @@ function parseProjectName(project) {
   return name;
 }
 
-function invalidProject() {
-  const err = new Error('archive: a project name is required');
+function invalidProject(reason = 'archive: a project name is required') {
+  const err = new Error(reason);
   err.code = ERR_INVALID_PROJECT;
   return err;
+}
+
+const NEW_PROJECT_NAME = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
+
+function parseNewProjectName(project) {
+  const name = String(project ?? '').trim();
+  if (!NEW_PROJECT_NAME.test(name)) {
+    throw invalidProject(`project name "${name}": use letters, digits, "_" and "-", with "." between a parent and its subproject`);
+  }
+  return name;
+}
+
+// A conflict, so a transport answers 409.
+export const ERR_PROJECT_EXISTS = 'PROJECT_EXISTS';
+
+function projectExists(name) {
+  const err = new Error(`project ${name} already exists`);
+  err.code = ERR_PROJECT_EXISTS;
+  return err;
+}
+
+const NO_PROJECT = '(none)';
+
+const TICKLER_BUCKET = 'tickler';
+
+export function emptyBuckets() {
+  return Object.fromEntries([...Object.values(STATE), TICKLER_BUCKET].map((b) => [b, 0]));
+}
+
+function classifyBucket(task, nowMs) {
+  return isDeferredFutureTw(task, nowMs) ? TICKLER_BUCKET : classifyState(task);
+}
+
+function sortByProjectName(byProject) {
+  return Object.entries(byProject).sort(([a], [b]) => a.localeCompare(b));
 }
 
 // Anything else is refused rather than handed to Taskwarrior, which would lex
@@ -1851,23 +1886,56 @@ export class TaskService {
   }
 
   /**
-   * Every project with open tasks, with a count each. `archived` answers the
-   * archived projects instead, counting their open tasks and stopped series —
-   * a project archived with nothing but a series in it is still restorable.
+   * Every project with open tasks, with a count each, split into `buckets` by
+   * the bucket each task sits in (a still-asleep one counts as `tickler`).
+   * `archived` answers the archived projects instead, counting their open
+   * tasks and stopped series — a project archived with nothing but a series in
+   * it is still restorable. An archived task sits in no bucket, so those rows
+   * carry the count alone.
    */
   async projects({ archived = false } = {}) {
-    const filter = archived
-      ? [RC_GC_OFF, PLUS_ARCHIVED, '(', ...FILTER_OPEN, 'or', `status:${STATUS.RECURRING}`, ')']
-      : [`status:${STATUS.PENDING}`];
-    const tasks = await this.export(filter);
+    return archived ? this.#listArchivedProjects() : this.#listLiveProjects();
+  }
+
+  async #listLiveProjects() {
+    const now = Date.now();
+    const rows = {};
+    for (const t of await this.export([`status:${STATUS.PENDING}`])) {
+      const row = (rows[t.project || NO_PROJECT] ??= { count: 0, buckets: emptyBuckets() });
+      row.count += 1;
+      row.buckets[classifyBucket(t, now)] += 1;
+    }
+    return sortByProjectName(rows).map(([project, row]) => ({ project, ...row }));
+  }
+
+  async #listArchivedProjects() {
+    const tasks = await this.export([RC_GC_OFF, PLUS_ARCHIVED, '(', ...FILTER_OPEN, 'or', `status:${STATUS.RECURRING}`, ')']);
     const counts = {};
     for (const t of tasks) {
-      const p = t.project || '(none)';
+      const p = t.project || NO_PROJECT;
       counts[p] = (counts[p] || 0) + 1;
     }
-    return Object.entries(counts)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([project, count]) => ({ project, count }));
+    return sortByProjectName(counts).map(([project, count]) => ({ project, count }));
+  }
+
+  /**
+   * A project with no task has nothing to write in the store, so without a
+   * next action this only checks the name is free.
+   */
+  async createProject(project, { nextAction } = {}) {
+    const name = parseNewProjectName(project);
+    if (await this.#isProjectInUse(name)) throw projectExists(name);
+    return { project: name, nextAction: await this.#addFirstNextAction(name, nextAction) };
+  }
+
+  async #isProjectInUse(name) {
+    const listed = [...(await this.projects()), ...(await this.projects({ archived: true }))];
+    return listed.some((p) => p.project === name);
+  }
+
+  async #addFirstNextAction(project, nextAction) {
+    const title = String(nextAction ?? '').trim();
+    return title ? this.add(title, { project, tags: [GTD_TAG.NEXT] }) : null;
   }
 
   /**

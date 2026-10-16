@@ -22,7 +22,6 @@ a click anywhere else or on Escape (`closeOn`).
 
 -}
 
-import Browser.Events
 import Catalog
 import Html exposing (Html, button, div, li, span, text, ul)
 import Html.Attributes exposing (attribute, class, property, style, type_)
@@ -30,6 +29,7 @@ import Html.Events exposing (onClick, preventDefaultOn)
 import Json.Decode as D
 import Json.Encode as E
 import Set exposing (Set)
+import Ui
 
 
 type alias ProjectScope =
@@ -174,35 +174,8 @@ panelClass =
 {-| Close the open panel on a mouse-down outside it, or on Escape. Subscribe
 only while it is open. -}
 closeOn : msg -> Sub msg
-closeOn close =
-    Sub.batch
-        [ Browser.Events.onMouseDown (D.field "target" insidePanel |> D.andThen (closeUnless close))
-        , Browser.Events.onKeyDown (D.field "key" D.string |> D.andThen (\key -> closeUnless close (key /= "Escape")))
-        ]
-
-
-closeUnless : msg -> Bool -> D.Decoder msg
-closeUnless close keep =
-    if keep then
-        D.fail "keep the panel open"
-
-    else
-        D.succeed close
-
-
-{-| Whether a DOM node sits inside the panel, walking up its ancestors. An SVG
-node's `className` is not a string, so it reads as no class. -}
-insidePanel : D.Decoder Bool
-insidePanel =
-    D.field "className" (D.oneOf [ D.string, D.succeed "" ])
-        |> D.andThen
-            (\classes ->
-                if List.member panelClass (String.words classes) then
-                    D.succeed True
-
-                else
-                    D.oneOf [ D.field "parentNode" (D.lazy (\_ -> insidePanel)), D.succeed False ]
-            )
+closeOn =
+    Ui.closeOnOutside panelClass
 
 
 projectRow : Msgs msg -> ProjectScope -> String -> Html msg

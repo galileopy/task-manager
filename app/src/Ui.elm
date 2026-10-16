@@ -19,15 +19,15 @@ module Ui exposing
     , SelectFieldConfig
     , selectField
     , icon
+    , closeOnOutside
     )
 
-{-| Shared view helpers duplicated across the app pages (Tickler,
-Inbox): banner variants, the empty-state placeholder, task meta tags, and
-the busy-disable action-button pattern.
+{-| Shared view helpers used across the app pages.
 -}
 
 import Api exposing (Task)
 import Dates
+import Browser.Events
 import Html exposing (Html, button, div, h2, header, input, label, option, select, span, text)
 import Html.Attributes exposing (attribute, class, disabled, for, hidden, id, selected, type_, value)
 import Html.Events exposing (onClick, onInput, stopPropagationOn)
@@ -295,6 +295,15 @@ iconBody name =
         "chevron-down" ->
             "<path d=\"M6 9l6 6 6-6\"/>"
 
+        "chevron-right" ->
+            "<path d=\"M9 6l6 6-6 6\"/>"
+
+        "archive" ->
+            "<rect x=\"3\" y=\"4\" width=\"18\" height=\"4\" rx=\"1\"/><path d=\"M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8\"/><path d=\"M10 12h4\"/>"
+
+        "columns" ->
+            "<rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"1.5\"/><path d=\"M9 4v16\"/><path d=\"M15 4v16\"/>"
+
         "arrow-right" ->
             "<path d=\"M5 12h14\"/><path d=\"M13 6l6 6-6 6\"/>"
 
@@ -311,3 +320,41 @@ iconBody name =
 
         _ ->
             ""
+
+
+
+-- POPOVERS
+
+
+{-| Close an open popover on a mouse-down outside it, or on Escape. The popover
+is the element carrying `panelClass`; subscribe only while it is open. A bare
+`<details>` closes only from its own summary, which is what this replaces. -}
+closeOnOutside : String -> msg -> Sub msg
+closeOnOutside panelClass close =
+    Sub.batch
+        [ Browser.Events.onMouseDown (D.field "target" (insidePanel panelClass) |> D.andThen (closeUnless close))
+        , Browser.Events.onKeyDown (D.field "key" D.string |> D.andThen (\key -> closeUnless close (key /= "Escape")))
+        ]
+
+
+closeUnless : msg -> Bool -> D.Decoder msg
+closeUnless close keep =
+    if keep then
+        D.fail "keep the panel open"
+
+    else
+        D.succeed close
+
+
+{-| An SVG node's `className` is not a string, so it reads as no class. -}
+insidePanel : String -> D.Decoder Bool
+insidePanel panelClass =
+    D.field "className" (D.oneOf [ D.string, D.succeed "" ])
+        |> D.andThen
+            (\classes ->
+                if List.member panelClass (String.words classes) then
+                    D.succeed True
+
+                else
+                    D.oneOf [ D.field "parentNode" (D.lazy (\_ -> insidePanel panelClass)), D.succeed False ]
+            )

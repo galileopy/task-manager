@@ -33,6 +33,7 @@ const SETTINGS_KEYS = Object.keys(DEFAULT_SETTINGS);
 // Project-metadata defaults — an invariant of the project model, so they live
 // with the store that owns it and the API imports them (buildProject etc.).
 const PROJECT_STATUS_ACTIVE = 'active';
+const PROJECT_STATUSES = [PROJECT_STATUS_ACTIVE, 'on_hold', 'completed', 'dropped'];
 const DEFAULT_REVIEW_CADENCE_DAYS = 7;
 
 // Domain errors the REST layer maps to 409 / 404. The store throws these; it
@@ -277,14 +278,18 @@ export class Sidecar {
     return map;
   }
 
-  // Create only if absent (matching the old "if (!store.projects[name])"),
-  // logging project_created in the same transaction. Returns the metadata.
-  async createProject({ name, outcome = null }) {
+  // Create only if absent, logging project_created in the same transaction.
+  async createProject({
+    name,
+    outcome = null,
+    status = PROJECT_STATUS_ACTIVE,
+    reviewCadenceDays = DEFAULT_REVIEW_CADENCE_DAYS,
+  }) {
     await this.#open();
     return this.#tx(() => {
       const existing = this.#db.prepare('SELECT * FROM projects WHERE slug = ?').get(name);
       if (existing) return rowToProject(existing);
-      const meta = { name, outcome, status: PROJECT_STATUS_ACTIVE, reviewCadenceDays: DEFAULT_REVIEW_CADENCE_DAYS, lastReviewedAt: null };
+      const meta = { name, outcome, status, reviewCadenceDays, lastReviewedAt: null };
       this.#db
         .prepare('INSERT INTO projects(slug, name, outcome, status, review_cadence_days, last_reviewed_at) VALUES (?, ?, ?, ?, ?, ?)')
         .run(name, meta.name, meta.outcome, meta.status, meta.reviewCadenceDays, meta.lastReviewedAt);
@@ -352,6 +357,7 @@ async function readJsonStore(path) {
 export {
   DEFAULT_SETTINGS,
   PROJECT_STATUS_ACTIVE,
+  PROJECT_STATUSES,
   DEFAULT_REVIEW_CADENCE_DAYS,
   ERR_CONTEXT_EXISTS,
   ERR_CONTEXT_NOT_FOUND,

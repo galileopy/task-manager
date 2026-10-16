@@ -3,42 +3,39 @@
 
 module Projects exposing (main)
 
-{-| The project list: a "New project" form over the shared `ProjectTable`, and
-the archived projects below it.
+{-| The project list as a tree grid: a stats strip, a status filter, search, a
+column picker and the grid itself (`ProjectTable.gridView`), subprojects nested
+under their parent unless "Show flat list" is on.
 
-The table (row shape, filters, sorters, row cells) is `ProjectTable.elm`, shared
-with the Weekly review's two project panels. This page's row actions are a link to
-`/project.html?project=…` and "Archive project"; the review's is "Mark reviewed".
-Rows come from `GET /api/v1/projects` — the table decodes the whole payload (the
-cadence/last-reviewed fields included).
+Rows come from `GET /api/v1/projects`, each carrying its open work by bucket;
+the Archived filter lists `GET /api/v1/projects/archived` instead, each row with
+"Restore". The stats strip counts the active projects and doubles as a filter:
+a click narrows the grid to the stuck ones, the ones due a review, or the ones
+with no outcome.
 
-Archiving hides every open task of a project and its subprojects at once, so it
-takes two clicks: "Archive project" turns the row's actions into "Confirm
-archive" / "Cancel". The archived projects (`GET /api/v1/projects/archived`, which
-`GET /api/v1/projects` leaves out) sit in a collapsed section under the table,
-each with "Restore". Either write refetches both lists.
+A row's box icon archives the project in one click, and the banner that reports
+it offers Undo, which restores it. The row's ⋯ menu holds the rest ("Open
+project"). New projects are made on their own page, `/new-project.html`.
 -}
 
 import Api
 import Browser
-import Html exposing (Html, button, div, form, header, input, section, span, table, td, text, textarea)
-import Html.Attributes exposing (class, disabled, id, type_, value)
-import Html.Events exposing (onClick, onInput, onSubmit)
+import Html exposing (Html, button, div, input, label, section, span, table, td, text, tr)
+import Html.Attributes exposing (attribute, checked, class, classList, disabled, href, placeholder, type_, value)
+import Html.Events exposing (onClick, onInput)
 import Html.Keyed
 import Http
 import Json.Decode as D
-import Json.Encode as E
-import ProjectTable
+import ProjectTable exposing (Column, Project)
+import Set exposing (Set)
+import Task
+import Time
 import Ui
 import Url
 
 
 
 -- MODEL
-
-
-type alias NewProject =
-    { name : String, outcome : String }
 
 
 {-| One row of `GET /api/v1/projects/archived`: the project and how many of its
@@ -53,13 +50,37 @@ type alias ArchiveResult =
     { project : String, tasks : Int, series : Int }
 
 
+type Segment
+    = WithStatus String
+    | AllProjects
+    | ArchivedProjects
+
+
+type Stat
+    = Stuck
+    | ReviewDue
+    | NoOutcome
+
+
+type Notice
+    = Note Ui.Banner
+    | ArchivedNote String String
+
+
 type alias State =
-    { projects : List ProjectTable.Project
+    { projects : List Project
     , archived : List ArchivedProject
-    , confirmingArchive : Maybe String
-    , filters : ProjectTable.Filters
-    , newProject : NewProject
-    , banner : Maybe Ui.Banner
+    , segment : Segment
+    , stat : Maybe Stat
+    , query : String
+    , columns : List Column
+    , columnsOpen : Bool
+    , sort : ProjectTable.Sort
+    , tree : Bool
+    , collapsed : Set String
+    , menuOpen : Maybe String
+    , now : Maybe Time.Posix
+    , notice : Maybe Notice
     , busy : Bool
     }
 
@@ -72,7 +93,26 @@ type Model
 
 init : () -> ( Model, Cmd Msg )
 init _ =
-    ( Loading, fetchProjects )
+    ( Loading, fetchProjects GotProjects )
+
+
+initialState : List Project -> State
+initialState projects =
+    { projects = projects
+    , archived = []
+    , segment = WithStatus "active"
+    , stat = Nothing
+    , query = ""
+    , columns = ProjectTable.defaultColumns
+    , columnsOpen = False
+    , sort = ProjectTable.defaultSort
+    , tree = True
+    , collapsed = Set.empty
+    , menuOpen = Nothing
+    , now = Nothing
+    , notice = Nothing
+    , busy = False
+    }
 
 
 
@@ -80,20 +120,23 @@ init _ =
 
 
 type Msg
-    = GotProjects (Result Http.Error (List ProjectTable.Project))
-    | Reloaded (Result Http.Error (List ProjectTable.Project))
-    | SetName String
-    | SetOutcome String
-    | Submit
-    | Created (Result Http.Error ())
-    | SetQuery String
-    | SetStatus String
-    | SetSort String
-    | ResetFilters
+    = GotProjects (Result Http.Error (List Project))
+    | Reloaded (Result Http.Error (List Project))
     | GotArchived (Result Http.Error (List ArchivedProject))
-    | AskArchive String
-    | CancelArchive
-    | ConfirmArchive String
+    | GotNow Time.Posix
+    | SetSegment Segment
+    | ToggleStat Stat
+    | ClearStat
+    | SetQuery String
+    | SetColumnsOpen Bool
+    | ToggleColumn Column
+    | ResetColumns
+    | SortBy ProjectTable.SortKey
+    | ToggleTree
+    | ToggleCollapsed String
+    | ToggleMenu String
+    | CloseMenus
+    | ArchiveProject String
     | Archived (Result Http.Error ArchiveResult)
     | Restore String
     | Restored (Result Http.Error ArchiveResult)
@@ -102,131 +145,172 @@ type Msg
 update : Msg -> Model -> ( Model, Cmd Msg )
 update msg model =
     case ( msg, model ) of
-        ( GotProjects (Ok projects), _ ) ->
-            ( Loaded
-                { projects = projects
-                , archived = []
-                , confirmingArchive = Nothing
-                , filters = ProjectTable.defaultFilters
-                , newProject = { name = "", outcome = "" }
-                , banner = Nothing
-                , busy = False
-                }
-            , fetchArchived
-            )
+        ( GotProjects (Ok projects), Loading ) ->
+            ( Loaded (initialState projects), Cmd.batch [ fetchArchived, Task.perform GotNow Time.now ] )
 
         ( GotProjects (Err err), _ ) ->
             ( Failed (Api.httpErrorLabel err), Cmd.none )
 
-        ( Reloaded (Ok projects), Loaded state ) ->
-            ( Loaded { state | projects = projects, busy = False }, Cmd.none )
+        ( GotNow now, Loaded state ) ->
+            ( Loaded { state | now = Just now }, Cmd.none )
 
-        ( Reloaded (Err err), Loaded state ) ->
-            ( Loaded { state | busy = False, banner = Just (Ui.warn (Api.httpErrorLabel err)) }, Cmd.none )
-
-        ( SetName v, Loaded state ) ->
-            ( Loaded { state | newProject = setName v state.newProject }, Cmd.none )
-
-        ( SetOutcome v, Loaded state ) ->
-            ( Loaded { state | newProject = setOutcome v state.newProject }, Cmd.none )
-
-        ( Submit, Loaded state ) ->
-            case String.trim state.newProject.name of
-                "" ->
-                    ( Loaded { state | banner = Just (Ui.warn "Enter a project name.") }, Cmd.none )
-
-                name ->
-                    ( Loaded { state | busy = True }, createProject name (String.trim state.newProject.outcome) )
-
-        ( Created (Ok ()), Loaded state ) ->
-            ( Loaded { state | banner = Nothing }, fetchProjectsReload )
-
-        ( Created (Err err), Loaded state ) ->
-            ( Loaded { state | busy = False, banner = Just (Ui.warn (Api.httpErrorLabel err)) }, Cmd.none )
-
-        ( SetQuery raw, Loaded state ) ->
-            ( Loaded (mapFilters (\f -> { f | query = raw }) state), Cmd.none )
-
-        ( SetStatus raw, Loaded state ) ->
-            ( Loaded (mapFilters (\f -> { f | status = nonEmpty raw }) state), Cmd.none )
-
-        ( SetSort raw, Loaded state ) ->
-            ( Loaded (mapFilters (\f -> { f | sort = raw }) state), Cmd.none )
-
-        ( ResetFilters, Loaded state ) ->
-            ( Loaded (mapFilters (\_ -> ProjectTable.defaultFilters) state), Cmd.none )
-
-        ( GotArchived (Ok archived), Loaded state ) ->
-            ( Loaded { state | archived = archived }, Cmd.none )
-
-        ( GotArchived (Err err), Loaded state ) ->
-            ( Loaded { state | banner = Just (Ui.warn (Api.httpErrorLabel err)) }, Cmd.none )
-
-        ( AskArchive projectId, Loaded state ) ->
-            ( Loaded { state | confirmingArchive = Just projectId }, Cmd.none )
-
-        ( CancelArchive, Loaded state ) ->
-            ( Loaded { state | confirmingArchive = Nothing }, Cmd.none )
-
-        ( ConfirmArchive projectId, Loaded state ) ->
-            ( Loaded { state | busy = True, confirmingArchive = Nothing }, archiveProject projectId )
-
-        ( Archived result, Loaded state ) ->
-            ( Loaded (afterArchiveWrite archiveVerbs result state), refetchBoth )
-
-        ( Restore projectId, Loaded state ) ->
-            ( Loaded { state | busy = True }, restoreProject projectId )
-
-        ( Restored result, Loaded state ) ->
-            ( Loaded (afterArchiveWrite restoreVerbs result state), refetchBoth )
+        ( _, Loaded state ) ->
+            updateLoaded msg state |> Tuple.mapFirst Loaded
 
         _ ->
             ( model, Cmd.none )
 
 
-{-| Both writes end the same way: say what moved (or why nothing did) and let
-the refetch clear `busy`. A failed write still refetches, so the lists show what
-the store actually holds. -}
-afterArchiveWrite : Verbs -> Result Http.Error ArchiveResult -> State -> State
-afterArchiveWrite verbs result state =
-    case result of
-        Ok moved ->
-            { state | banner = Just (archiveBanner verbs moved) }
+updateLoaded : Msg -> State -> ( State, Cmd Msg )
+updateLoaded msg state =
+    case msg of
+        Reloaded (Ok projects) ->
+            ( { state | projects = projects, busy = False }, Cmd.none )
 
-        Err err ->
-            { state | banner = Just (Ui.warn (Api.httpErrorLabel err)) }
+        Reloaded (Err err) ->
+            ( { state | busy = False, notice = Just (Note (Ui.warn (Api.httpErrorLabel err))) }, Cmd.none )
+
+        GotArchived (Ok archived) ->
+            ( { state | archived = archived }, Cmd.none )
+
+        GotArchived (Err err) ->
+            ( { state | notice = Just (Note (Ui.warn (Api.httpErrorLabel err))) }, Cmd.none )
+
+        SetSegment segment ->
+            ( { state | segment = segment }, Cmd.none )
+
+        ToggleStat stat ->
+            ( { state
+                | stat =
+                    if state.stat == Just stat then
+                        Nothing
+
+                    else
+                        Just stat
+              }
+            , Cmd.none
+            )
+
+        ClearStat ->
+            ( { state | stat = Nothing }, Cmd.none )
+
+        SetQuery raw ->
+            ( { state | query = raw }, Cmd.none )
+
+        SetColumnsOpen open ->
+            ( { state | columnsOpen = open, menuOpen = Nothing }, Cmd.none )
+
+        ToggleColumn column ->
+            ( { state | columns = toggleColumn column state.columns }, Cmd.none )
+
+        ResetColumns ->
+            ( { state | columns = ProjectTable.defaultColumns }, Cmd.none )
+
+        SortBy key ->
+            ( { state | sort = ProjectTable.toggleSort key state.sort }, Cmd.none )
+
+        ToggleTree ->
+            ( { state | tree = not state.tree }, Cmd.none )
+
+        ToggleCollapsed id ->
+            ( { state | collapsed = toggleMember id state.collapsed }, Cmd.none )
+
+        ToggleMenu id ->
+            ( { state
+                | columnsOpen = False
+                , menuOpen =
+                    if state.menuOpen == Just id then
+                        Nothing
+
+                    else
+                        Just id
+              }
+            , Cmd.none
+            )
+
+        CloseMenus ->
+            ( { state | menuOpen = Nothing, columnsOpen = False }, Cmd.none )
+
+        ArchiveProject id ->
+            ( { state | busy = True, menuOpen = Nothing }, archiveProject id )
+
+        Archived result ->
+            ( { state | notice = Just (archivedNotice result) }, refetchBoth )
+
+        Restore id ->
+            ( { state | busy = True }, restoreProject id )
+
+        Restored result ->
+            ( { state | notice = Just (restoredNotice result) }, refetchBoth )
+
+        _ ->
+            ( state, Cmd.none )
 
 
-{-| How a banner names the write: "Nothing to archive", "Archived …". -}
-type alias Verbs =
-    { infinitive : String, past : String }
+{-| A column keeps its place in `ProjectTable.columns` whichever order the
+picker toggles them in. -}
+toggleColumn : Column -> List Column -> List Column
+toggleColumn column shown =
+    let
+        next =
+            if List.member column shown then
+                List.filter ((/=) column) shown
+
+            else
+                column :: shown
+    in
+    List.filter (\c -> List.member c next) ProjectTable.columns
 
 
-archiveVerbs : Verbs
-archiveVerbs =
-    { infinitive = "archive", past = "Archived" }
+toggleMember : comparable -> Set comparable -> Set comparable
+toggleMember x set =
+    if Set.member x set then
+        Set.remove x set
 
-
-restoreVerbs : Verbs
-restoreVerbs =
-    { infinitive = "restore", past = "Restored" }
+    else
+        Set.insert x set
 
 
 {-| A project with no open task and no series has nothing to move, so its row
 stays where it was; the banner says so rather than reporting a success. -}
-archiveBanner : Verbs -> ArchiveResult -> Ui.Banner
-archiveBanner verbs moved =
-    if moved.tasks == 0 && moved.series == 0 then
-        Ui.warn ("Nothing to " ++ verbs.infinitive ++ ": " ++ moved.project ++ " has no open tasks.")
+archivedNotice : Result Http.Error ArchiveResult -> Notice
+archivedNotice result =
+    case result of
+        Ok moved ->
+            if moved.tasks == 0 && moved.series == 0 then
+                Note (Ui.warn ("Nothing to archive: " ++ moved.project ++ " has no open tasks."))
 
-    else
-        Ui.success (verbs.past ++ " " ++ moved.project ++ " (" ++ movedLabel moved ++ ").")
+            else
+                ArchivedNote moved.project
+                    ("Archived "
+                        ++ moved.project
+                        ++ ": "
+                        ++ movedLabel moved
+                        ++ " left every list."
+                    )
+
+        Err err ->
+            Note (Ui.warn (Api.httpErrorLabel err))
+
+
+restoredNotice : Result Http.Error ArchiveResult -> Notice
+restoredNotice result =
+    case result of
+        Ok moved ->
+            if moved.tasks == 0 && moved.series == 0 then
+                Note (Ui.warn ("Nothing to restore: " ++ moved.project ++ " has no archived tasks."))
+
+            else
+                Note (Ui.success ("Restored " ++ moved.project ++ " (" ++ movedLabel moved ++ ")."))
+
+        Err err ->
+            Note (Ui.warn (Api.httpErrorLabel err))
 
 
 movedLabel : ArchiveResult -> String
 movedLabel moved =
     String.join ", "
-        (plural moved.tasks "task"
+        (plural moved.tasks "open task"
             :: (if moved.series > 0 then
                     [ plural moved.series "recurring series" ]
 
@@ -248,28 +332,82 @@ plural n noun =
            )
 
 
-mapFilters : (ProjectTable.Filters -> ProjectTable.Filters) -> State -> State
-mapFilters f state =
-    { state | filters = f state.filters }
+
+-- SELECTION
 
 
-nonEmpty : String -> Maybe String
-nonEmpty raw =
-    if raw == "" then
-        Nothing
-
-    else
-        Just raw
-
-
-setName : String -> NewProject -> NewProject
-setName v np =
-    { np | name = v }
+segments : List ( Segment, String )
+segments =
+    [ ( WithStatus "active", "Active" )
+    , ( WithStatus "on_hold", "On hold" )
+    , ( WithStatus "dropped", "Dropped" )
+    , ( WithStatus "completed", "Completed" )
+    , ( AllProjects, "All" )
+    , ( ArchivedProjects, "Archived" )
+    ]
 
 
-setOutcome : String -> NewProject -> NewProject
-setOutcome v np =
-    { np | outcome = v }
+segmentCount : State -> Segment -> Int
+segmentCount state segment =
+    case segment of
+        WithStatus status ->
+            List.length (List.filter (\p -> p.status == status) state.projects)
+
+        AllProjects ->
+            List.length state.projects
+
+        ArchivedProjects ->
+            List.length state.archived
+
+
+inSegment : Segment -> Project -> Bool
+inSegment segment p =
+    case segment of
+        WithStatus status ->
+            p.status == status
+
+        _ ->
+            True
+
+
+statMatches : Stat -> Project -> Bool
+statMatches stat p =
+    case stat of
+        Stuck ->
+            p.stuck
+
+        ReviewDue ->
+            p.reviewDue
+
+        NoOutcome ->
+            p.status == "active" && p.outcome == Nothing
+
+
+matchesQuery : String -> String -> Bool
+matchesQuery raw haystack =
+    List.all (\t -> String.contains t (String.toLower haystack)) (String.words (String.toLower raw))
+
+
+projectHaystack : Project -> String
+projectHaystack p =
+    String.join " "
+        [ p.id
+        , Maybe.withDefault "" p.outcome
+        , Maybe.withDefault "" (Maybe.map .title p.nextAction)
+        ]
+
+
+visibleProjects : State -> List Project
+visibleProjects state =
+    state.projects
+        |> List.filter (inSegment state.segment)
+        |> List.filter (\p -> Maybe.withDefault True (Maybe.map (\s -> statMatches s p) state.stat))
+        |> List.filter (projectHaystack >> matchesQuery state.query)
+
+
+visibleArchived : State -> List ArchivedProject
+visibleArchived state =
+    List.filter (.project >> matchesQuery state.query) state.archived
 
 
 
@@ -281,19 +419,19 @@ projectsUrl =
     "/api/v1/projects"
 
 
-fetchProjects : Cmd Msg
-fetchProjects =
-    Api.getTasks GotProjects (D.list ProjectTable.projectDecoder) projectsUrl
+fetchProjects : (Result Http.Error (List Project) -> Msg) -> Cmd Msg
+fetchProjects toMsg =
+    Api.getTasks toMsg (D.list ProjectTable.projectDecoder) projectsUrl
 
 
-fetchProjectsReload : Cmd Msg
-fetchProjectsReload =
-    Api.getTasks Reloaded (D.list ProjectTable.projectDecoder) projectsUrl
+fetchArchived : Cmd Msg
+fetchArchived =
+    Api.getTasks GotArchived (D.list archivedDecoder) (projectsUrl ++ "/archived")
 
 
-archivedUrl : String
-archivedUrl =
-    projectsUrl ++ "/archived"
+refetchBoth : Cmd Msg
+refetchBoth =
+    Cmd.batch [ fetchProjects Reloaded, fetchArchived ]
 
 
 {-| A project id is its Taskwarrior `project:` string, which may carry dots and
@@ -301,16 +439,6 @@ anything else a name can, so it is encoded as one path segment. -}
 projectActionUrl : String -> String -> String
 projectActionUrl projectId action =
     projectsUrl ++ "/" ++ Url.percentEncode projectId ++ "/" ++ action
-
-
-fetchArchived : Cmd Msg
-fetchArchived =
-    Api.getTasks GotArchived (D.list archivedDecoder) archivedUrl
-
-
-refetchBoth : Cmd Msg
-refetchBoth =
-    Cmd.batch [ fetchProjectsReload, fetchArchived ]
 
 
 archiveProject : String -> Cmd Msg
@@ -347,26 +475,6 @@ archiveResultDecoder =
         (D.field "series" D.int)
 
 
-createProject : String -> String -> Cmd Msg
-createProject name outcome =
-    Http.post
-        { url = projectsUrl
-        , body =
-            Http.jsonBody
-                (E.object
-                    ([ ( "name", E.string name ) ]
-                        ++ (if outcome == "" then
-                                []
-
-                            else
-                                [ ( "outcome", E.string outcome ) ]
-                           )
-                    )
-                )
-        , expect = Http.expectWhatever Created
-        }
-
-
 
 -- VIEW
 
@@ -382,58 +490,165 @@ view model =
 
         Loaded state ->
             div [ class "stack" ]
-                [ viewNewProjectPanel state
-                , case state.banner of
-                    Just b ->
-                        Ui.bannerView b
+                [ statsStrip state
+                , toolbar state
+                , noticeView state
+                , if state.segment == ArchivedProjects then
+                    archivedView state
 
-                    Nothing ->
-                        text ""
-                , viewProjectTable state
-                , viewArchived state
+                  else
+                    gridSection state
                 ]
 
 
-viewNewProjectPanel : State -> Html Msg
-viewNewProjectPanel state =
-    section [ class "panel" ]
-        [ header [] [ span [ class "who" ] [ text "New project" ] ]
-        , div [ class "body" ]
-            [ form [ class "form-grid", onSubmit Submit ]
-                [ div [ class "field" ]
-                    [ Html.label [ Html.Attributes.for "name" ] [ text "Name" ]
-                    , input [ class "input", id "name", type_ "text", value state.newProject.name, onInput SetName ] []
+statsStrip : State -> Html Msg
+statsStrip state =
+    let
+        active =
+            List.filter (\p -> p.status == "active") state.projects
+
+        count stat =
+            List.length (List.filter (statMatches stat) active)
+
+        statButton stat label sub =
+            statCell (state.stat == Just stat) (ToggleStat stat) label (count stat) sub (stat /= NoOutcome)
+    in
+    div [ class "stat-strip", attribute "role" "group", attribute "aria-label" "Project counts" ]
+        [ statCell (state.stat == Nothing) ClearStat "Active projects" (List.length active) (String.fromInt (List.length state.projects) ++ " total") False
+        , statButton Stuck "Stuck" "active, no next action"
+        , statButton ReviewDue "Review due" "past their cadence"
+        , statButton NoOutcome "No outcome" "what does done look like?"
+        ]
+
+
+statCell : Bool -> Msg -> String -> Int -> String -> Bool -> Html Msg
+statCell on msg label n sub alarming =
+    button
+        [ type_ "button"
+        , class "stat"
+        , classList [ ( "is-on", on ) ]
+        , attribute "aria-pressed" (boolAttr on)
+        , onClick msg
+        ]
+        [ span [ class "stat-label" ] [ text label ]
+        , span [ class "stat-value", classList [ ( "text-warn", alarming && n > 0 ) ] ] [ text (String.fromInt n) ]
+        , span [ class "stat-sub" ] [ text sub ]
+        ]
+
+
+toolbar : State -> Html Msg
+toolbar state =
+    div [ class "flex flex-wrap items-center justify-between gap-3" ]
+        [ div [ class "segmented", attribute "role" "group", attribute "aria-label" "Status" ]
+            (List.map (segmentButton state) segments)
+        , div [ class "flex flex-wrap items-center gap-3" ]
+            [ label [ class "flex items-center gap-2 text-caption text-fg-2" ]
+                [ text "Search"
+                , input
+                    [ class "input w-auto py-2 px-3"
+                    , type_ "search"
+                    , placeholder "Name, outcome, next action"
+                    , value state.query
+                    , onInput SetQuery
                     ]
-                , div [ class "field" ]
-                    [ Html.label [ Html.Attributes.for "outcome" ] [ text "Outcome" ]
-                    , textarea [ class "input", id "outcome", value state.newProject.outcome, onInput SetOutcome ] []
-                    ]
-                , div [ class "actions" ]
-                    [ button [ class "btn", type_ "submit", disabled state.busy ] [ text "Create project" ] ]
+                    []
+                ]
+            , columnsMenu state
+            , button [ class "btn ghost py-2 px-3", type_ "button", onClick ToggleTree ]
+                [ text
+                    (if state.tree then
+                        "Show flat list"
+
+                     else
+                        "Group subprojects"
+                    )
                 ]
             ]
         ]
 
 
-viewProjectTable : State -> Html Msg
-viewProjectTable state =
+segmentButton : State -> ( Segment, String ) -> Html Msg
+segmentButton state ( segment, label ) =
     let
-        rows =
-            ProjectTable.selectRows state.filters state.projects
+        on =
+            state.segment == segment
     in
-    section [ class "stack" ]
-        [ div [ class "flex flex-wrap items-end justify-end gap-4 mb-5 border-b border-rule" ]
-            [ ProjectTable.filterControls filterMsgs state.filters state.projects ]
-        , if List.isEmpty rows then
-            Ui.emptyState True (emptyLabel state)
+    button
+        [ type_ "button"
+        , class "btn ghost"
+        , classList [ ( "is-active", on ) ]
+        , attribute "aria-pressed" (boolAttr on)
+        , onClick (SetSegment segment)
+        ]
+        [ text label, span [ class "segment-count" ] [ text (String.fromInt (segmentCount state segment)) ] ]
+
+
+columnsMenu : State -> Html Msg
+columnsMenu state =
+    div [ class "row-menu columns-menu" ]
+        [ button
+            [ class "btn ghost py-2 px-3 inline-flex items-center gap-2"
+            , type_ "button"
+            , attribute "aria-expanded" (boolAttr state.columnsOpen)
+            , onClick (SetColumnsOpen (not state.columnsOpen))
+            ]
+            [ Ui.icon "columns"
+            , text "Columns"
+            , span [ class "text-fg-2" ]
+                [ text (String.fromInt (List.length state.columns + 1) ++ "/" ++ String.fromInt (List.length ProjectTable.columns + 1)) ]
+            ]
+        , if state.columnsOpen then
+            div [ class "menu-pop columns-pop" ]
+                (label [ class "menu-item is-fixed" ] [ input [ type_ "checkbox", checked True, disabled True ] [], text "Project" ]
+                    :: List.map (columnToggle state.columns) ProjectTable.columns
+                    ++ [ button [ class "menu-item text-accent", type_ "button", onClick ResetColumns ] [ text "Reset to default" ] ]
+                )
 
           else
-            ProjectTable.tableView (tableConfig state.confirmingArchive) rows
+            text ""
         ]
 
 
-{-| The empty sentence names which of the two emptinesses this is: no projects at
-all, or none left after the toolbar narrowed the list. -}
+columnToggle : List Column -> Column -> Html Msg
+columnToggle shown column =
+    label [ class "menu-item" ]
+        [ input [ type_ "checkbox", checked (List.member column shown), onClick (ToggleColumn column) ] []
+        , text (ProjectTable.columnLabel column)
+        ]
+
+
+noticeView : State -> Html Msg
+noticeView state =
+    case state.notice of
+        Nothing ->
+            text ""
+
+        Just (Note banner) ->
+            Ui.bannerView banner
+
+        Just (ArchivedNote project message) ->
+            div [ class "banner success flex flex-wrap items-center justify-between gap-3", attribute "role" "status" ]
+                [ span [] [ text message ]
+                , button [ class "btn ghost py-1 px-3", type_ "button", disabled state.busy, onClick (Restore project) ] [ text "Undo" ]
+                ]
+
+
+gridSection : State -> Html Msg
+gridSection state =
+    let
+        rows =
+            visibleProjects state
+    in
+    section [ class "stack-tight" ]
+        [ if List.isEmpty rows then
+            Ui.emptyState True (emptyLabel state)
+
+          else
+            div [ class "grid-scroll" ] [ ProjectTable.gridView (gridConfig state) rows ]
+        , gridFooter state rows
+        ]
+
+
 emptyLabel : State -> String
 emptyLabel state =
     if List.isEmpty state.projects then
@@ -443,68 +658,137 @@ emptyLabel state =
         "No projects match the current filters."
 
 
-filterMsgs : ProjectTable.FilterMsgs Msg
-filterMsgs =
-    { setQuery = SetQuery
-    , setStatus = SetStatus
-    , setSort = SetSort
-    , reset = ResetFilters
+gridConfig : State -> ProjectTable.GridConfig Msg
+gridConfig state =
+    { columns = state.columns
+    , sort = state.sort
+    , tree = state.tree
+    , collapsed = state.collapsed
+    , now = state.now
+    , onSort = SortBy
+    , onToggle = ToggleCollapsed
+    , rowActions = rowActions state
     }
 
 
-{-| This page's row actions: open the project's own page, and archive it — in two
-steps, the row awaiting confirmation offering "Confirm archive" / "Cancel". -}
-tableConfig : Maybe String -> ProjectTable.Config Msg
-tableConfig confirming =
-    { rowActions =
-        \p ->
-            ProjectTable.linkAction "Open project" ("/project.html?project=" ++ p.id)
-                :: (if confirming == Just p.id then
-                        [ ProjectTable.buttonAction "Confirm archive" (ConfirmArchive p.id)
-                        , ProjectTable.buttonAction "Cancel" CancelArchive
-                        ]
+{-| Archive needs no confirm step: the banner it raises offers Undo. -}
+rowActions : State -> Project -> List (Html Msg)
+rowActions state p =
+    [ button
+        [ class "btn ghost icon-btn"
+        , type_ "button"
+        , attribute "aria-label" ("Archive " ++ p.id)
+        , attribute "title" "Archive project"
+        , disabled state.busy
+        , onClick (ArchiveProject p.id)
+        ]
+        [ Ui.icon "archive" ]
+    , div [ class "row-menu" ]
+        [ button
+            [ class "btn ghost icon-btn menu-toggle"
+            , type_ "button"
+            , attribute "aria-label" ("Actions for " ++ p.id)
+            , attribute "aria-expanded" (boolAttr (state.menuOpen == Just p.id))
+            , onClick (ToggleMenu p.id)
+            ]
+            [ Ui.icon "dots" ]
+        , if state.menuOpen == Just p.id then
+            div [ class "menu-pop" ]
+                [ Html.a [ class "menu-item", href (ProjectTable.projectHref p.id) ] [ text "Open project" ] ]
 
-                    else
-                        [ ProjectTable.buttonAction "Archive project" (AskArchive p.id) ]
-                   )
-    }
+          else
+            text ""
+        ]
+    ]
 
 
-{-| The archived projects, collapsed under the live table; absent while there are
-none. The rows reuse `table.task-table`'s cells, so they wrap on a phone the same
-way the live rows do. -}
-viewArchived : State -> Html Msg
-viewArchived state =
-    if List.isEmpty state.archived then
-        text ""
+gridFooter : State -> List Project -> Html Msg
+gridFooter state rows =
+    div [ class "grid-footer" ]
+        [ span []
+            [ text
+                (plural (List.length rows) "project"
+                    ++ " · "
+                    ++ plural (List.sum (List.map .openTasks rows)) "open task"
+                )
+            ]
+        , if List.member ProjectTable.Open state.columns then
+            span [ class "flex gap-3" ]
+                [ legend "open-next" "Next", legend "open-waiting" "Waiting", legend "open-someday" "Someday" ]
+
+          else
+            text ""
+        ]
+
+
+legend : String -> String -> Html Msg
+legend swatch label =
+    span [ class "inline-flex items-center gap-1" ]
+        [ span [ class ("legend-swatch " ++ swatch), attribute "aria-hidden" "true" ] [], text label ]
+
+
+archivedView : State -> Html Msg
+archivedView state =
+    let
+        rows =
+            visibleArchived state
+    in
+    if List.isEmpty rows then
+        Ui.emptyState True
+            (if List.isEmpty state.archived then
+                "Nothing archived. Use the box icon on a row to archive a project."
+
+             else
+                "No archived projects match the search."
+            )
 
     else
-        Html.node "details"
-            [ class "panel archived-projects" ]
-            [ Html.node "summary"
-                []
-                [ span [ class "who" ] [ text "Archived" ]
-                , span [] [ text (String.fromInt (List.length state.archived)) ]
-                ]
-            , table [ class "task-table archived-table" ]
-                [ Html.Keyed.node "tbody"
-                    []
-                    (List.map (\a -> ( a.project, archivedRow state.busy a )) state.archived)
-                ]
-            ]
+        table [ class "task-table archived-table" ]
+            [ Html.Keyed.node "tbody" [] (List.map (\a -> ( a.project, archivedRow state.busy a )) rows) ]
 
 
 archivedRow : Bool -> ArchivedProject -> Html Msg
 archivedRow busy archived =
-    Html.tr [ class "archived-row" ]
+    tr [ class "archived-row" ]
         [ td [ class "c-desc" ]
             [ div [ class "desc-line" ] [ span [ class "desc font-semibold" ] [ text archived.project ] ] ]
         , td [ class "c-meta text-fg-2" ] [ text (plural archived.count "archived item") ]
         , td [ class "c-actions" ]
             [ div [ class "actions" ]
-                [ button [ class "btn ghost", type_ "button", disabled busy, onClick (Restore archived.project) ] [ text "Restore" ] ]
+                [ button
+                    [ class "btn ghost"
+                    , type_ "button"
+                    , attribute "aria-label" ("Restore " ++ archived.project)
+                    , disabled busy
+                    , onClick (Restore archived.project)
+                    ]
+                    [ text "Restore" ]
+                ]
             ]
         ]
+
+
+boolAttr : Bool -> String
+boolAttr b =
+    if b then
+        "true"
+
+    else
+        "false"
+
+
+subscriptions : Model -> Sub Msg
+subscriptions model =
+    case model of
+        Loaded state ->
+            if state.columnsOpen || state.menuOpen /= Nothing then
+                Ui.closeOnOutside "row-menu" CloseMenus
+
+            else
+                Sub.none
+
+        _ ->
+            Sub.none
 
 
 main : Program () Model Msg
@@ -513,5 +797,5 @@ main =
         { init = init
         , update = update
         , view = view
-        , subscriptions = \_ -> Sub.none
+        , subscriptions = subscriptions
         }

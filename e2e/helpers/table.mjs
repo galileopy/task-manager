@@ -10,6 +10,8 @@ import { expect } from '@playwright/test';
 
 const MENU_TOGGLE_SELECTOR = 'button.menu-toggle';
 
+export const PROJECT_GRID_SELECTOR = 'table.project-grid';
+
 /** The row carrying a given task description. */
 export const row = (page, title) => page.locator('table.task-table tr', { hasText: title });
 
@@ -28,12 +30,6 @@ export async function openRowForm(page, title, toggleClass) {
   return r;
 }
 
-// Locators for the shared project table (`ProjectTable.elm`), rendered by the
-// Projects page and the Weekly review's two project panels. It is a sibling of
-// the catalog table, not the same one: rows are `tr` inside
-// `table.project-table`, and every row action is a plain button/link in the
-// row's actions cell (there is no per-row popover — a project has no row menu).
-
 /** The project row carrying a given project name. */
 export const projectRow = (page, name) =>
   page.locator('table.project-table tr', { hasText: name });
@@ -42,6 +38,12 @@ export const projectRow = (page, name) =>
 export async function projectAction(page, name, label) {
   await projectRow(page, name).getByRole('button', { name: label }).click();
 }
+
+/**
+ * One row of the Projects page's tree grid, by project id exactly: a parent's
+ * name is also in each subproject row's path, so text alone matches both.
+ */
+export const gridRow = (page, id) => page.locator(`${PROJECT_GRID_SELECTOR} tr[data-project="${id}"]`);
 
 /** The rendered annotations for a task, read back off the dashboard view model. */
 export async function dashboardAnnotations(request, title) {

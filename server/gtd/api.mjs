@@ -21,10 +21,13 @@ import {
   ERR_INVALID_BLOCKER,
   ERR_STAGE_NOT_EDITABLE,
   ERR_INVALID_PROJECT,
+  ERR_PROJECT_EXISTS,
+  emptyBuckets,
 } from '../../mcp/services/TaskService.mjs';
 import {
   ERR_CONTEXT_EXISTS,
   ERR_CONTEXT_NOT_FOUND,
+  PROJECT_STATUSES,
 } from './sidecar.mjs';
 import {
   applyCapacityFilters,
@@ -116,6 +119,7 @@ const SERVICE_ERROR_STATUS = {
   [ERR_INVALID_BLOCKER]: HTTP_BAD_REQUEST,
   [ERR_STAGE_NOT_EDITABLE]: HTTP_BAD_REQUEST,
   [ERR_INVALID_PROJECT]: HTTP_BAD_REQUEST,
+  [ERR_PROJECT_EXISTS]: HTTP_CONFLICT,
   [ERR_CONTEXT_EXISTS]: HTTP_CONFLICT,
   [ERR_CONTEXT_NOT_FOUND]: HTTP_NOT_FOUND,
 };
@@ -129,6 +133,44 @@ function httpError(status, message) {
   const err = new Error(message);
   err.status = status;
   return err;
+}
+
+function parseNewProjectMeta(body) {
+  const meta = { outcome: body.outcome?.trim() || null };
+  if (body.status !== undefined) meta.status = parseProjectStatus(body.status);
+  if (body.reviewCadenceDays !== undefined) meta.reviewCadenceDays = parseReviewCadenceDays(body.reviewCadenceDays);
+  return meta;
+}
+
+function parseProjectStatus(status) {
+  if (!PROJECT_STATUSES.includes(status)) {
+    throw httpError(HTTP_BAD_REQUEST, `status must be one of ${PROJECT_STATUSES.join(', ')}`);
+  }
+  return status;
+}
+
+function parseReviewCadenceDays(days) {
+  if (!Number.isInteger(days) || days < 1) {
+    throw httpError(HTTP_BAD_REQUEST, 'reviewCadenceDays must be a whole number of days, at least 1');
+  }
+  return days;
+}
+
+// `work` is absent for a project with no open tasks.
+function toProjectListRow(project, work) {
+  const { tasks: _omit, ...rest } = project;
+  return { ...rest, openTasks: work?.count ?? 0, buckets: work?.buckets ?? emptyBuckets() };
+}
+
+function toCreatedProjectView(project, created, nextAction) {
+  return {
+    id: project,
+    name: created.name,
+    outcome: created.outcome,
+    status: created.status,
+    reviewCadenceDays: created.reviewCadenceDays,
+    nextAction: nextAction ? { id: nextAction.uuid, title: nextAction.description } : null,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -715,15 +757,18 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   const loadArchivedSlugs = async () => (await tasks.projects({ archived: true })).map((p) => p.project);
   const recordProjectEvent = (type, result) =>
     appendEvent(null, result.project, type, { tasks: result.tasks, series: result.series });
+  const assertNoProjectMeta = async (name) => {
+    if ((await sidecar.getProjects())[name]) throw httpError(HTTP_CONFLICT, `project ${name} already exists`);
+  };
 
   r.get('/projects', asyncRoute(async (_req, res) => {
     const now = Date.now();
-    const projectMeta = await sidecar.getProjects();
-    const records = await pendingRecords();
-    const projects = allProjectSlugs(projectMeta, records, await loadArchivedSlugs()).map((slug) => {
-      const { tasks: _omit, ...rest } = buildProject(slug, projectMeta, records, now);
-      return rest;
-    });
+    const [projectMeta, records, open, archived] = await Promise.all([
+      sidecar.getProjects(), pendingRecords(), tasks.projects(), loadArchivedSlugs(),
+    ]);
+    const openBySlug = new Map(open.map((p) => [p.project, p]));
+    const projects = allProjectSlugs(projectMeta, records, archived).map((slug) =>
+      toProjectListRow(buildProject(slug, projectMeta, records, now), openBySlug.get(slug)));
     res.json(projects);
   }));
 
@@ -753,11 +798,16 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     res.json(buildProject(req.params.id, projectMeta, records, now));
   }));
 
+  // The name is checked against both stores before either is written, so a
+  // refused name leaves neither half behind.
   r.post('/projects', json, asyncRoute(async (req, res) => {
-    const name = (req.body?.name || '').trim();
-    if (!name) throw httpError(HTTP_BAD_REQUEST, 'name is required');
-    const created = await sidecar.createProject({ name, outcome: req.body?.outcome ?? null });
-    res.status(HTTP_CREATED).json({ id: name, name: created.name, outcome: created.outcome, status: created.status, reviewCadenceDays: created.reviewCadenceDays });
+    const body = req.body || {};
+    const meta = parseNewProjectMeta(body);
+    const name = String(body.name ?? '').trim();
+    await assertNoProjectMeta(name);
+    const { project, nextAction } = await tasks.createProject(name, { nextAction: body.nextAction });
+    const created = await sidecar.createProject({ name: project, ...meta });
+    res.status(HTTP_CREATED).json(toCreatedProjectView(project, created, nextAction));
   }));
 
   r.patch('/projects/:id', json, asyncRoute(async (req, res) => {

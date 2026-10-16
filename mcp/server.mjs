@@ -24,6 +24,7 @@ import { DeleteTaskTool } from './tools/DeleteTaskTool.mjs';
 import { ListProjectsTool } from './tools/ListProjectsTool.mjs';
 import { ArchiveProjectTool } from './tools/ArchiveProjectTool.mjs';
 import { RestoreProjectTool } from './tools/RestoreProjectTool.mjs';
+import { CreateProjectTool } from './tools/CreateProjectTool.mjs';
 import { CaptureTaskTool } from './tools/CaptureTaskTool.mjs';
 import { ClarifyTaskTool } from './tools/ClarifyTaskTool.mjs';
 import { TickleTaskTool } from './tools/TickleTaskTool.mjs';
@@ -63,6 +64,7 @@ function buildTools(tasks) {
     new ListProjectsTool(tasks),
     new ArchiveProjectTool(tasks),
     new RestoreProjectTool(tasks),
+    new CreateProjectTool(tasks),
     new CaptureTaskTool(tasks),
     new ClarifyTaskTool(tasks),
     new TickleTaskTool(tasks),

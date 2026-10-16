@@ -7132,6 +7132,12 @@ var $author$project$Ui$iconBody = function (name) {
 			return '<path d=\u0022M6 15l6-6 6 6\u0022/>';
 		case 'chevron-down':
 			return '<path d=\u0022M6 9l6 6 6-6\u0022/>';
+		case 'chevron-right':
+			return '<path d=\u0022M9 6l6 6-6 6\u0022/>';
+		case 'archive':
+			return '<rect x=\u00223\u0022 y=\u00224\u0022 width=\u002218\u0022 height=\u00224\u0022 rx=\u00221\u0022/><path d=\u0022M5 8v11a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8\u0022/><path d=\u0022M10 12h4\u0022/>';
+		case 'columns':
+			return '<rect x=\u00223\u0022 y=\u00224\u0022 width=\u002218\u0022 height=\u002216\u0022 rx=\u00221.5\u0022/><path d=\u0022M9 4v16\u0022/><path d=\u0022M15 4v16\u0022/>';
 		case 'arrow-right':
 			return '<path d=\u0022M5 12h14\u0022/><path d=\u0022M13 6l6 6-6 6\u0022/>';
 		case 'arrow-left':

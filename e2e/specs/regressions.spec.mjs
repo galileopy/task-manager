@@ -94,6 +94,7 @@ test('projects Open-project link carries ?project=', async ({ page, request }) =
   await page.goto('/projects.html');
   const projRow = projectRow(page, projectName);
   await expect(projRow).toBeVisible();
+  await projRow.getByRole('button', { name: `Actions for ${projectName}` }).click();
   await projRow.getByRole('link', { name: 'Open project' }).click();
 
   // Assert: the link carries ?project= and the detail page loads that

@@ -1203,3 +1203,298 @@
     border-bottom-color: var(--color-bg-2);
   }
 }
+
+/* ---- Unit 7: projects tree grid + new-project page ---- */
+@layer components {
+  .segmented {
+    @apply inline-flex flex-wrap;
+  }
+
+  .segmented .btn {
+    @apply py-2 px-3 text-ui rounded-none [margin-left:-1px];
+  }
+
+  .segmented .btn:first-child {
+    @apply rounded-l-1 ml-0;
+  }
+
+  .segmented .btn:last-child {
+    @apply rounded-r-1;
+  }
+
+  .segmented .btn.is-active {
+    @apply relative bg-strong text-bg border-strong;
+  }
+
+  .segment-count {
+    @apply ml-1.5 font-mono text-caption opacity-75;
+  }
+
+  .stat-strip {
+    @apply grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] border border-solid border-rule rounded-3 overflow-hidden;
+  }
+
+  .stat {
+    @apply flex flex-col items-start gap-0.5 py-4 px-5 bg-bg text-left cursor-pointer border-0;
+    font: inherit;
+    box-shadow: inset -1px 0 0 var(--color-rule), inset 0 -1px 0 var(--color-rule);
+  }
+
+  .stat.is-on {
+    @apply bg-bg-soft;
+    box-shadow: inset -1px 0 0 var(--color-rule), inset 0 -3px 0 var(--color-accent);
+  }
+
+  .stat-label {
+    @apply text-label uppercase tracking-label font-semibold text-fg-2;
+  }
+
+  .stat-value {
+    @apply font-mono text-h2 text-fg;
+  }
+
+  .stat-sub {
+    @apply text-caption text-fg-2;
+  }
+
+  .grid-scroll {
+    @apply overflow-x-auto;
+  }
+
+  .project-grid {
+    @apply m-0;
+  }
+
+  .project-grid th {
+    @apply p-0;
+  }
+
+  /* Truncating is safe: the full text is the cell's title. */
+  .project-grid .c-outcome,
+  .project-grid .c-next {
+    @apply min-[721px]:max-w-[16rem] min-[721px]:truncate;
+  }
+
+  .project-grid .c-next .next-action {
+    @apply min-[721px]:block min-[721px]:truncate;
+  }
+
+  .project-grid .c-num {
+    @apply text-right whitespace-nowrap;
+  }
+
+  .sort-head {
+    @apply w-full py-2 px-3 bg-transparent border-0 cursor-pointer text-label uppercase tracking-label font-semibold text-fg-2 text-left;
+    font-family: inherit;
+  }
+
+  .c-num .sort-head {
+    @apply text-right;
+  }
+
+  .sort-head.is-sorted {
+    @apply text-fg;
+  }
+
+  .project-grid tr.is-child {
+    @apply bg-bg-soft;
+  }
+
+  .project-grid tr.is-muted td:not(.c-actions) {
+    @apply opacity-70;
+  }
+
+  .project-grid .c-actions .actions {
+    @apply flex-nowrap justify-end gap-1;
+  }
+
+  .tree-name {
+    @apply flex items-start gap-1 min-w-0;
+  }
+
+  .tree-toggle,
+  .tree-spacer {
+    @apply inline-flex items-center justify-center shrink-0 w-6 h-6;
+  }
+
+  .tree-toggle {
+    @apply p-0 bg-transparent border-0 rounded-1 text-fg-2 cursor-pointer hover:bg-accent-soft;
+  }
+
+  .tree-path {
+    @apply font-mono text-label text-fg-2;
+  }
+
+  .project-grid a.desc {
+    @apply text-fg no-underline hover:text-accent hover:underline;
+  }
+
+  .status-pill {
+    @apply font-semibold whitespace-nowrap;
+  }
+
+  .status-pill.status-active {
+    @apply border-success text-success;
+  }
+
+  .status-pill.status-on_hold {
+    @apply border-warning text-warning;
+  }
+
+  .status-pill.status-completed {
+    @apply border-accent-2 text-accent-2;
+  }
+
+  .status-pill.status-dropped {
+    @apply border-rule text-fg-2;
+  }
+
+  .btn.icon-btn {
+    @apply inline-flex items-center justify-center p-0 w-8 h-8 border-transparent text-fg-2 hover:bg-accent-soft hover:text-accent;
+  }
+
+  .icon-btn .icon {
+    width: 1rem;
+    height: 1rem;
+  }
+
+  /* The grid scrolls sideways in its own box, which clips anything that hangs
+     below a row; the row's menu opens beside its toggle instead. */
+  .project-grid .menu-pop {
+    @apply top-0 right-full mt-0 mr-1;
+  }
+
+  .columns-pop {
+    @apply min-w-[13rem];
+  }
+
+  .columns-pop .menu-item.is-fixed {
+    @apply text-fg-2 cursor-default;
+  }
+
+  .open-cell {
+    @apply inline-flex flex-col items-end gap-1 font-mono text-caption;
+  }
+
+  .open-bar {
+    @apply flex w-[72px] h-1 rounded-1 overflow-hidden bg-bg-2;
+  }
+
+  .open-next,
+  .legend-swatch.open-next {
+    background: var(--color-accent);
+  }
+
+  .open-waiting,
+  .legend-swatch.open-waiting {
+    background: var(--color-warn);
+  }
+
+  .open-someday,
+  .legend-swatch.open-someday {
+    background: var(--stage-1);
+  }
+
+  .legend-swatch {
+    @apply inline-block w-2 h-2 rounded-0;
+  }
+
+  .grid-footer {
+    @apply flex flex-wrap justify-between gap-2 py-2 px-4 rounded-2 bg-bg-2 text-caption text-fg-2;
+  }
+
+  /* New project. */
+  .breadcrumb {
+    @apply flex items-center gap-2 text-caption text-fg-2;
+  }
+
+  .breadcrumb a {
+    @apply text-fg-2;
+  }
+
+  .eyebrow {
+    @apply text-label uppercase tracking-label font-semibold text-fg-2;
+  }
+
+  .field-title {
+    @apply text-note font-semibold text-strong;
+  }
+
+  .new-project {
+    @apply flex flex-wrap items-start gap-8;
+  }
+
+  .new-project-fields {
+    @apply flex flex-col gap-7 min-w-0 flex-[999_1_480px];
+  }
+
+  .new-project-preview {
+    @apply flex flex-col gap-3 min-w-0 flex-[1_1_280px];
+  }
+
+  .title-input {
+    @apply w-full box-border pt-2 pb-3 px-0 bg-transparent text-strong border-0 text-title font-semibold;
+    font-family: inherit;
+    border-bottom: 2px solid var(--color-rule);
+    outline: none;
+  }
+
+  .title-input:focus,
+  .title-input.is-ok {
+    border-bottom-color: var(--color-accent);
+  }
+
+  .title-input.is-warn {
+    border-bottom-color: var(--color-warn);
+  }
+
+  .name-hint {
+    @apply font-mono text-caption;
+  }
+
+  .pill-select {
+    @apply w-auto py-1 rounded-4;
+  }
+
+  .next-input {
+    @apply flex items-center gap-3 px-4 border border-solid border-rule rounded-2 bg-bg;
+  }
+
+  .next-input:focus-within {
+    @apply border-accent;
+  }
+
+  .next-input input {
+    @apply flex-1 min-w-0 min-h-11 border-0 bg-transparent text-fg text-ui;
+    font-family: inherit;
+    outline: none;
+  }
+
+  .next-box {
+    @apply shrink-0 w-4 h-4 rounded-1 border-[1.5px] border-solid border-muted;
+  }
+
+  .next-pill {
+    @apply shrink-0 font-semibold;
+  }
+
+  .new-project-actions {
+    @apply flex flex-wrap items-center gap-3 pt-5 border-0 border-t border-solid border-rule;
+  }
+
+  .preview-head {
+    @apply flex flex-col gap-2 py-4 px-5 border-0 border-b border-solid border-rule;
+  }
+
+  .preview-name {
+    @apply font-mono text-note font-semibold truncate;
+  }
+
+  .preview-facts {
+    @apply grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 py-4 px-5 text-caption;
+  }
+
+  .created-card {
+    @apply max-w-xl;
+  }
+}
