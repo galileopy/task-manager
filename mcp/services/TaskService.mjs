@@ -615,6 +615,12 @@ const RC_BULK_OFF = 'rc.bulk=0';
 const TAGS_LEAD_SENTINEL = 'gtdlead';
 const LEADING_IDENTIFIER = /^[A-Za-z_][A-Za-z0-9_]*/;
 
+// A `project:` value is evaluated the same way, and no spelling of the argument
+// escapes it (quotes, `rc.dom=off` and `--` all leave it evaluated): led by a
+// column name, `project:project-x` stores "-x", `project:status-x` "pending-x",
+// and `project:entry-x` fails "Cannot subtract strings". Such a value is written
+// through `task import`, which stores the JSON it is given verbatim.
+
 /**
  * Thin wrapper around the Taskwarrior CLI. Constructed once in the
  * composition root and injected into every tool. No tool reads
@@ -635,12 +641,14 @@ export class TaskService {
   }
 
   // execFile (no shell) — args are passed as an array, so no injection risk.
-  async #run(args) {
-    const { stdout } = await execFileAsync(
+  async #run(args, input) {
+    const pending = execFileAsync(
       this.taskBin,
       [`rc:${this.taskrc}`, RC_CONFIRMATION_OFF, RC_RECURRENCE_THIS_INSTANCE_ONLY, ...args],
       { encoding: 'utf8' },
     );
+    pending.child.stdin.end(input);
+    const { stdout } = await pending;
     return stdout;
   }
 
@@ -1028,8 +1036,9 @@ export class TaskService {
   }
 
   async add(description, { project, tags = [], priority, due } = {}) {
+    const imported = await this.#findProjectToImport(project);
     const args = ['add'];
-    if (project) args.push(`project:${project}`);
+    if (project && !imported) args.push(`project:${project}`);
     // Tags via the `tags:` attribute (comma list), NOT positional `+tag` args.
     // A hyphenated `+gc-refine` is parsed as replacement description text here,
     // clobbering the description and dropping the tag (same quirk as modify()).
@@ -1043,8 +1052,8 @@ export class TaskService {
     const out = await this.#run(args);
     const m = /Created task (\d+)/.exec(out);
     if (m) {
-      const [task] = await this.export([m[1]]);
-      if (task) return rendered?.sentinel ? this.#dropTagsLead(task.uuid) : task;
+      const [created] = await this.export([m[1]]);
+      if (created) return this.#applyFollowUpWrites(created.uuid, { rendered, imported }, created);
     }
     return { message: out.trim() };
   }
@@ -1058,23 +1067,32 @@ export class TaskService {
   async #renderTags(tags) {
     const list = [...tags];
     if (list.length === 0) return { arg: 'tags:', sentinel: false };
-    const columns = await this.#columns();
-    const literal = list.findIndex((t) => !columns.has(LEADING_IDENTIFIER.exec(t)?.[0]));
+    const columnLed = await Promise.all(list.map((t) => this.#isColumnLed(t)));
+    const literal = columnLed.indexOf(false);
     if (literal < 0) return { arg: `tags:${[TAGS_LEAD_SENTINEL, ...list].join(',')}`, sentinel: true };
     const lead = list.splice(literal, 1);
     return { arg: `tags:${[...lead, ...list].join(',')}`, sentinel: false };
+  }
+
+  // The writes the main command could not carry: the sentinel's removal and an
+  // evaluated project.
+  async #applyFollowUpWrites(uuid, { rendered, imported }, stored) {
+    let task = stored;
+    if (rendered?.sentinel) task = await this.#dropTagsLead(uuid);
+    if (imported) task = await this.#importProject(uuid, imported);
+    return task;
   }
 
   #dropTagsLead(uuid) {
     return this.#command(uuid, 'modify', [`-${TAGS_LEAD_SENTINEL}`]);
   }
 
-  // The store's column names — built-ins and UDAs — read once per instance.
-  #columns() {
-    this.#columnsPromise ??= this.#run(['_columns']).then(
-      (out) => new Set(out.split('\n').map((s) => s.trim()).filter(Boolean)),
-    );
-    return this.#columnsPromise;
+  // Sets `project` without the lexer (see the note under TAGS_LEAD_SENTINEL).
+  async #importProject(uuid, project) {
+    const current = await this.#readTask(uuid);
+    if (!current) throw taskNotFound(uuid);
+    await this.#run(['import', '-'], JSON.stringify([{ ...current, project }]));
+    return this.#readTask(current.uuid);
   }
 
   // Every mutation is addressed by uuid, so an unresolvable one is a not-found
@@ -1089,6 +1107,25 @@ export class TaskService {
       await this.#assertCommandLanded(uuid, command, err);
     }
     return this.#readTask(uuid);
+  }
+
+  async #findProjectToImport(project) {
+    return project && (await this.#isColumnLed(project)) ? project : undefined;
+  }
+
+  // Whether Taskwarrior would evaluate `value` as an expression rather than
+  // store it: its leading identifier is a column name.
+  async #isColumnLed(value) {
+    const columns = await this.#columns();
+    return columns.has(LEADING_IDENTIFIER.exec(value.trim())?.[0]);
+  }
+
+  // The store's column names — built-ins and UDAs — read once per instance.
+  #columns() {
+    this.#columnsPromise ??= this.#run(['_columns']).then(
+      (out) => new Set(out.split('\n').map((s) => s.trim()).filter(Boolean)),
+    );
+    return this.#columnsPromise;
   }
 
   /**
@@ -1349,14 +1386,15 @@ export class TaskService {
     const desiredTags = await this.#resolveTags(uuid, { tags, addTags, removeTags });
     await this.#assertBlockerInWaiting(uuid, attrs, desiredTags);
     const withDue = await this.#withTicklerDueInvariant(uuid, attrs);
-    const extra = this.#attrArgs(this.#withBlockerInvariant(withDue, desiredTags));
+    const { imported, cliAttrs } = await this.#splitImportedProject(withDue);
+    const extra = this.#attrArgs(this.#withBlockerInvariant(cliAttrs, desiredTags));
     const rendered = desiredTags ? await this.#renderTags(desiredTags) : null;
     if (rendered) extra.push(rendered.arg);
-    // `task <uuid> modify` with no mods is an error; treat an empty spec as a
-    // no-op read so callers can PATCH with nothing and still get the task back.
-    if (extra.length === 0) return this.#readTask(uuid);
-    const stored = await this.#command(uuid, 'modify', extra);
-    return rendered?.sentinel ? this.#dropTagsLead(uuid) : stored;
+    const modified = extra.length ? await this.#command(uuid, 'modify', extra) : null;
+    const stored = await this.#applyFollowUpWrites(uuid, { rendered, imported }, modified);
+    // `task <uuid> modify` with no mods is an error; an empty spec is a no-op
+    // read so callers can PATCH with nothing and still get the task back.
+    return stored ?? this.#readTask(uuid);
   }
 
   /**
@@ -1469,6 +1507,13 @@ export class TaskService {
     const current = await this.#readTask(uuid);
     if (!current?.due || !current?.wait || current.due !== current.wait) return attrs;
     return { ...attrs, due: null };
+  }
+
+  async #splitImportedProject(attrs) {
+    const imported = await this.#findProjectToImport(attrs.project);
+    if (!imported) return { imported, cliAttrs: attrs };
+    const { project, ...rest } = attrs;
+    return { imported, cliAttrs: rest };
   }
 
   #withBlockerInvariant(attrs, desiredTags) {
