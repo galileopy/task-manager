@@ -127,9 +127,14 @@ type alias Msgs msg =
 
 
 {-| A disclosure listing every project on offer, each with an Only and a Hide
-toggle, and a Show all that clears both. -}
-control : Msgs msg -> Bool -> ProjectScope -> Catalog.ProjectOpts -> Html msg
-control msgs open scope opts =
+toggle, and a Show all that clears both.
+
+`listed` is the page's list before the scope narrows it, so a hidden project
+still counts its tasks.
+
+-}
+control : Msgs msg -> Bool -> ProjectScope -> Catalog.ProjectOpts -> List Catalog.Task -> Html msg
+control msgs open scope opts listed =
     let
         projects =
             opts.names
@@ -139,6 +144,12 @@ control msgs open scope opts =
                     else
                         []
                    )
+
+        counted =
+            List.map (\p -> ( p, countListed p listed )) projects
+
+        ( here, others ) =
+            List.partition (\( p, n ) -> n > 0 || isMarked scope p) counted
     in
     div [ class "inline-flex items-center gap-2 text-caption text-em" ]
         [ text "projects"
@@ -153,7 +164,8 @@ control msgs open scope opts =
                 [ class "absolute left-0 top-full mt-1 z-20 min-w-64 max-h-96 overflow-auto border border-solid border-rule rounded-2 bg-bg p-2"
                 , style "box-shadow" "var(--shadow-lg)"
                 ]
-                [ ul [ class "flex flex-col gap-1" ] (List.map (projectRow msgs scope) projects)
+                [ hereSection msgs scope here
+                , othersSection msgs scope (List.map Tuple.first others)
                 , button
                     [ type_ "button"
                     , class "input w-full text-ui py-1 px-3 mt-2 disabled:opacity-40"
@@ -178,15 +190,66 @@ closeOn =
     Ui.closeOnOutside panelClass
 
 
-projectRow : Msgs msg -> ProjectScope -> String -> Html msg
-projectRow msgs scope project =
+countListed : String -> List Catalog.Task -> Int
+countListed project =
+    List.filter (\task -> covers project task.project) >> List.length
+
+
+isMarked : ProjectScope -> String -> Bool
+isMarked scope project =
+    Set.member project scope.only || Set.member project scope.hidden
+
+
+hereSection : Msgs msg -> ProjectScope -> List ( String, Int ) -> Html msg
+hereSection msgs scope here =
+    ul [ class "flex flex-col gap-1", attribute "data-scope-group" "here" ]
+        (if List.isEmpty here then
+            [ li [ class "text-caption text-em py-1" ] [ text "No project has tasks in this list." ] ]
+
+         else
+            List.map (\( p, n ) -> projectRow msgs scope (Just n) p) here
+        )
+
+
+{-| A native `<details>`: it is inside the panel, so opening it never reaches
+`closeOn`. -}
+othersSection : Msgs msg -> ProjectScope -> List String -> Html msg
+othersSection msgs scope others =
+    if List.isEmpty others then
+        text ""
+
+    else
+        Html.node "details"
+            [ class "scope-others mt-2 border-t border-solid border-rule pt-2" ]
+            [ Html.node "summary"
+                [ class "text-caption text-em cursor-pointer py-1" ]
+                [ text (String.fromInt (List.length others) ++ " more with nothing in this list") ]
+            , ul [ class "flex flex-col gap-1 mt-1" ] (List.map (projectRow msgs scope Nothing) others)
+            ]
+
+
+projectRow : Msgs msg -> ProjectScope -> Maybe Int -> String -> Html msg
+projectRow msgs scope listedCount project =
     li [ class "flex items-center justify-between gap-3", attribute "data-project" project ]
-        [ span [ class "text-ui" ] [ text (displayName project) ]
+        [ span [ class "text-ui flex items-baseline gap-2 min-w-0" ]
+            [ span [ class "truncate" ] [ text (displayName project) ]
+            , countBadge listedCount
+            ]
         , div [ class "flex gap-1" ]
             [ toggleButton "Only" (Set.member project scope.only) (msgs.toggleOnly project)
             , toggleButton "Hide" (Set.member project scope.hidden) (msgs.toggleHidden project)
             ]
         ]
+
+
+countBadge : Maybe Int -> Html msg
+countBadge listedCount =
+    case listedCount of
+        Just n ->
+            span [ class "text-caption text-em tabular-nums" ] [ text (String.fromInt n) ]
+
+        Nothing ->
+            text ""
 
 
 toggleButton : String -> Bool -> msg -> Html msg

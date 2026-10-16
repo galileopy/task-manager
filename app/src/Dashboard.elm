@@ -642,7 +642,7 @@ listSection state tags =
         , div [ class "flex flex-wrap items-end justify-between gap-4 mb-5 border-b border-rule" ]
             [ filterBar state.view (filteredCounts state)
             , CatalogTable.filterControlsWith
-                (ProjectScope.control scopeMsgs state.view.scopeOpen state.view.scope (scopeOptions state))
+                (ProjectScope.control scopeMsgs state.view.scopeOpen state.view.scope (scopeOptions state) (bucketRows state.view.state state.states))
                 filterMsgs
                 af
                 tags

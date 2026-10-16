@@ -115,6 +115,8 @@ test('each state chip filters the list to its bucket', async ({ page, request })
 
 // The project scope: one Only/Hide choice per project, shared by every chip.
 const scopePanel = (page) => page.locator('details.project-scope');
+// The panel's own summary; its folded "more" section has one too.
+const scopeSummary = (page) => scopePanel(page).locator(':scope > summary');
 const scopeRow = (page, project) => scopePanel(page).locator(`[data-project="${project}"]`);
 
 // Elm renders the open state a frame after the click, so wait for it before
@@ -122,7 +124,7 @@ const scopeRow = (page, project) => scopePanel(page).locator(`[data-project="${p
 async function openScope(page) {
   const panel = scopePanel(page);
   const isOpen = () => panel.evaluate((el) => el.open);
-  if (!(await isOpen())) await panel.locator('summary').click();
+  if (!(await isOpen())) await scopeSummary(page).click();
   await expect.poll(isOpen).toBe(true);
 }
 
@@ -179,7 +181,7 @@ test('Hide a project drops it from every bucket', async ({ page, request }) => {
 
   await expect(drow(page, titles.nextA)).toBeVisible();
   await expect(drow(page, titles.nextB)).toHaveCount(0);
-  await expect(scopePanel(page).locator('summary')).toContainText(`hiding ${b}`);
+  await expect(scopeSummary(page)).toContainText(`hiding ${b}`);
   await chip(page, 'Someday').click();
   await expect(drow(page, titles.somedayA)).toBeVisible();
   await expect(drow(page, titles.somedayB)).toHaveCount(0);
@@ -225,6 +227,52 @@ test('the scope offers projects from every bucket, and Show all clears it', asyn
   await expect(drow(page, titles.nextA)).toBeVisible();
   await expect(drow(page, titles.nextB)).toBeVisible();
   await expect(scopeRow(page, b).getByRole('button', { name: 'Only' })).toHaveAttribute('aria-pressed', 'false');
+});
+
+const scopeHere = (page) => scopePanel(page).locator('[data-scope-group="here"]');
+const scopeOthers = (page) => scopePanel(page).locator('details.scope-others');
+
+async function seedSomedayOnlyProject(request) {
+  const project = `dashsomeday-${Date.now()}`;
+  await createProject(request, project, 'ship it');
+  await seed.projectSomeday(request, `dash someday only ${Date.now()}`, project);
+  return project;
+}
+
+test('the scope lists the projects in the current list first, the rest folded away', async ({ page, request }) => {
+  const { a } = await seedTwoProjects(request, 'here');
+  const somedayOnly = await seedSomedayOnlyProject(request);
+
+  await page.goto('/dashboard.html');
+  await openScope(page);
+
+  await expect(scopeHere(page).locator(`[data-project="${a}"]`)).toHaveText(new RegExp(`^${a}1Only`));
+  await expect(scopeHere(page).locator(`[data-project="${somedayOnly}"]`)).toHaveCount(0);
+  await expect(scopeOthers(page).locator(`[data-project="${somedayOnly}"]`)).toHaveCount(1);
+  await expect.poll(() => scopeOthers(page).evaluate((el) => el.open)).toBe(false);
+});
+
+test('the scope regroups when the chip changes', async ({ page, request }) => {
+  await seedTwoProjects(request, 'regroup');
+  const somedayOnly = await seedSomedayOnlyProject(request);
+
+  await page.goto('/dashboard.html');
+  await chip(page, 'Someday').click();
+  await openScope(page);
+
+  await expect(scopeHere(page).locator(`[data-project="${somedayOnly}"]`)).toHaveCount(1);
+});
+
+test('a project marked in the scope stays in the first group', async ({ page, request }) => {
+  const { a } = await seedTwoProjects(request, 'marked');
+
+  await page.goto('/dashboard.html');
+  await scopeProject(page, a, 'Hide');
+  await chip(page, 'Inbox').click();
+  await openScope(page);
+
+  await expect(scopeHere(page).locator(`[data-project="${a}"]`).getByRole('button', { name: 'Hide' }))
+    .toHaveAttribute('aria-pressed', 'true');
 });
 
 test('the scope panel closes on a click outside or Escape, and stays open for its own toggles', async ({

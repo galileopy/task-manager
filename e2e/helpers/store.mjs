@@ -137,6 +137,10 @@ export const seed = {
     const t = await createInbox(request, title);
     return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'next', projectId });
   },
+  async projectSomeday(request, title, projectId) {
+    const t = await createInbox(request, title);
+    return patchJson(request, `/api/v1/tasks/${t.id}`, { status: 'someday', projectId });
+  },
   // A next action pointing at a parent task (a reference card's chain step).
   async child(request, title, parentTaskId) {
     const t = await createInbox(request, title);
