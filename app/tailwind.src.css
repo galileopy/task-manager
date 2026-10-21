@@ -944,7 +944,7 @@
   }
 
   .flow-ticket-title {
-    @apply block text-note font-semibold text-strong leading-[1.35];
+    @apply block text-note font-semibold text-strong leading-[1.35] no-underline hover:underline;
   }
 
   .flow-ticket-meta {
@@ -991,7 +991,36 @@
   }
 
   .flow-lane-title {
-    @apply m-0 text-label font-semibold tracking-label leading-label uppercase text-strong;
+    @apply m-0 mr-auto text-label font-semibold tracking-label leading-label uppercase text-strong;
+  }
+
+  .flow-lane-head .flow-minimize {
+    @apply -my-1 -mr-2 w-7 h-7;
+  }
+
+  /* A list group's header is its fold toggle; a folded group keeps only it. */
+  .flow-fold {
+    font: inherit;
+    @apply inline-flex items-center gap-2 p-0 border-0 bg-transparent text-fg-2 cursor-pointer hover:text-strong;
+  }
+
+  .flow-fold .icon {
+    width: 0.95rem;
+    height: 0.95rem;
+  }
+
+  .flow-fold .flow-group-title {
+    @apply mr-0;
+  }
+
+  /* Minimized lanes wait here, in board order, until clicked back. */
+  .flow-dock {
+    @apply flex flex-wrap gap-2 m-0 py-2 px-3 list-none border border-dashed border-rule rounded-2 bg-bg-2;
+  }
+
+  .flow-dock-chip {
+    font: inherit;
+    @apply inline-flex items-center gap-2 py-1 px-3 rounded-4 border border-solid border-rule bg-bg text-label font-semibold tracking-label uppercase text-fg-2 cursor-pointer hover:border-accent hover:text-strong;
   }
 
   .flow-lane .flow-empty {

@@ -161,7 +161,7 @@ control msgs open scope opts listed =
                 ]
                 [ text (label scope) ]
             , div
-                [ class "absolute left-0 top-full mt-1 z-20 min-w-64 max-h-96 overflow-auto border border-solid border-rule rounded-2 bg-bg p-2"
+                [ class "absolute left-0 top-full mt-1 z-20 text-fg min-w-64 max-h-96 overflow-auto border border-solid border-rule rounded-2 bg-bg p-2"
                 , style "box-shadow" "var(--shadow-lg)"
                 ]
                 [ hereSection msgs scope here
@@ -246,7 +246,7 @@ countBadge : Maybe Int -> Html msg
 countBadge listedCount =
     case listedCount of
         Just n ->
-            span [ class "text-caption text-em tabular-nums" ] [ text (String.fromInt n) ]
+            span [ class "text-caption text-fg-2 tabular-nums" ] [ text (String.fromInt n) ]
 
         Nothing ->
             text ""

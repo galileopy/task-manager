@@ -9351,7 +9351,7 @@ var $author$project$ProjectScope$countBadge = function (listedCount) {
 			$elm$html$Html$span,
 			_List_fromArray(
 				[
-					$elm$html$Html$Attributes$class('text-caption text-em tabular-nums')
+					$elm$html$Html$Attributes$class('text-caption text-fg-2 tabular-nums')
 				]),
 			_List_fromArray(
 				[
@@ -9641,7 +9641,7 @@ var $author$project$ProjectScope$control = F5(
 							$elm$html$Html$div,
 							_List_fromArray(
 								[
-									$elm$html$Html$Attributes$class('absolute left-0 top-full mt-1 z-20 min-w-64 max-h-96 overflow-auto border border-solid border-rule rounded-2 bg-bg p-2'),
+									$elm$html$Html$Attributes$class('absolute left-0 top-full mt-1 z-20 text-fg min-w-64 max-h-96 overflow-auto border border-solid border-rule rounded-2 bg-bg p-2'),
 									A2($elm$html$Html$Attributes$style, 'box-shadow', 'var(--shadow-lg)')
 								]),
 							_List_fromArray(

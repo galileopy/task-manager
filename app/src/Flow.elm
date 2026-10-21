@@ -16,10 +16,13 @@ The header above the board is the whole project's progress, whatever card
 narrows it, and counts the open tasks with no stage as not started.
 
 The board has two layouts: a list (one table, a row group per stage) and
-swimlanes (one lane per stage). The project, the card filter and the layout
-all live in the address bar (`?project=`, `&card=`, `&view=lanes`), the last
-two through the `pushQuery` port, so a refresh or a copied link reopens the
-same board.
+swimlanes (one lane per stage). Either layout folds a stage away: a list
+group collapses in place to its header, while a lane leaves the board for the
+dock above it, so the lanes left take its width. The project, the card filter,
+the layout and the folded stages all live in the address bar (`?project=`,
+`&card=`, `&view=lanes`, `&fold=<stage>` once per stage), the last three
+through the `pushQuery` port, so a refresh or a copied link reopens the same
+board.
 
 -}
 
@@ -113,6 +116,7 @@ type alias Query =
     { project : Maybe String
     , card : Maybe String
     , view : View
+    , folded : List String
     }
 
 
@@ -166,12 +170,16 @@ queryFrom search =
                                 Nothing
                     )
 
+        values key =
+            params |> List.filter (\( k, _ ) -> k == key) |> List.map Tuple.second
+
         param key =
-            params |> List.filter (\( k, _ ) -> k == key) |> List.head |> Maybe.map Tuple.second
+            List.head (values key)
     in
     { project = param "project" |> Maybe.andThen nonEmpty
     , card = param "card" |> Maybe.andThen nonEmpty
     , view = viewFrom (param "view")
+    , folded = values foldParam |> List.filterMap nonEmpty
     }
 
 
@@ -187,6 +195,11 @@ viewFrom raw =
 lanesParam : String
 lanesParam =
     "lanes"
+
+
+foldParam : String
+foldParam =
+    "fold"
 
 
 nonEmpty : String -> Maybe String
@@ -216,6 +229,7 @@ type Msg
     | Advanced (Result Http.Error ())
     | ToggleStage String
     | SetView View
+    | ToggleFold String
 
 
 update : Msg -> Model -> ( Model, Cmd Msg )
@@ -268,6 +282,16 @@ update msg model =
             in
             ( Loaded { state | query = next }, pushQuery (queryFor next) )
 
+        ( ToggleFold stage, Loaded state ) ->
+            let
+                query =
+                    state.query
+
+                next =
+                    { query | folded = toggled stage query.folded }
+            in
+            ( Loaded { state | query = next }, pushQuery (queryFor next) )
+
         ( Advance uuid stage, Loaded state ) ->
             ( Loaded { state | busyId = Just uuid, banner = Nothing }
             , Api.setFlowStage Advanced uuid stage
@@ -283,15 +307,24 @@ update msg model =
             ( model, Cmd.none )
 
 
+toggled : String -> List String -> List String
+toggled item items =
+    if List.member item items then
+        List.filter ((/=) item) items
+
+    else
+        items ++ [ item ]
+
+
 withBanner : State -> String -> Model
 withBanner state message =
     Loaded { state | busyId = Nothing, banner = Just (Ui.warn message) }
 
 
-{-| Only the page reads the view, so `fetch` sends `boardParams` alone. -}
+{-| Only the page reads the view and the folds, so `fetch` sends `boardParams` alone. -}
 queryFor : Query -> String
 queryFor query =
-    encodeQuery (boardParams query ++ viewParams query.view)
+    encodeQuery (boardParams query ++ viewParams query.view ++ List.map (\stage -> foldParam ++ "=" ++ Url.percentEncode stage) query.folded)
 
 
 boardParams : Query -> List String
@@ -471,8 +504,48 @@ boardView state project =
                     (List.map (stageGroupView state) state.payload.columns)
 
             LanesView ->
-                div [ class "flow-lanes js-flow-board" ]
-                    (List.map (stageLaneView state) state.payload.columns)
+                lanesView state
+        ]
+
+
+isFolded : State -> Column -> Bool
+isFolded state column =
+    List.member column.stage state.query.folded
+
+
+{-| A folded lane leaves the grid for the dock, so the lanes left share its
+width; the dock keeps the board's stage order. -}
+lanesView : State -> Html Msg
+lanesView state =
+    let
+        ( docked, open ) =
+            List.partition (isFolded state) state.payload.columns
+    in
+    div [ class "stack" ]
+        [ if List.isEmpty docked then
+            text ""
+
+          else
+            ul [ class "flow-dock js-flow-dock", attribute "aria-label" "Minimized stages" ]
+                (List.map dockEntry docked)
+        , div [ class "flow-lanes js-flow-board" ]
+            (List.map (stageLaneView state) open)
+        ]
+
+
+dockEntry : Column -> Html Msg
+dockEntry column =
+    li []
+        [ button
+            [ class "flow-dock-chip js-flow-dock-stage"
+            , type_ "button"
+            , attribute "data-stage" column.stage
+            , title ("Restore " ++ column.stage)
+            , onClick (ToggleFold column.stage)
+            ]
+            [ text column.stage
+            , span [ class "flow-count js-flow-count" ] [ text (String.fromInt (List.length column.tickets)) ]
+            ]
         ]
 
 
@@ -737,15 +810,39 @@ stageGroupView state column =
     let
         next =
             stageAfter column.stage state.payload.flowStages
+
+        folded =
+            isFolded state column
     in
-    tbody [ class "flow-group js-flow-group", attribute "data-stage" column.stage ]
+    tbody
+        [ class "flow-group js-flow-group"
+        , classList [ ( "is-folded", folded ) ]
+        , attribute "data-stage" column.stage
+        ]
         (tr [ class "flow-group-head" ]
             [ th [ colspan rowCellCount ]
-                [ h2 [ class "flow-group-title js-flow-stage" ] [ text column.stage ]
-                , span [ class "flow-count js-flow-count" ] [ text (String.fromInt (List.length column.tickets)) ]
+                [ button
+                    [ class "flow-fold js-flow-fold"
+                    , type_ "button"
+                    , attribute "aria-expanded" (boolAttribute (not folded))
+                    , onClick (ToggleFold column.stage)
+                    ]
+                    [ Ui.icon
+                        (if folded then
+                            "chevron-right"
+
+                         else
+                            "chevron-down"
+                        )
+                    , h2 [ class "flow-group-title js-flow-stage" ] [ text column.stage ]
+                    , span [ class "flow-count js-flow-count" ] [ text (String.fromInt (List.length column.tickets)) ]
+                    ]
                 ]
             ]
-            :: (if List.isEmpty column.tickets then
+            :: (if folded then
+                    []
+
+                else if List.isEmpty column.tickets then
                     [ tr [] [ td [ class "flow-empty", colspan rowCellCount ] [ text "Nothing here." ] ] ]
 
                 else
@@ -769,6 +866,14 @@ stageLaneView state column =
         [ Html.header [ class "flow-lane-head" ]
             [ h2 [ class "flow-lane-title js-flow-stage" ] [ text column.stage ]
             , span [ class "flow-count js-flow-count" ] [ text (String.fromInt (List.length column.tickets)) ]
+            , button
+                [ class "btn ghost icon-btn flow-minimize js-flow-fold"
+                , type_ "button"
+                , title ("Minimize " ++ column.stage)
+                , attribute "aria-label" ("Minimize " ++ column.stage)
+                , onClick (ToggleFold column.stage)
+                ]
+                [ Ui.icon "chevron-up" ]
             ]
         , if List.isEmpty column.tickets then
             p [ class "flow-empty" ] [ text "Nothing here." ]
@@ -820,9 +925,11 @@ ticketTile state next ticket =
         ]
 
 
+{-| The ticket's own page, for its annotations; the card link in the meta row
+opens the card it hangs off. -}
 ticketTitle : Ticket -> Html msg
 ticketTitle ticket =
-    span [ class "flow-ticket-title desc" ] [ text ticket.task.desc ]
+    a [ class "flow-ticket-title desc js-flow-ticket", href ("/card.html?id=" ++ ticket.task.uuid) ] [ text ticket.task.desc ]
 
 
 ticketMeta : State -> Ticket -> Html msg

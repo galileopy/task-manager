@@ -406,3 +406,76 @@ test('clicking an open stage chip closes its ticket list', async ({ page, reques
   await expect(page.locator('.js-flow-progress-tickets')).toHaveCount(0);
   await expect(queued).toHaveAttribute('aria-expanded', 'false');
 });
+
+test('a list group folds in place to its header, and the fold is kept in the querystring', async ({ page, request }) => {
+  // Arrange
+  const stamp = Date.now();
+  const project = `flow${stamp}`;
+  const card = await seed.projectReference(request, `card ${stamp}`, project);
+  const ticket = await stagedChild(request, `fold ${stamp}`, card.id, project, 'refined');
+  await page.goto(boardOf(project));
+  const fold = group(page, 'refined').locator('.js-flow-fold');
+
+  // Act
+  await fold.click();
+
+  // Assert
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(row(page, ticket.title)).toHaveCount(0);
+  await expect(group(page, 'refined').locator('.js-flow-count')).toHaveText('1');
+  await expect(page).toHaveURL(`${boardOf(project)}&fold=refined`);
+  await page.reload();
+  await expect(group(page, 'refined').locator('.js-flow-fold')).toHaveAttribute('aria-expanded', 'false');
+
+  await group(page, 'refined').locator('.js-flow-fold').click();
+  await expect(row(page, ticket.title)).toBeVisible();
+  await expect(page).toHaveURL(boardOf(project));
+});
+
+test('a minimized lane leaves the board for the dock, and the dock restores it', async ({ page, request }) => {
+  // Arrange
+  const stamp = Date.now();
+  const project = `flow${stamp}`;
+  const card = await seed.projectReference(request, `card ${stamp}`, project);
+  const ticket = await stagedChild(request, `dock ${stamp}`, card.id, project, 'refined');
+  await page.goto(`${boardOf(project)}&view=lanes`);
+  await row(page, ticket.title).waitFor();
+  const stages = await flowStages(request);
+  const boardWidth = () => page.locator('.js-flow-board').evaluate((b) => b.scrollWidth);
+  const widthBefore = await boardWidth();
+
+  // Act
+  await group(page, 'refined').locator('.js-flow-fold').click();
+
+  // Assert
+  const docked = page.locator('.js-flow-dock-stage[data-stage="refined"]');
+  await expect(docked).toContainText('refined');
+  await expect(docked.locator('.js-flow-count')).toHaveText('1');
+  await expect(group(page, 'refined')).toHaveCount(0);
+  await expect(page.locator('.js-flow-stage')).toHaveText(stages.filter((s) => s !== 'refined'));
+  // The minimized lane's width is freed, not kept as an empty slot.
+  expect(await boardWidth()).toBeLessThan(widthBefore);
+  await expect(page).toHaveURL(`${boardOf(project)}&view=lanes&fold=refined`);
+
+  await docked.click();
+  await expect(page.locator('.js-flow-dock')).toHaveCount(0);
+  await expect(group(page, 'refined').locator('.js-flow-row .desc')).toHaveText([ticket.title]);
+  await expect(page).toHaveURL(`${boardOf(project)}&view=lanes`);
+});
+
+for (const { name, query } of views) {
+  test(`a ticket's title in ${name} opens its own page, where its annotations are`, async ({ page, request }) => {
+    const stamp = Date.now();
+    const project = `flow${stamp}`;
+    const card = await seed.projectReference(request, `card ${stamp}`, project);
+    const ticket = await stagedChild(request, `annotated ${stamp}`, card.id, project, 'refined');
+    await annotate(request, ticket.id, `note ${stamp}`);
+    await page.goto(`${boardOf(project)}${query}`);
+
+    await row(page, ticket.title).locator('.js-flow-ticket').click();
+
+    await expect(page).toHaveURL(`/card.html?id=${ticket.id}`);
+    await expect(page.locator('.js-card-title')).toHaveText(ticket.title);
+    await expect(page.locator('.js-card-annotations')).toContainText(`note ${stamp}`);
+  });
+}
