@@ -165,13 +165,32 @@ function mdInline(s) {
     /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
     (_, text, url) => keep(`<a href="${url}">${text}</a>`),
   );
-  out = out.replace(/(https?:\/\/[^\s<]+)/g, (u) => keep(`<a href="${u}">${prettyUrl(u)}</a>`));
+  // `out` is already escaped, so a URL's closing angle bracket arrives as `&gt;`.
+  out = out.replace(/https?:\/\/(?:(?!&[lg]t;)\S)+/g, (match) => {
+    const url = trimProseTrailer(match);
+    return keep(`<a href="${url}">${prettyUrl(url)}</a>`) + match.slice(url.length);
+  });
   out = out
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/\*([^*]+)\*/g, '<em>$1</em>')
     .replace(/\n/g, '<br>');
   return out.replace(/\x00(\d+)\x00/g, (_, i) => stash[+i]);
+}
+
+// A bare URL's match runs to the next whitespace, so it swallows the sentence
+// around it: "(see https://x/y)." Peel trailing punctuation off, and a ")" only
+// when the URL holds no "(" to pair it with (a Wikipedia "Foo_(bar)" keeps it).
+function trimProseTrailer(url) {
+  let out = url;
+  while (/[.,;:!?'"]$/.test(out) || (out.endsWith(')') && hasUnpairedClose(out))) {
+    out = out.slice(0, -1);
+  }
+  return out;
+}
+
+function hasUnpairedClose(s) {
+  return s.split(')').length > s.split('(').length;
 }
 
 // Block-level render for a multi-paragraph note: a blank line starts a new

@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Copyright (c) 2026 Galileo Sanchez
+// A bare URL in an annotation renders as a link. Prose punctuation that follows
+// the URL — a closing parenthesis, a full stop — belongs to the sentence, not to
+// the href; a parenthesis the URL itself opened stays in it.
+
+import { describe, it, before, beforeEach, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { createTestContext } from './test-context.mjs';
+
+describe('annotation autolinks', () => {
+  let ctx;
+  before(async () => {
+    ctx = await createTestContext();
+  });
+  beforeEach(() => ctx.reset());
+  after(() => ctx.close());
+
+  const annotateAndRender = async (note) => {
+    const { uuid } = await ctx.mcp.addTask({ description: 'linked', tags: ['next'] });
+    await ctx.mcp.annotateTask(uuid, note);
+    const res = await ctx.api.dashboard();
+    const row = res.body.states.next.find((t) => t.uuid === uuid);
+    return row.annotations[0];
+  };
+
+  const listHrefs = (html) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+
+  it('leaves a closing parenthesis and full stop after the URL out of the href', async () => {
+    const html = await annotateAndRender('thread (https://example.com/archives/p123). Target');
+
+    assert.deepEqual(listHrefs(html), ['https://example.com/archives/p123']);
+    assert.match(html, /<\/a>\)\. Target$/);
+  });
+
+  for (const trailer of ['.', ',', ';', ':', '!', '?']) {
+    it(`leaves a trailing "${trailer}" out of the href`, async () => {
+      const html = await annotateAndRender(`see https://example.com/a${trailer}`);
+
+      assert.deepEqual(listHrefs(html), ['https://example.com/a']);
+    });
+  }
+
+  it('keeps a parenthesis the URL itself balances', async () => {
+    const html = await annotateAndRender('https://en.wikipedia.org/wiki/Foo_(bar)');
+
+    assert.deepEqual(listHrefs(html), ['https://en.wikipedia.org/wiki/Foo_(bar)']);
+  });
+
+  it('ends the URL at a closing angle bracket', async () => {
+    const html = await annotateAndRender('see <https://example.com/a>.');
+
+    assert.deepEqual(listHrefs(html), ['https://example.com/a']);
+    assert.match(html, /<\/a>&gt;\.$/);
+  });
+
+  it('keeps a full stop inside the URL', async () => {
+    const html = await annotateAndRender('https://example.com/v1.2/notes');
+
+    assert.deepEqual(listHrefs(html), ['https://example.com/v1.2/notes']);
+  });
+});
