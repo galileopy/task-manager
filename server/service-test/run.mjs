@@ -27,6 +27,11 @@ const TEST_GLOB = 'service-test/**/*.service-spec.mjs';
 // TAP marks a failed point as `not ok <n> - <name>`; nested ones are indented.
 // Only column-0 matches are suites/tests at the top level of the run.
 const TOP_LEVEL_NOT_OK = /^not ok \d+ - (.*)$/gm;
+// node --test has no default timeout, so one wait that never settles (a `task`
+// call, a server.close() on a live socket) stalled the whole run silently for
+// as long as nobody noticed. With a bound, it fails as the test that hung —
+// test bodies, hooks and a leaked handle alike. The full suite runs in ~15s.
+const TEST_TIMEOUT_MS = 30_000;
 
 // A real file, not a pipe: Node fsyncs a reporter destination on close, and a
 // pipe answers EINVAL (macOS).
@@ -38,6 +43,7 @@ const code = await new Promise((resolve) => {
     process.execPath,
     [
       '--test',
+      `--test-timeout=${TEST_TIMEOUT_MS}`,
       '--test-reporter=spec',
       '--test-reporter-destination=stdout',
       '--test-reporter=tap',
