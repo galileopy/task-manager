@@ -22,9 +22,14 @@ import { TestApiService } from './test-api-service.mjs';
 import { TestMcpClient } from './test-mcp-client.mjs';
 import { createFakeGlab } from './fakes/fake-glab.mjs';
 
+// On the address the clients dial. A wildcard bind (`::`) can be handed a port
+// another process already holds on 127.0.0.1 — macOS allows both — and the
+// clients' requests then reach that process instead of the app.
+const HOST = '127.0.0.1';
+
 function listen(app) {
   return new Promise((resolveListen) => {
-    const server = app.listen(0, () => resolveListen(server));
+    const server = app.listen(0, HOST, () => resolveListen(server));
   });
 }
 
@@ -39,10 +44,10 @@ export async function createTestContext({ taskrcExtra, withoutGlab = false } = {
 
   const app = createApp({ tasks, sidecar });
   const server = await listen(app);
-  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const baseUrl = `http://${HOST}:${server.address().port}`;
 
   const api = new TestApiService(baseUrl);
-  const mcp = await TestMcpClient.connect(baseUrl);
+  const mcp = await connectOrRelease(baseUrl, { server, sidecar, store, glab });
 
   return {
     api,
@@ -58,10 +63,26 @@ export async function createTestContext({ taskrcExtra, withoutGlab = false } = {
     },
     async close() {
       await mcp.close();
-      sidecar.close();
-      await new Promise((res) => server.close(res));
-      await store.destroy();
-      await glab.destroy();
+      await release({ server, sidecar, store, glab });
     },
   };
+}
+
+// A failed connect leaves the spec with no context, so its after() hook has
+// nothing to close. Release what is already open, or the listening server
+// keeps the spec's process alive and the run never ends.
+async function connectOrRelease(baseUrl, resources) {
+  try {
+    return await TestMcpClient.connect(baseUrl);
+  } catch (err) {
+    await release(resources);
+    throw err;
+  }
+}
+
+async function release({ server, sidecar, store, glab }) {
+  sidecar.close();
+  await new Promise((res) => server.close(res));
+  await store.destroy();
+  await glab.destroy();
 }

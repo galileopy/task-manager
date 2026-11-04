@@ -14,6 +14,11 @@ import { CONTRACT_BLOCK } from '../../mcp/contract.mjs';
 
 const execFileAsync = promisify(execFile);
 
+// Retried: on macOS a recursive rm of a store dir intermittently hits
+// ENOTEMPTY (an entry lands in the dir between emptying it and removing it),
+// which failed a spec in its after() hook. fs.rm retries exactly that error.
+const REMOVE_TREE = { recursive: true, force: true, maxRetries: 5, retryDelay: 100 };
+
 // A store configured by an older contract version: the current block without
 // the keys `dropPrefix` names, under that version's marker. Written into `root`
 // (the caller owns its lifecycle); answers the .taskrc path.
@@ -65,12 +70,12 @@ export async function createTestStore({ taskBin = 'task', taskrcExtra = [] } = {
     // state in a single `taskchampion.sqlite3` (no flat *.data files), so the
     // clean truncate is to remove the whole data dir and recreate it empty.
     async reset() {
-      await rm(dataDir, { recursive: true, force: true });
+      await rm(dataDir, REMOVE_TREE);
       await mkdir(dataDir, { recursive: true });
       await rm(sidecarPath, { force: true });
     },
     async destroy() {
-      await rm(dir, { recursive: true, force: true });
+      await rm(dir, REMOVE_TREE);
     },
   };
 }
