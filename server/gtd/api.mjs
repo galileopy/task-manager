@@ -649,8 +649,9 @@ export function registerGtdApi(app, { tasks, sidecar }) {
   // A future `wait` parks the task out of the pending set until the date, so it
   // drops off every list until then. The task's bucket tag is left in place —
   // `tick` defers a state rather than replacing it, so the task returns to the
-  // bucket it came from. Distinct from Someday (dateless). A date (YYYY-MM-DD)
-  // is required.
+  // bucket it came from — unless the body names a `bucket` (plus `waitingOn`
+  // for waiting) to re-file it there first. Distinct from Someday (dateless).
+  // A date (YYYY-MM-DD) is required.
   //
   // Parity for the set_tickler tool. This is the ONLY route for the operation —
   // a second copy lived at POST /gtd/tickle (same service call, same event, uuid
@@ -660,8 +661,9 @@ export function registerGtdApi(app, { tasks, sidecar }) {
     if (!ISO_DATE.test(date)) throw httpError(HTTP_BAD_REQUEST, 'a date (YYYY-MM-DD) is required');
     const current = await getOne(req.params.id);
     if (!current) throw httpError(HTTP_NOT_FOUND, 'task not found');
-    const tw = await tasks.tickle(req.params.id, { date });
-    await appendEvent(req.params.id, null, EVENT_DEFERRED, { deferUntil: date });
+    const { bucket, waitingOn } = req.body ?? {};
+    const tw = await tasks.tickle(req.params.id, { date, bucket, waitingOn });
+    await appendEvent(req.params.id, null, EVENT_DEFERRED, { deferUntil: date, bucket: bucket ?? null });
     res.json(toTaskRecord(tw));
   }));
 

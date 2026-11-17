@@ -221,11 +221,11 @@ export class TestMcpClient {
     return this.#callExpectingError('clarify_task', args);
   }
   // Defer an EXISTING task into the tickler.
-  setTickler(uuid, date) {
-    return this.#call('set_tickler', { uuid, date });
+  setTickler(uuid, date, refile = {}) {
+    return this.#call('set_tickler', { uuid, date, ...refile });
   }
-  setTicklerExpectingError(uuid, date) {
-    return this.#callExpectingError('set_tickler', { uuid, date });
+  setTicklerExpectingError(uuid, date, refile = {}) {
+    return this.#callExpectingError('set_tickler', { uuid, date, ...refile });
   }
   // Create a NEW task straight into the tickler.
   addTickler(description, date) {

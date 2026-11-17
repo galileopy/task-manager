@@ -573,6 +573,16 @@ export function bucketMoveSpec(bucket) {
   };
 }
 
+// A caller-named bucket move, validated: the bucket must be one `verb` accepts,
+// and `waiting` must name its blocker.
+function checkedBucketMove(verb, buckets, bucket, waitingOn) {
+  if (!buckets.includes(bucket)) throw invalidBucket(verb, buckets);
+  if (bucket === GTD_TAG.WAITING && !waitingOn) throw waitingNeedsBlocker();
+  const move = bucketMoveSpec(bucket);
+  if (waitingOn !== undefined) move.waitingon = waitingOn;
+  return move;
+}
+
 // A stage's filing as a modify spec: the bucket move plus the blocker a
 // waiting stage names. The closing stage has no bucket, so it leaves every one:
 // a merged ticket keeps no state tag, defer or blocker that would read as open
@@ -1328,11 +1338,7 @@ export class TaskService {
 
   #reopenMove(bucket, waitingOn) {
     if (bucket === undefined) return null;
-    if (!REOPEN_BUCKETS.includes(bucket)) throw invalidBucket('reopen', REOPEN_BUCKETS);
-    if (bucket === GTD_TAG.WAITING && !waitingOn) throw waitingNeedsBlocker();
-    const move = bucketMoveSpec(bucket);
-    if (waitingOn !== undefined) move.waitingon = waitingOn;
-    return move;
+    return checkedBucketMove('reopen', REOPEN_BUCKETS, bucket, waitingOn);
   }
 
   annotate(uuid, note) {
@@ -1426,10 +1432,28 @@ export class TaskService {
    * `[tick]` reads as inbox the moment its date arrives, and clarified work
    * comes back unclarified with nothing recording where it had been filed.
    * Ending the deferral is what bucketMoveSpec is for; deferring is not a move.
+   *
+   * An optional `bucket` (one of CLARIFY_BUCKETS) re-files the task in the same
+   * write — the bucket move, then the defer on top — so parking a `next` task as
+   * someday-until-a-date is one call. `waiting` needs `waitingOn`, as in clarify.
    */
-  async tickle(uuid, { date } = {}) {
+  async tickle(uuid, { date, bucket, waitingOn } = {}) {
     if (!ISO_DATE.test(date || '')) throw new Error('tickle: date must be YYYY-MM-DD');
-    return this.modify(uuid, { wait: date, due: date, addTags: [GTD_TAG.TICK] });
+    const move = this.#tickleMove(bucket, waitingOn);
+    return this.modify(uuid, {
+      ...move,
+      wait: date,
+      due: date,
+      addTags: [...move.addTags, GTD_TAG.TICK],
+    });
+  }
+
+  // The re-filing half of tickle(): the bucket move minus its `-tick`; its
+  // cleared `wait` is overwritten by the defer. No bucket leaves the state tags alone.
+  #tickleMove(bucket, waitingOn) {
+    if (bucket === undefined) return { addTags: [], removeTags: [] };
+    const move = checkedBucketMove('tickle', CLARIFY_BUCKETS, bucket, waitingOn);
+    return { ...move, removeTags: move.removeTags.filter((t) => t !== GTD_TAG.TICK) };
   }
 
   /**

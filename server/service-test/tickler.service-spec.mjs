@@ -136,6 +136,56 @@ describe('tickler: add a new one / set one on an existing task', () => {
 
     assert.deepEqual(await bucketsOn(cap.uuid), ['someday'], 'woke where it was filed');
   });
+
+  // --- set_tickler with a bucket: re-file and defer in one call ---------------
+  // Without one, the task keeps its bucket; with one, it is re-filed there
+  // (the old state tag off) and deferred, so parking a `next` task as
+  // someday-until-a-date no longer takes a second modify_task call.
+
+  it('set_tickler with a bucket re-files the task there and defers it (MCP)', async () => {
+    const { uuid } = await ctx.mcp.addTask({ description: 'next item to park', tags: ['next'] });
+
+    const done = await ctx.mcp.setTickler(uuid, FUTURE, { bucket: 'someday' });
+    assertIsTickler(done);
+    assert.deepEqual([...done.tags].sort(), ['someday', 'tick']);
+  });
+
+  it('POST /tasks/:id/tickler with a bucket re-files the task there and defers it (REST)', async () => {
+    const { uuid } = await ctx.mcp.addTask({ description: 'next item to park over rest', tags: ['next'] });
+
+    const res = await ctx.api.setTickler(uuid, FUTURE, { bucket: 'someday' });
+    assert.equal(res.status, 200);
+    assert.deepEqual((await tagsOf(uuid)).sort(), ['someday', 'tick']);
+  });
+
+  it('a task re-filed by set_tickler wakes into its new bucket', async () => {
+    const { uuid } = await ctx.mcp.addTask({ description: 'next item that wakes someday', tags: ['next'] });
+    await ctx.mcp.setTickler(uuid, PAST_WAKE, { bucket: 'someday' });
+
+    assert.deepEqual(await bucketsOn(uuid), ['someday'], 'woke into the bucket it was re-filed to');
+  });
+
+  it('set_tickler into waiting records the blocker, on both transports', async () => {
+    const a = await ctx.mcp.addTask({ description: 'park on legal (mcp)', tags: ['next'] });
+    const b = await ctx.mcp.addTask({ description: 'park on legal (rest)', tags: ['next'] });
+
+    const viaMcp = await ctx.mcp.setTickler(a.uuid, FUTURE, { bucket: 'waiting', waitingOn: 'Legal' });
+    assert.equal(viaMcp.waitingon, 'Legal');
+    const viaRest = await ctx.api.setTickler(b.uuid, FUTURE, { bucket: 'waiting', waitingOn: 'Legal' });
+    assert.equal(viaRest.status, 200);
+    assert.deepEqual((await tagsOf(b.uuid)).sort(), ['tick', 'waiting']);
+  });
+
+  it('set_tickler refuses waiting without a blocker, and an unknown bucket, on both transports', async () => {
+    const { uuid } = await ctx.mcp.addTask({ description: 'stays next', tags: ['next'] });
+
+    assert.equal((await ctx.mcp.setTicklerExpectingError(uuid, FUTURE, { bucket: 'waiting' })).isError, true);
+    assert.equal((await ctx.mcp.setTicklerExpectingError(uuid, FUTURE, { bucket: 'later' })).isError, true);
+    assert.equal((await ctx.api.setTickler(uuid, FUTURE, { bucket: 'waiting' })).status, 400);
+    assert.equal((await ctx.api.setTickler(uuid, FUTURE, { bucket: 'later' })).status, 400);
+
+    assert.deepEqual(await tagsOf(uuid), ['next'], 'a refused call changes nothing');
+  });
 });
 
 // Reading the tickler. The set is "every task still asleep", and a task can be

@@ -237,8 +237,8 @@ export class TestApiService {
   }
   // Defer an EXISTING task into the tickler — the "set" half of the pair, and
   // the only route for it (a second spelling under /gtd/ used to shadow it).
-  setTickler(uuid, date) {
-    return this.#json('POST', `/api/v1/tasks/${uuid}/tickler`, { date });
+  setTickler(uuid, date, refile = {}) {
+    return this.#json('POST', `/api/v1/tasks/${uuid}/tickler`, { date, ...refile });
   }
 
   // --- sidecar-backed surfaces (events / settings / contexts / projects) ---
