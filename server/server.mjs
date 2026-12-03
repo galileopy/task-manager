@@ -150,10 +150,17 @@ function escape(s) {
     .replace(/>/g, '&gt;');
 }
 
+// The schemes an annotation may link to: the web, and the Claude desktop app's
+// session deep links (claude://claude.ai/epitaxy/local_<id>).
+const LINK_SCHEME = String.raw`(?:https?|claude):\/\/`;
+const MD_LINK = new RegExp(String.raw`\[([^\]]+)\]\((${LINK_SCHEME}[^\s)]+)\)`, 'g');
+// Matched against escaped text, so a URL's closing angle bracket arrives as `&gt;`.
+const BARE_URL = new RegExp(String.raw`${LINK_SCHEME}(?:(?!&[lg]t;)\S)+`, 'g');
+
 // Render a short freeform string (an annotation or a note) as a safe inline
 // HTML fragment: escape-first (no raw HTML survives), then a small markdown
 // subset — links `[text](url)`, bare-URL autolink, `**bold**`, `*italic*`,
-// `` `code` ``, and newline → <br>. Link hrefs are restricted to http/https
+// `` `code` ``, and newline → <br>. Link hrefs are restricted to LINK_SCHEME
 // (a `javascript:`/`data:` URL never matches), so the output is safe to splice
 // through the <inner-html> element. Anchors are stashed before the bold/italic/
 // code passes so a URL is never re-processed inside its own href.
@@ -161,12 +168,8 @@ function mdInline(s) {
   let out = escape(s);
   const stash = [];
   const keep = (html) => `\x00${stash.push(html) - 1}\x00`;
-  out = out.replace(
-    /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
-    (_, text, url) => keep(`<a href="${url}">${text}</a>`),
-  );
-  // `out` is already escaped, so a URL's closing angle bracket arrives as `&gt;`.
-  out = out.replace(/https?:\/\/(?:(?!&[lg]t;)\S)+/g, (match) => {
+  out = out.replace(MD_LINK, (_, text, url) => keep(`<a href="${url}">${text}</a>`));
+  out = out.replace(BARE_URL, (match) => {
     const url = trimProseTrailer(match);
     return keep(`<a href="${url}">${prettyUrl(url)}</a>`) + match.slice(url.length);
   });

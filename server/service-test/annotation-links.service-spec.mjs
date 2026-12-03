@@ -2,7 +2,8 @@
 // Copyright (c) 2026 Galileo Sanchez
 // A bare URL in an annotation renders as a link. Prose punctuation that follows
 // the URL — a closing parenthesis, a full stop — belongs to the sentence, not to
-// the href; a parenthesis the URL itself opened stays in it.
+// the href; a parenthesis the URL itself opened stays in it. Only web and
+// claude:// session links become anchors; javascript: and data: never do.
 
 import { describe, it, before, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -59,4 +60,27 @@ describe('annotation autolinks', () => {
 
     assert.deepEqual(listHrefs(html), ['https://example.com/v1.2/notes']);
   });
+
+  it('links a bare claude:// session URL', async () => {
+    const html = await annotateAndRender(
+      'session: SA-1 · review · Brief -> claude://claude.ai/epitaxy/local_abc123.',
+    );
+
+    assert.deepEqual(listHrefs(html), ['claude://claude.ai/epitaxy/local_abc123']);
+  });
+
+  it('links a claude:// URL written as [text](url)', async () => {
+    const html = await annotateAndRender('[review session](claude://claude.ai/epitaxy/local_abc123)');
+
+    assert.deepEqual(listHrefs(html), ['claude://claude.ai/epitaxy/local_abc123']);
+    assert.match(html, />review session<\/a>$/);
+  });
+
+  for (const scheme of ['javascript', 'data']) {
+    it(`does not link a ${scheme}: URL`, async () => {
+      const html = await annotateAndRender(`[x](${scheme}://alert(1)) ${scheme}://alert(1)`);
+
+      assert.deepEqual(listHrefs(html), []);
+    });
+  }
 });
