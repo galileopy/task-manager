@@ -76,6 +76,23 @@ describe('annotation autolinks', () => {
     assert.match(html, />review session<\/a>$/);
   });
 
+  it('opens web links, bare and [text](url), in a new tab', async () => {
+    const html = await annotateAndRender('[MR](https://example.com/mr/1) and https://example.com/a');
+
+    const anchors = html.match(/<a [^>]*>/g);
+    assert.equal(anchors.length, 2);
+    for (const anchor of anchors) {
+      assert.match(anchor, / target="_blank"/);
+      assert.match(anchor, / rel="noopener noreferrer"/);
+    }
+  });
+
+  it('opens a claude:// session link in place, since the app handles it, not a tab', async () => {
+    const html = await annotateAndRender('claude://claude.ai/epitaxy/local_abc123');
+
+    assert.doesNotMatch(html, /target=/);
+  });
+
   for (const scheme of ['javascript', 'data']) {
     it(`does not link a ${scheme}: URL`, async () => {
       const html = await annotateAndRender(`[x](${scheme}://alert(1)) ${scheme}://alert(1)`);

@@ -194,7 +194,7 @@ describe('a reference card\'s child tasks', () => {
       assert.equal(res.status, 200);
       assertDecoratedRow(res.body.card);
       assert.equal(res.body.card.uuid, parent);
-      assert.match(res.body.card.annotations[0], /<a href="https:\/\/example\.com\/runbook">/);
+      assert.match(res.body.card.annotations[0], /<a href="https:\/\/example\.com\/runbook"/);
       assert.deepEqual(res.body.tasks.map((t) => t.uuid), [first, second]);
       res.body.tasks.forEach(assertDecoratedRow);
       assert.deepEqual(res.body.progress, { done: 1, total: 2 });

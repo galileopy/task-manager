@@ -168,10 +168,10 @@ function mdInline(s) {
   let out = escape(s);
   const stash = [];
   const keep = (html) => `\x00${stash.push(html) - 1}\x00`;
-  out = out.replace(MD_LINK, (_, text, url) => keep(`<a href="${url}">${text}</a>`));
+  out = out.replace(MD_LINK, (_, text, url) => keep(anchor(url, text)));
   out = out.replace(BARE_URL, (match) => {
     const url = trimProseTrailer(match);
-    return keep(`<a href="${url}">${prettyUrl(url)}</a>`) + match.slice(url.length);
+    return keep(anchor(url, prettyUrl(url))) + match.slice(url.length);
   });
   out = out
     .replace(/`([^`]+)`/g, '<code>$1</code>')
@@ -179,6 +179,13 @@ function mdInline(s) {
     .replace(/\*([^*]+)\*/g, '<em>$1</em>')
     .replace(/\n/g, '<br>');
   return out.replace(/\x00(\d+)\x00/g, (_, i) => stash[+i]);
+}
+
+// A web link opens in a new tab so the dashboard stays put. A claude:// link
+// stays in place: the desktop app takes it, so a new tab would only be left blank.
+function anchor(url, label) {
+  const newTab = /^https?:/.test(url) ? ' target="_blank" rel="noopener noreferrer"' : '';
+  return `<a href="${url}"${newTab}>${label}</a>`;
 }
 
 // A bare URL's match runs to the next whitespace, so it swallows the sentence
